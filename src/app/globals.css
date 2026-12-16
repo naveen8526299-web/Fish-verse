@@ -1,26 +1,61 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --fv-canvas: #f8fafc;
+  --fv-card: #ffffff;
+  --fv-coral: #fc8019;
+  --fv-navy: #0f2942;
+  --fv-emerald: #16a34a;
+  --fv-teal: #0f766e;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-fv-canvas: var(--fv-canvas);
+  --color-fv-coral: var(--fv-coral);
+  --color-fv-navy: var(--fv-navy);
+  --color-fv-emerald: var(--fv-emerald);
+  --font-sans: var(--font-manrope), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-jakarta), var(--font-manrope), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, monospace;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  scroll-behavior: smooth;
+  background-color: #f8fafc;
+  color: #0f2942;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-sans);
+  background-color: #f8fafc;
+  color: #0f2942;
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+h1, h2, h3, h4, .font-display {
+  font-family: var(--font-display);
+}
+
+/* Hide scrollbars cleanly for horizontal Swiggy carousels */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.ocean-gradient-mesh {
+  background:
+    radial-gradient(60% 50% at 16% 12%, rgba(34, 228, 245, 0.16) 0%, transparent 70%),
+    radial-gradient(50% 48% at 86% 24%, rgba(252, 128, 25, 0.12) 0%, transparent 70%),
+    linear-gradient(180deg, #0b1f33 0%, #0f2942 55%, #0b1f33 100%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
 }

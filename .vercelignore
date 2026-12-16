@@ -1,0 +1,9 @@
+.next
+.netlify
+.data
+node_modules
+tailwindcss-*.log
+*.pdf
+*.tsbuildinfo
+.env*
+.vercel

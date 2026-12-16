@@ -33,9 +33,19 @@ yarn-error.log*
 # env files (can opt-in for committing if needed)
 .env*
 
+# local runtime store
+/.data/
+
 # vercel
 .vercel
+
+# netlify
+.netlify
 
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# local logs & test exports
+tailwindcss-*.log
+*.pdf
