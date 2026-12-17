@@ -33,6 +33,8 @@ import {
   ShieldCheck,
   RotateCcw,
   Languages,
+  Download,
+  QrCode,
 } from "lucide-react";
 import type {
   CatchSubscription,
@@ -56,6 +58,7 @@ import { CartAndCheckoutDrawer, CartEntry, computeOfferDiscount } from "./CartAn
 import { InvoiceModal, MyBillsModal } from "./InvoiceAndBillsModal";
 import { WalletReferralModal, BulkCateringModal } from "./MarketplaceExtraModals";
 import { ReviewModal } from "./ReviewModal";
+import { InstallAppModal, usePwaInstall } from "./InstallAppModal";
 
 const CATEGORY_TILES = [
   { label: "Dam Fish", sub: "Freshwater", image: "/images/dam-fish-rohu.jpg", alt: "Freshwater Dam Rohu and Catla fish" },
@@ -154,6 +157,18 @@ export function MarketplaceApp({
   const [notifyPhone, setNotifyPhone] = useState("");
   const [mobileNavTab, setMobileNavTab] = useState<"home" | "dam_sea" | "bills" | "shops">("home");
   const [lang, setLang] = useState<AppLang>("en");
+  const { canNativeInstall, isInstalled, env, triggerNativeInstall } = usePwaInstall();
+  const [installModalOpen, setInstallModalOpen] = useState(false);
+  const [installModalTab, setInstallModalTab] = useState<"android" | "ios" | "qr">("android");
+
+  const openInstallFor = async (preferredTab: "android" | "ios" | "qr") => {
+    if (preferredTab === "android" && canNativeInstall) {
+      const outcome = await triggerNativeInstall();
+      if (outcome === "accepted") return;
+    }
+    setInstallModalTab(preferredTab);
+    setInstallModalOpen(true);
+  };
 
   useEffect(() => {
     try {
@@ -207,7 +222,11 @@ export function MarketplaceApp({
       }
 
       if (typeof window !== "undefined" && Array.isArray(data.orders)) {
-        const invParam = new URLSearchParams(window.location.search).get("invoice")?.trim().toUpperCase();
+        const params = new URLSearchParams(window.location.search);
+        if (params.get("install") === "1") {
+          setInstallModalOpen(true);
+        }
+        const invParam = params.get("invoice")?.trim().toUpperCase();
         if (invParam) {
           const matchedOrder = (data.orders as MarketplaceOrder[]).find(
             (o) => o.invoiceNumber.toUpperCase() === invParam
@@ -396,8 +415,20 @@ export function MarketplaceApp({
             </div>
           </div>
 
-          {/* Right: Language Switch, Rewards, Offers % & My Bills */}
+          {/* Right: Language Switch, Get App, Rewards, Offers % & My Bills */}
           <div className="order-2 md:order-3 flex items-center gap-1.5 sm:gap-2">
+            {!isInstalled && (
+              <button
+                type="button"
+                onClick={() => openInstallFor(env.os === "ios" ? "ios" : "android")}
+                aria-label="Download Mobile App for Android and iOS"
+                className="inline-flex min-h-[44px] items-center gap-1 rounded-full bg-emerald-50 px-2.5 sm:px-3 py-2 text-xs font-bold text-[#15803D] ring-1 ring-emerald-200 hover:bg-emerald-100 cursor-pointer"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span className="hidden xs:inline sm:hidden">App</span>
+                <span className="hidden sm:inline">Get App</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={toggleLanguage}
@@ -1310,30 +1341,73 @@ export function MarketplaceApp({
         </section>
       </main>
 
-      {/* SUBTLE FOOTER WITH PARTNER LOGIN (NO HEADER ADMIN TOGGLE) */}
+      {/* SUBTLE FOOTER WITH ANDROID/IOS APP DOWNLOAD & PARTNER LOGIN */}
       <footer className="border-t border-slate-200 bg-[#0F2942] text-slate-300 mt-10">
-        <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
-          <div className="space-y-1.5">
-            <p className="font-display text-base font-extrabold text-white">
-              FISHVERSE Aqua Marketplace
-            </p>
-            <p className="text-xs text-slate-300">
-              Mobile-first Dam &amp; Sea Fish Delivery • Chennai, Tamil Nadu
-            </p>
+        <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 space-y-8">
+          {/* Android & iOS Mobile App Download Strip */}
+          <div className="rounded-3xl bg-white/8 border border-white/15 p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <p className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-[#FFA352]">
+                <Smartphone className="h-4 w-4" /> Mobile App Available (No Store Wait)
+              </p>
+              <h2 className="font-display text-lg sm:text-xl font-extrabold text-white">
+                Download FISHVERSE App on Android &amp; iPhone
+              </h2>
+              <p className="text-xs text-slate-300">
+                1-tap mobile install directly from your browser with full-screen ordering, GPS delivery tracking, and instant bills.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => openInstallFor("android")}
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl bg-[#15803D] px-4 py-2.5 text-xs font-extrabold text-white shadow hover:bg-[#166534] cursor-pointer"
+              >
+                <Download className="h-4 w-4" />
+                Download for Android
+              </button>
+              <button
+                type="button"
+                onClick={() => openInstallFor("ios")}
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl bg-white px-4 py-2.5 text-xs font-extrabold text-[#0F2942] shadow hover:bg-slate-100 cursor-pointer"
+              >
+                <Smartphone className="h-4 w-4 text-[#C2410C]" />
+                Install on iPhone / iOS
+              </button>
+              <button
+                type="button"
+                onClick={() => openInstallFor("qr")}
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-2xl bg-white/10 px-3.5 py-2.5 text-xs font-bold text-white ring-1 ring-white/20 hover:bg-white/15 cursor-pointer"
+              >
+                <QrCode className="h-4 w-4 text-[#FFA352]" />
+                Scan QR
+              </button>
+            </div>
           </div>
-          <div className="flex flex-wrap items-center gap-4 text-xs font-semibold">
-            <Link href="/seafood-intelligence" className="hover:text-white">
-              Seafood Intelligence
-            </Link>
-            <Link href="/ai-advertising" className="hover:text-white">
-              Offer Poster Studio
-            </Link>
-            <Link
-              href="/owner"
-              className="rounded-full bg-white/10 px-4 py-2 text-[#FFA352] ring-1 ring-white/15 hover:bg-white/15"
-            >
-              Shop Owner / Partner Login
-            </Link>
+
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6 border-t border-white/10 pt-6">
+            <div className="space-y-1.5">
+              <p className="font-display text-base font-extrabold text-white">
+                FISHVERSE Aqua Marketplace
+              </p>
+              <p className="text-xs text-slate-300">
+                Mobile-first Dam &amp; Sea Fish Delivery • Chennai, Tamil Nadu
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-4 text-xs font-semibold">
+              <Link href="/seafood-intelligence" className="hover:text-white">
+                Seafood Intelligence
+              </Link>
+              <Link href="/ai-advertising" className="hover:text-white">
+                Offer Poster Studio
+              </Link>
+              <Link
+                href="/owner"
+                className="rounded-full bg-white/10 px-4 py-2 text-[#FFA352] ring-1 ring-white/15 hover:bg-white/15"
+              >
+                Shop Owner / Partner Login
+              </Link>
+            </div>
           </div>
         </div>
       </footer>
@@ -1673,6 +1747,16 @@ export function MarketplaceApp({
           setShops(nextShops);
           setReviews(nextReviews);
         }}
+      />
+
+      <InstallAppModal
+        open={installModalOpen}
+        onClose={() => setInstallModalOpen(false)}
+        initialTab={installModalTab}
+        canNativeInstall={canNativeInstall}
+        isInstalled={isInstalled}
+        env={env}
+        onTriggerNativeInstall={triggerNativeInstall}
       />
     </div>
   );
