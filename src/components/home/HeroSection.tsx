@@ -117,7 +117,7 @@ export function HeroSection() {
               <div className="flex items-center gap-4">
                 <div className="relative h-24 w-28 shrink-0 overflow-hidden rounded-2xl ring-1 ring-white/15">
                   <Image
-                    src="/images/seer-fish.jpg"
+                    src="/images/seer-fish.webp"
                     alt="Seer Fish steaks on crushed ice"
                     fill
                     priority
@@ -148,7 +148,7 @@ export function HeroSection() {
               <div className="flex items-center gap-4">
                 <div className="relative h-24 w-28 shrink-0 overflow-hidden rounded-2xl ring-1 ring-white/15">
                   <Image
-                    src="/images/prawns-snapper.jpg"
+                    src="/images/prawns-snapper.webp"
                     alt="Fresh wild Tiger Prawns on crushed ice"
                     fill
                     priority

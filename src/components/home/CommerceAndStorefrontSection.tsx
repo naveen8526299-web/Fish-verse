@@ -182,13 +182,13 @@ export function CommerceAndStorefrontSection() {
                       name: "Silver Pomfret",
                       tamil: "வெள்ளை வாவல்",
                       price: "₹1,340/kg",
-                      img: "/images/pomfret-crab.jpg",
+                      img: "/images/pomfret-crab.webp",
                     },
                     {
                       name: "Tiger Prawns",
                       tamil: "இறால்",
                       price: "₹890/kg",
-                      img: "/images/prawns-snapper.jpg",
+                      img: "/images/prawns-snapper.webp",
                     },
                   ].map((item) => (
                     <div

@@ -126,7 +126,7 @@ const INITIAL_PRODUCTS: LiveProductRecord[] = [
     cutOptions: ["Curry Pieces", "Steak Cuts", "Whole Cleaned"],
     description:
       "Fresh sweet-water Catla harvested daily from Tamil Nadu reservoirs, clean-cut for homestyle meen kulambu.",
-    image: "/images/prawns-snapper.jpg",
+    image: "/images/prawns-snapper.webp",
   },
   {
     id: "a1000001-1111-4111-8111-000000000002",
@@ -142,7 +142,7 @@ const INITIAL_PRODUCTS: LiveProductRecord[] = [
     cutOptions: ["Boneless Cubes", "Curry Pieces", "Whole Cleaned"],
     description:
       "Prized firm-fleshed Viral (Murrel) with mild flavor and low bone count, popular across Tamil Nadu households.",
-    image: "/images/seer-fish.jpg",
+    image: "/images/seer-fish.webp",
   },
   {
     id: "a1000001-1111-4111-8111-000000000003",
@@ -158,7 +158,7 @@ const INITIAL_PRODUCTS: LiveProductRecord[] = [
     cutOptions: ["Curry Pieces", "Fry Slices", "Whole Gutted"],
     description:
       "Everyday fresh Rohu cuts cleaned in chilled RO water—versatile for pan-roasting and tamarind fish curries.",
-    image: "/images/pomfret-crab.jpg",
+    image: "/images/pomfret-crab.webp",
   },
   {
     id: "a1000001-1111-4111-8111-000000000004",
@@ -174,7 +174,7 @@ const INITIAL_PRODUCTS: LiveProductRecord[] = [
     cutOptions: ["Whole Scored", "Skinless Fillet", "Curry Cut"],
     description:
       "Light, flaky Tilapia portions trimmed fresh to order with high protein yield.",
-    image: "/images/prawns-snapper.jpg",
+    image: "/images/prawns-snapper.webp",
   },
   ...SEAFOOD_CATALOG.map((item, idx): LiveProductRecord => ({
     id: `b2000002-2222-4222-8222-00000000000${idx + 1}`,
@@ -237,7 +237,7 @@ const DEFAULT_STATE: LiveStoreState = {
       subline: "Center-Cut Steaks ₹1,180/kg · Kasimedu Morning Catch",
       voiceScript:
         "Fresh morning landing at Marina Fresh Catch! Seer Fish is available today at ₹1,180 per kg. Scan our QR to order.",
-      imageUrl: "/images/seer-fish.jpg",
+      imageUrl: "/images/seer-fish.webp",
       approved: true,
       pushedToTv: true,
       createdAt: "Today, 07:30 AM",

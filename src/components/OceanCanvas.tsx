@@ -26,6 +26,8 @@ export function OceanCanvas() {
     if (!ctx) return;
 
     const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const phoneQuery = window.matchMedia("(max-width: 767px)");
+    const shouldStatic = () => motionQuery.matches || phoneQuery.matches;
     let animId = 0;
     let width = 0;
     let height = 0;
@@ -73,9 +75,9 @@ export function OceanCanvas() {
       ctx.fillStyle = surfaceGlow;
       ctx.fillRect(0, 0, width, height);
 
-      // Subtle suspended marine plankton dust motes
-      for (const m of motes) {
-        if (!motionQuery.matches) {
+      // Subtle suspended marine plankton dust motes (skipped on phones/reduced motion)
+      if (!shouldStatic()) {
+        for (const m of motes) {
           m.x += m.vx + Math.sin(time * 0.0008 + m.phase) * 0.06;
           m.y += m.vy;
           m.phase += 0.014;
@@ -85,21 +87,19 @@ export function OceanCanvas() {
           }
           if (m.x < -8) m.x = width + 8;
           if (m.x > width + 8) m.x = -8;
+
+          const a = m.alpha * (0.65 + 0.35 * Math.sin(m.phase));
+          ctx.beginPath();
+          ctx.arc(m.x, m.y, m.radius, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(190, 248, 255, ${a.toFixed(3)})`;
+          ctx.fill();
         }
 
-        const a = m.alpha * (0.65 + 0.35 * Math.sin(m.phase));
-        ctx.beginPath();
-        ctx.arc(m.x, m.y, m.radius, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(190, 248, 255, ${a.toFixed(3)})`;
-        ctx.fill();
-      }
-
-      if (!motionQuery.matches) {
         animId = window.requestAnimationFrame(drawFrame);
       }
     };
 
-    if (motionQuery.matches) {
+    if (shouldStatic()) {
       drawFrame(0);
     } else {
       animId = window.requestAnimationFrame(drawFrame);

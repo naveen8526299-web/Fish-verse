@@ -269,6 +269,8 @@ export interface CustomerSavedAddress {
   houseNo: string;
   street: string;
   landmark: string;
+  area?: string;
+  pincode?: string;
   instructions?: string;
   fullAddress: string;
   lat: number;
@@ -291,6 +293,8 @@ export interface MarketplaceOrder {
   customerHouseNo?: string;
   customerStreet?: string;
   customerLandmark?: string;
+  customerArea?: string;
+  customerPincode?: string;
   customerInstructions?: string;
   customerAddressLabel?: "Home" | "Work" | "Other";
   customerLat?: number;
@@ -399,6 +403,15 @@ export interface MarketplaceState {
   stockAlerts: StockAlertRequest[];
 }
 
+export interface CustomerPrefs {
+  lang: "en" | "ta";
+  locationPrompted: boolean;
+  areaLabel?: string;
+  lat?: number;
+  lng?: number;
+  pincode?: string;
+}
+
 export interface PublicMarketplaceSnapshot {
   shops: MarketplaceShop[];
   products: MarketplaceProduct[];
@@ -408,6 +421,12 @@ export interface PublicMarketplaceSnapshot {
   addresses: CustomerSavedAddress[];
   deliverySettings: DeliverySettings[];
   subscriptions: CatchSubscription[];
+  shopsTotal?: number;
+  productsTotal?: number;
+  pageLimit?: number;
+  shopsHasMore?: boolean;
+  productsHasMore?: boolean;
+  customerPrefs?: CustomerPrefs;
 }
 
 export const LIVE_SITE_URL = "https://fishverse-aqua-marketplace.vercel.app";

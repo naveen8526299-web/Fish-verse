@@ -1,8 +1,10 @@
-const CACHE_NAME = "fishverse-shell-v1";
+const CACHE_NAME = "fishverse-shell-v5";
 const PRECACHE_ASSETS = [
   "/icons/icon-192.png",
   "/icons/icon-512.png",
   "/icons/apple-touch-icon.png",
+  "/images/fishverse-logo.webp",
+  "/images/ocean-hero.webp",
 ];
 
 self.addEventListener("install", (event) => {
@@ -31,10 +33,16 @@ self.addEventListener("fetch", (event) => {
   if (req.method !== "GET") return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
-  // Never cache dynamic API or Next.js data requests
+  // Never cache dynamic API or Next.js runtime chunks manually
   if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/_next/")) return;
 
-  event.respondWith(
-    fetch(req).catch(() => caches.match(req))
-  );
+  // Cache-first only for static media/icons, network-first for pages
+  if (url.pathname.startsWith("/images/") || url.pathname.startsWith("/icons/")) {
+    event.respondWith(
+      caches.match(req).then((hit) => hit || fetch(req))
+    );
+    return;
+  }
+
+  event.respondWith(fetch(req).catch(() => caches.match(req)));
 });

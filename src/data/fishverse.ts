@@ -120,7 +120,7 @@ export const SEAFOOD_CATALOG: SeafoodProduct[] = [
     weightBased: true,
     description:
       "Firm, buttery wild-caught Seer Fish steaks cut fresh to order on chilled stainless tables. Ideal for Tawa fry and Tamil Meen Kulambu.",
-    image: "/images/seer-fish.jpg",
+    image: "/images/seer-fish.webp",
   },
   {
     id: "silver-pomfret",
@@ -138,7 +138,7 @@ export const SEAFOOD_CATALOG: SeafoodProduct[] = [
     weightBased: true,
     description:
       "Delicate, single-bone coastal Silver Pomfret prized across South Indian kitchens for crisp pan-searing and mild coconut curries.",
-    image: "/images/pomfret-crab.jpg",
+    image: "/images/pomfret-crab.webp",
   },
   {
     id: "jumbo-tiger-prawns",
@@ -156,7 +156,7 @@ export const SEAFOOD_CATALOG: SeafoodProduct[] = [
     weightBased: true,
     description:
       "Sweet, firm-textured wild Tiger Prawns cleaned in chilled RO water. High yield for prawn masala, grills, and coastal biriyani.",
-    image: "/images/prawns-snapper.jpg",
+    image: "/images/prawns-snapper.webp",
   },
   {
     id: "red-snapper-sankara",
@@ -173,7 +173,7 @@ export const SEAFOOD_CATALOG: SeafoodProduct[] = [
     weightBased: true,
     description:
       "Vibrant coral-pink reef snapper with clean, sweet white flakes. A staple everyday catch for Chennai & Madurai homes.",
-    image: "/images/prawns-snapper.jpg",
+    image: "/images/prawns-snapper.webp",
   },
   {
     id: "blue-swimmer-crab",
@@ -190,7 +190,7 @@ export const SEAFOOD_CATALOG: SeafoodProduct[] = [
     weightBased: true,
     description:
       "Sweet-fleshed coastal Blue Swimmer Crabs ideal for Chettinad Nandu Masala and pepper roast.",
-    image: "/images/pomfret-crab.jpg",
+    image: "/images/pomfret-crab.webp",
   },
   {
     id: "yellowfin-tuna-kera",
@@ -207,7 +207,7 @@ export const SEAFOOD_CATALOG: SeafoodProduct[] = [
     weightBased: true,
     description:
       "Lean, high-protein oceanic Tuna loin. Next vessel landing scheduled at 5:30 AM — live stock alerts enabled.",
-    image: "/images/seer-fish.jpg",
+    image: "/images/seer-fish.webp",
   },
 ];
 
@@ -238,7 +238,7 @@ export const SEAFOOD_INTEL_SPECIES: SeafoodSpeciesIntel[] = [
     },
     cookedAdjustmentFactor: 1.18,
     sourceCitation: "ICMR-NIN Indian Food Composition Tables (IFCT 2017) & USDA FoodData Central Ref. 15051 (Verified Demo Dataset)",
-    image: "/images/seer-fish.jpg",
+    image: "/images/seer-fish.webp",
   },
   {
     id: "pomfret",
@@ -266,7 +266,7 @@ export const SEAFOOD_INTEL_SPECIES: SeafoodSpeciesIntel[] = [
     },
     cookedAdjustmentFactor: 1.16,
     sourceCitation: "ICMR-NIN IFCT 2017 & FAO Marine Finfish Reference (Verified Demo Dataset)",
-    image: "/images/pomfret-crab.jpg",
+    image: "/images/pomfret-crab.webp",
   },
   {
     id: "tiger-prawn",
@@ -294,7 +294,7 @@ export const SEAFOOD_INTEL_SPECIES: SeafoodSpeciesIntel[] = [
     },
     cookedAdjustmentFactor: 1.24,
     sourceCitation: "USDA FoodData Central Ref. 15149 & CIFT India Reference (Verified Demo Dataset)",
-    image: "/images/prawns-snapper.jpg",
+    image: "/images/prawns-snapper.webp",
   },
 ];
 

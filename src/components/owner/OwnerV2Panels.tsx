@@ -578,7 +578,7 @@ export function OwnerShopLocationTab({
           <div className="flex items-center gap-3">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src={customDraft.coverImage || shop?.coverImage || "/images/seer-fish.jpg"}
+              src={customDraft.coverImage || shop?.coverImage || "/images/seer-fish.webp"}
               alt="Shop cover preview"
               className="h-10 w-14 rounded-xl object-cover ring-1 ring-slate-200 shrink-0"
             />

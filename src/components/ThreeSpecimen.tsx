@@ -12,6 +12,8 @@ export function ThreeSpecimen({ speciesLabel }: { speciesLabel: string }) {
     if (!container) return;
 
     const prefersReduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const isPhone = window.matchMedia("(max-width: 767px)").matches;
+    const disableLoop = prefersReduced || isPhone;
     const width = container.clientWidth || 380;
     const height = container.clientHeight || 260;
 
@@ -97,6 +99,7 @@ export function ThreeSpecimen({ speciesLabel }: { speciesLabel: string }) {
       group.rotation.x = Math.max(-0.6, Math.min(0.6, group.rotation.x + dy * 0.008));
       lastX = e.clientX;
       lastY = e.clientY;
+      if (disableLoop) renderer.render(scene, camera);
     };
     const onPointerUp = () => {
       isPointerDown = false;
@@ -110,11 +113,11 @@ export function ThreeSpecimen({ speciesLabel }: { speciesLabel: string }) {
 
     let rafId = 0;
     const renderLoop = () => {
-      if (!prefersReduced && !isPointerDown) {
+      if (!disableLoop && !isPointerDown) {
         group.rotation.y += 0.0045;
       }
       renderer.render(scene, camera);
-      if (!prefersReduced) {
+      if (!disableLoop) {
         rafId = requestAnimationFrame(renderLoop);
       }
     };

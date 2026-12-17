@@ -217,7 +217,7 @@ export async function PATCH(request: Request) {
         headline: String(c.headline),
         subline: String(c.subline || ""),
         voiceScript: String(c.voiceScript || ""),
-        imageUrl: String(c.imageUrl || "/images/seer-fish.jpg"),
+        imageUrl: String(c.imageUrl || "/images/seer-fish.webp"),
         approved: Boolean(c.approved),
         pushedToTv: Boolean(c.pushedToTv),
         createdAt: c.createdAt || "Just now",

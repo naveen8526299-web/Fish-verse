@@ -126,7 +126,7 @@ export async function POST(request: Request) {
         tagline: "Fresh catch delivered daily",
         specialty: "Dam Fish • Sea Fish • Hygienic Cut",
         specialistType: "both",
-        coverImage: "/images/seer-fish.jpg",
+        coverImage: "/images/seer-fish.webp",
         address: String(body.address || "Chennai, Tamil Nadu"),
         landmark: String(body.landmark || "Main Road"),
         city: "Chennai",

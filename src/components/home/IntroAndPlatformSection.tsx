@@ -85,7 +85,7 @@ export function IntroAndPlatformSection() {
             <Reveal delay={0.08} className="lg:col-span-6 space-y-5">
               <div className="relative h-64 w-full overflow-hidden rounded-3xl ring-1 ring-[#061526]/10 shadow-md">
                 <Image
-                  src="/images/counter-display.jpg"
+                  src="/images/counter-display.webp"
                   alt="Modern coastal seafood counter with digital screen and QR stand"
                   fill
                   loading="eager"

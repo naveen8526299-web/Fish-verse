@@ -129,7 +129,7 @@ export function DashboardAndAdsSection() {
                     muted
                     loop
                     playsInline
-                    poster="/images/ocean-hero.jpg"
+                    poster="/images/ocean-hero.webp"
                     className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-40"
                   >
                     <source src="/videos/ocean-bg.mp4" type="video/mp4" />
@@ -140,7 +140,7 @@ export function DashboardAndAdsSection() {
                     <div className="flex items-center gap-2">
                       <div className="relative h-7 w-7 overflow-hidden rounded-lg ring-1 ring-white/25">
                         <Image
-                          src="/images/fishverse-logo.jpg"
+                          src="/images/fishverse-logo.webp"
                           alt="FISHVERSE emblem"
                           fill
                           loading="eager"
@@ -166,7 +166,7 @@ export function DashboardAndAdsSection() {
                     <div className="col-span-5">
                       <div className="relative h-24 w-full overflow-hidden rounded-xl ring-1 ring-white/25 shadow-lg">
                         <Image
-                          src="/images/seer-fish.jpg"
+                          src="/images/seer-fish.webp"
                           alt="Promotional seafood creative preview"
                           fill
                           loading="eager"
@@ -229,7 +229,7 @@ export function DashboardAndAdsSection() {
           <Reveal delay={0.1} className="mt-12">
             <div className="relative overflow-hidden rounded-3xl bg-[#061526] ring-1 ring-[#061526]/15 aspect-[16/9] max-h-[440px] w-full flex flex-col justify-between p-6 sm:p-10 text-white shadow-2xl">
               <Image
-                src="/images/pomfret-crab.jpg"
+                src="/images/pomfret-crab.webp"
                 alt="In-store digital TV display preview"
                 fill
                 loading="eager"

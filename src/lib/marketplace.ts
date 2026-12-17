@@ -24,6 +24,14 @@ export function isUuid(v: unknown): v is string {
   return typeof v === "string" && UUID_RE.test(v);
 }
 
+function toWebpImageUrl(url: string | undefined): string {
+  if (!url) return "/images/seer-fish.webp";
+  if (url.startsWith("/images/") && url.endsWith(".jpg")) {
+    return url.replace(/\.jpg$/, ".webp");
+  }
+  return url;
+}
+
 export function hashPassword(password: string): string {
   return crypto.createHash("sha256").update(`fv-salt:${password}`).digest("hex");
 }
@@ -43,7 +51,7 @@ const INITIAL_MARKETPLACE: MarketplaceState = {
       tagline: "Zero-chemical coastal & dam catch cut fresh to order",
       specialty: "Dam Fish • Sea Fish • Hygienic Cut",
       specialistType: "both",
-      coverImage: "/images/seer-fish.jpg",
+      coverImage: "/images/seer-fish.webp",
       address: "24 Elliot's Beach Road, Besant Nagar, Chennai 600090",
       landmark: "Opp. Karl Schmidt Memorial",
       city: "Chennai",
@@ -86,7 +94,7 @@ const INITIAL_MARKETPLACE: MarketplaceState = {
       tagline: "Daily reservoir Rohu, Catla & live-chilled Viral",
       specialty: "Dam Fish Specialist • Curry Cut • Boneless",
       specialistType: "dam",
-      coverImage: "/images/dam-fish-rohu.jpg",
+      coverImage: "/images/dam-fish-rohu.webp",
       address: "118 Lattice Bridge Road, Adyar, Chennai 600020",
       landmark: "Near Adyar Bakery Signal",
       city: "Chennai",
@@ -128,7 +136,7 @@ const INITIAL_MARKETPLACE: MarketplaceState = {
       tagline: "Direct Kasimedu & Tuticorin boat-landed marine catch",
       specialty: "Sea Fish Specialist • Prawns & Crabs • Steaks",
       specialistType: "sea",
-      coverImage: "/images/pomfret-crab.jpg",
+      coverImage: "/images/pomfret-crab.webp",
       address: "42 Kutchery Road, Mylapore, Chennai 600004",
       landmark: "Next to Kapaleeshwarar Tank East",
       city: "Chennai",
@@ -170,7 +178,7 @@ const INITIAL_MARKETPLACE: MarketplaceState = {
       tagline: "Cleaned, weighed & sealed in 20 minutes",
       specialty: "Dam Fish • Sea Fish • Fry Slices",
       specialistType: "both",
-      coverImage: "/images/prawns-snapper.jpg",
+      coverImage: "/images/prawns-snapper.webp",
       address: "19 Bypass Road, Velachery, Chennai 600042",
       landmark: "Opp. Grand Square Mall",
       city: "Chennai",
@@ -224,7 +232,7 @@ const INITIAL_MARKETPLACE: MarketplaceState = {
       ratingCount: 148,
       description: "Firm, single-bone center-cut steaks cut fresh over chilled steel counters.",
       cutOptions: ["Fry Slices", "Curry Cut", "Boneless Cubes"],
-      imageUrl: "/images/seer-fish.jpg",
+      imageUrl: "/images/seer-fish.webp",
     },
     {
       id: "22222222-1111-4111-8111-000000000002",
@@ -243,7 +251,7 @@ const INITIAL_MARKETPLACE: MarketplaceState = {
       ratingCount: 94,
       description: "Daily Mettur reservoir Rohu cleaned in RO water, ideal for kulambu & tawa fry.",
       cutOptions: ["Curry Cut", "Fry Slices", "Whole Cleaned"],
-      imageUrl: "/images/dam-fish-rohu.jpg",
+      imageUrl: "/images/dam-fish-rohu.webp",
     },
     {
       id: "22222222-1111-4111-8111-000000000007",
@@ -263,7 +271,7 @@ const INITIAL_MARKETPLACE: MarketplaceState = {
       ratingCount: 61,
       description: "Chef-marinated Vanjaram steaks coated in cold-pressed gingelly oil, shallots & pepper.",
       cutOptions: ["Ready-to-Fry Marinated", "Chettinad Spicy Coat"],
-      imageUrl: "/images/fish-fillets-cut.jpg",
+      imageUrl: "/images/fish-fillets-cut.webp",
     },
     {
       id: "22222222-1111-4111-8111-000000000003",
@@ -280,7 +288,7 @@ const INITIAL_MARKETPLACE: MarketplaceState = {
       ratingCount: 76,
       description: "Meaty freshwater Catla cuts with rich traditional flavor and zero preservatives.",
       cutOptions: ["Curry Cut", "Fry Slices", "Whole Cleaned"],
-      imageUrl: "/images/dam-fish-rohu.jpg",
+      imageUrl: "/images/dam-fish-rohu.webp",
     },
     {
       id: "22222222-1111-4111-8111-000000000004",
@@ -297,7 +305,7 @@ const INITIAL_MARKETPLACE: MarketplaceState = {
       ratingCount: 83,
       description: "Tender, boneless-friendly Murrel steaks prized for Tamil pepper varuval.",
       cutOptions: ["Boneless Fillets", "Curry Cut", "Fry Slices"],
-      imageUrl: "/images/fish-fillets-cut.jpg",
+      imageUrl: "/images/fish-fillets-cut.webp",
     },
     {
       id: "22222222-1111-4111-8111-000000000005",
@@ -314,7 +322,7 @@ const INITIAL_MARKETPLACE: MarketplaceState = {
       ratingCount: 112,
       description: "Sweet, delicate Palk Bay Silver Pomfret scored and cleaned for pan roasting.",
       cutOptions: ["Whole Cleaned", "Fry Slices", "Curry Cut"],
-      imageUrl: "/images/pomfret-crab.jpg",
+      imageUrl: "/images/pomfret-crab.webp",
     },
     {
       id: "22222222-1111-4111-8111-000000000006",
@@ -331,7 +339,7 @@ const INITIAL_MARKETPLACE: MarketplaceState = {
       ratingCount: 129,
       description: "Deveined, tail-on wild Tiger Prawns packed in food-grade ice pouches.",
       cutOptions: ["Deveined Tail-On", "Peeled & Cleaned", "Shell-On Whole"],
-      imageUrl: "/images/prawns-snapper.jpg",
+      imageUrl: "/images/prawns-snapper.webp",
     },
     {
       id: "22222222-2222-4222-8222-000000000001",
@@ -348,7 +356,7 @@ const INITIAL_MARKETPLACE: MarketplaceState = {
       ratingCount: 108,
       description: "Freshwater Rohu trimmed into even curry-ready pieces with head & tail options.",
       cutOptions: ["Curry Cut", "Fry Slices", "Whole Cleaned"],
-      imageUrl: "/images/dam-fish-rohu.jpg",
+      imageUrl: "/images/dam-fish-rohu.webp",
     },
     {
       id: "22222222-2222-4222-8222-000000000002",
@@ -365,7 +373,7 @@ const INITIAL_MARKETPLACE: MarketplaceState = {
       ratingCount: 64,
       description: "100% skinless, pin-bone-free Tilapia fillets ready for air-fryer or pan sear.",
       cutOptions: ["Boneless Fillets", "Finger Strips", "Whole Cleaned"],
-      imageUrl: "/images/fish-fillets-cut.jpg",
+      imageUrl: "/images/fish-fillets-cut.webp",
     },
     {
       id: "22222222-2222-4222-8222-000000000003",
@@ -382,7 +390,7 @@ const INITIAL_MARKETPLACE: MarketplaceState = {
       ratingCount: 72,
       description: "Harvested this morning from Mettur waters, custom-cut to your preference.",
       cutOptions: ["Curry Cut", "Fry Slices", "Whole Cleaned"],
-      imageUrl: "/images/dam-fish-rohu.jpg",
+      imageUrl: "/images/dam-fish-rohu.webp",
     },
     {
       id: "22222222-3333-4333-8333-000000000001",
@@ -399,7 +407,7 @@ const INITIAL_MARKETPLACE: MarketplaceState = {
       ratingCount: 184,
       description: "Boat-fresh King Mackerel center steaks, crisp skin and high omega-3 richness.",
       cutOptions: ["Fry Slices", "Curry Cut", "Boneless Fillets"],
-      imageUrl: "/images/seer-fish.jpg",
+      imageUrl: "/images/seer-fish.webp",
     },
     {
       id: "22222222-3333-4333-8333-000000000002",
@@ -416,7 +424,7 @@ const INITIAL_MARKETPLACE: MarketplaceState = {
       ratingCount: 91,
       description: "Sweet-meat Palk Strait Blue Crabs cleaned, cracked & halved for masala roast.",
       cutOptions: ["Halved & Cleaned", "Whole Cleaned"],
-      imageUrl: "/images/pomfret-crab.jpg",
+      imageUrl: "/images/pomfret-crab.webp",
     },
     {
       id: "22222222-3333-4333-8333-000000000003",
@@ -433,7 +441,7 @@ const INITIAL_MARKETPLACE: MarketplaceState = {
       ratingCount: 115,
       description: "Vibrant coastal reef Sankara ideal for Chennai-style tamarind fish curry.",
       cutOptions: ["Curry Cut", "Whole Cleaned", "Boneless Fillets"],
-      imageUrl: "/images/prawns-snapper.jpg",
+      imageUrl: "/images/prawns-snapper.webp",
     },
     {
       id: "22222222-4444-4444-8444-000000000001",
@@ -450,7 +458,7 @@ const INITIAL_MARKETPLACE: MarketplaceState = {
       ratingCount: 57,
       description: "Clean boneless & steak-cut freshwater Viral delivered chilled in 25 mins.",
       cutOptions: ["Fry Slices", "Boneless Fillets", "Curry Cut"],
-      imageUrl: "/images/fish-fillets-cut.jpg",
+      imageUrl: "/images/fish-fillets-cut.webp",
     },
     {
       id: "22222222-4444-4444-8444-000000000002",
@@ -467,7 +475,7 @@ const INITIAL_MARKETPLACE: MarketplaceState = {
       ratingCount: 68,
       description: "Deveined jumbo prawns weighed accurately before vacuum sealing.",
       cutOptions: ["Deveined Tail-On", "Peeled Clean"],
-      imageUrl: "/images/prawns-snapper.jpg",
+      imageUrl: "/images/prawns-snapper.webp",
     },
   ],
   offers: [
@@ -633,7 +641,7 @@ const INITIAL_MARKETPLACE: MarketplaceState = {
       utrNumber: "435199204518",
       claimedPaidAmount: 466,
       amountPaid: 0,
-      paymentProofUrl: "/images/fishverse-logo.jpg",
+      paymentProofUrl: "/images/fishverse-logo.webp",
       orderStatus: "Order Received",
       createdAt: new Date(Date.now() - 8 * 60000).toISOString(),
     },
@@ -786,7 +794,7 @@ const INITIAL_MARKETPLACE: MarketplaceState = {
       dropOtp: "7394",
       externalBookingId: "RPD-984210",
       liveTrackingUrl: "https://rapido.bike/track/RPD-984210",
-      sealedParcelPhotoUrl: "/images/fish-fillets-cut.jpg",
+      sealedParcelPhotoUrl: "/images/fish-fillets-cut.webp",
       bookedAt: new Date(Date.now() - 12 * 60000).toISOString(),
     },
   ],
@@ -872,6 +880,7 @@ function normalizeMarketplace(parsed: MarketplaceState): MarketplaceState {
       ...s,
       landmark: s.landmark ?? "",
       pincode: s.pincode ?? "600090",
+      coverImage: toWebpImageUrl(s.coverImage),
       deliveryEnabled: s.deliveryEnabled ?? (s.id === SHOP_BAY ? false : true),
       isVerified: s.isVerified ?? false,
       isSample: s.isSample ?? s.id.startsWith("11111111-"),
@@ -889,6 +898,7 @@ function normalizeMarketplace(parsed: MarketplaceState): MarketplaceState {
     })),
     products: (parsed.products || []).map((p) => ({
       ...p,
+      imageUrl: toWebpImageUrl(p.imageUrl),
       isSample: p.isSample ?? p.id.startsWith("22222222-"),
       catchOrigin:
         p.catchOrigin ??
@@ -957,7 +967,15 @@ function normalizeMarketplace(parsed: MarketplaceState): MarketplaceState {
   };
 }
 
+let marketplaceMemCache: { state: MarketplaceState; expiresAt: number } | null = null;
+const MEMORY_CACHE_TTL_MS = 15_000;
+export const DEFAULT_MARKETPLACE_PAGE_SIZE = 20;
+
 export async function readMarketplace(): Promise<MarketplaceState> {
+  if (marketplaceMemCache && marketplaceMemCache.expiresAt > Date.now()) {
+    return marketplaceMemCache.state;
+  }
+
   if (isNeonConfigured()) {
     try {
       const neonState = await readNeonMarketplaceState();
@@ -967,9 +985,12 @@ export async function readMarketplace(): Promise<MarketplaceState> {
         neonState.shops.length > 0 &&
         Array.isArray(neonState.products)
       ) {
-        return normalizeMarketplace(neonState);
+        const normalized = normalizeMarketplace(neonState);
+        marketplaceMemCache = { state: normalized, expiresAt: Date.now() + MEMORY_CACHE_TTL_MS };
+        return normalized;
       }
       await writeNeonMarketplaceState(INITIAL_MARKETPLACE);
+      marketplaceMemCache = { state: INITIAL_MARKETPLACE, expiresAt: Date.now() + MEMORY_CACHE_TTL_MS };
       return INITIAL_MARKETPLACE;
     } catch {
       // Fallback to file storage only if Neon connection fails transiently
@@ -980,7 +1001,9 @@ export async function readMarketplace(): Promise<MarketplaceState> {
     const raw = await fs.readFile(DATA_PATH, "utf8");
     const parsed = JSON.parse(raw) as MarketplaceState;
     if (Array.isArray(parsed.shops) && parsed.shops.length > 0 && Array.isArray(parsed.products)) {
-      return normalizeMarketplace(parsed);
+      const normalized = normalizeMarketplace(parsed);
+      marketplaceMemCache = { state: normalized, expiresAt: Date.now() + MEMORY_CACHE_TTL_MS };
+      return normalized;
     }
   } catch {
     // Seed initial marketplace on first read
@@ -989,17 +1012,41 @@ export async function readMarketplace(): Promise<MarketplaceState> {
   return INITIAL_MARKETPLACE;
 }
 
-export async function readPublicMarketplaceSnapshot() {
+export async function readPublicMarketplaceSnapshot(opts?: {
+  shopPage?: number;
+  productPage?: number;
+  limit?: number;
+}) {
   const [state, session] = await Promise.all([readMarketplace(), getCustomerSession()]);
+  const limit = Math.min(50, Math.max(1, opts?.limit ?? DEFAULT_MARKETPLACE_PAGE_SIZE));
+  const shopCount = Math.max(1, opts?.shopPage ?? 1) * limit;
+  const productCount = Math.max(1, opts?.productPage ?? 1) * limit;
+
+  const pagedShops = state.shops.slice(0, shopCount);
+  const pagedProducts = state.products.slice(0, productCount);
+
   return {
-    shops: state.shops,
-    products: state.products,
+    shops: pagedShops,
+    products: pagedProducts,
     offers: state.offers,
     orders: filterOrdersForCustomer(state.orders, session),
     reviews: state.reviews,
     addresses: filterAddressesForCustomer(state.addresses, session),
     deliverySettings: state.deliverySettings,
     subscriptions: filterSubscriptionsForCustomer(state.subscriptions, session),
+    shopsTotal: state.shops.length,
+    productsTotal: state.products.length,
+    pageLimit: limit,
+    shopsHasMore: pagedShops.length < state.shops.length,
+    productsHasMore: pagedProducts.length < state.products.length,
+    customerPrefs: {
+      lang: session.lang === "ta" ? ("ta" as const) : ("en" as const),
+      locationPrompted: Boolean(session.locationPrompted),
+      areaLabel: session.areaLabel,
+      lat: session.lat,
+      lng: session.lng,
+      pincode: session.pincode,
+    },
   };
 }
 
@@ -1008,6 +1055,7 @@ export async function writeMarketplace(next: MarketplaceState): Promise<Marketpl
     ...next,
     updatedAt: new Date().toISOString(),
   };
+  marketplaceMemCache = { state: updated, expiresAt: Date.now() + MEMORY_CACHE_TTL_MS };
   if (isNeonConfigured()) {
     await writeNeonMarketplaceState(updated);
     return updated;

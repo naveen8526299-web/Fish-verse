@@ -7,6 +7,21 @@ import { ReactNode, useEffect, useRef, useState } from "react";
 
 const OCEAN_EASE = [0.22, 1, 0.36, 1] as const;
 
+function useSkipHeavyMotion() {
+  const prefersReduced = useReducedMotion();
+  const [isMobile, setIsMobile] = useState(false);
+
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 767px)");
+    const sync = () => setIsMobile(mq.matches);
+    sync();
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
+  }, []);
+
+  return Boolean(prefersReduced || isMobile);
+}
+
 export function Reveal({
   children,
   className = "",
@@ -16,9 +31,9 @@ export function Reveal({
   className?: string;
   delay?: number;
 }) {
-  const prefersReduced = useReducedMotion();
+  const skipMotion = useSkipHeavyMotion();
 
-  if (prefersReduced) {
+  if (skipMotion) {
     return <div className={className}>{children}</div>;
   }
 
@@ -138,12 +153,12 @@ export function AnimatedCounter({
 }) {
   const ref = useRef<HTMLSpanElement | null>(null);
   const inView = useInView(ref, { once: true, amount: "some" });
-  const prefersReduced = useReducedMotion();
+  const skipMotion = useSkipHeavyMotion();
   const [display, setDisplay] = useState(value);
   const [started, setStarted] = useState(false);
 
   useEffect(() => {
-    if (!inView || prefersReduced || started) return;
+    if (!inView || skipMotion || started) return;
     const duration = 650;
     const start = performance.now();
     let raf = 0;
@@ -161,9 +176,9 @@ export function AnimatedCounter({
 
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [inView, prefersReduced, started, value]);
+  }, [inView, skipMotion, started, value]);
 
-  const shown = prefersReduced ? value : display;
+  const shown = skipMotion ? value : display;
 
   return (
     <span ref={ref} className="tabular-nums">

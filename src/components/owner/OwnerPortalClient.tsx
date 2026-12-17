@@ -94,11 +94,11 @@ type OwnerTab =
 type PosterTemplate = "ocean_blue" | "coral_flash" | "golden_feast";
 
 const PRESET_PHOTOS = [
-  { label: "Vanjaram / Seer Steaks", url: "/images/seer-fish.jpg" },
-  { label: "Dam Rohu / Catla Curry Cut", url: "/images/dam-fish-rohu.jpg" },
-  { label: "Boneless Fillets & Steaks", url: "/images/fish-fillets-cut.jpg" },
-  { label: "Silver Pomfret & Crabs", url: "/images/pomfret-crab.jpg" },
-  { label: "Tiger Prawns & Snapper", url: "/images/prawns-snapper.jpg" },
+  { label: "Vanjaram / Seer Steaks", url: "/images/seer-fish.webp" },
+  { label: "Dam Rohu / Catla Curry Cut", url: "/images/dam-fish-rohu.webp" },
+  { label: "Boneless Fillets & Steaks", url: "/images/fish-fillets-cut.webp" },
+  { label: "Silver Pomfret & Crabs", url: "/images/pomfret-crab.webp" },
+  { label: "Tiger Prawns & Snapper", url: "/images/prawns-snapper.webp" },
 ];
 
 const POSTER_THEMES: Record<
@@ -343,7 +343,7 @@ export function OwnerPortalClient() {
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
               <div className="relative h-12 w-12 overflow-hidden rounded-2xl bg-[#041222] ring-1 ring-amber-400/55 shadow-md">
-                <Image src="/images/fishverse-logo.jpg" alt="FISHVERSE" fill sizes="48px" className="object-cover" />
+                <Image src="/images/fishverse-logo.webp" alt="FISHVERSE" fill sizes="48px" className="object-cover" />
               </div>
               <div>
                 <h1 className="font-display text-lg font-extrabold text-[#0F2942]">
@@ -758,7 +758,7 @@ export function OwnerPortalClient() {
         <div className="mx-auto max-w-7xl px-4 py-3 sm:px-6 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="relative h-11 w-11 overflow-hidden rounded-2xl bg-[#041222] ring-1 ring-amber-400/55 shadow-sm">
-              <Image src="/images/fishverse-logo.jpg" alt="FISHVERSE" fill sizes="44px" className="object-cover" />
+              <Image src="/images/fishverse-logo.webp" alt="FISHVERSE" fill sizes="44px" className="object-cover" />
             </div>
             <div>
               <h1 className="font-display text-base font-extrabold text-[#0F2942]">

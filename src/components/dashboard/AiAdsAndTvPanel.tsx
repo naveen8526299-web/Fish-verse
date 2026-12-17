@@ -132,7 +132,7 @@ export function AiAdsPanel() {
 
   const products: LiveProductRecord[] = store?.products ?? [];
   const product = products.find((p) => p.id === selectedId) ?? products[0];
-  const activeImage = customImageUrl ?? product?.image ?? "/images/seer-fish.jpg";
+  const activeImage = customImageUrl ?? product?.image ?? "/images/seer-fish.webp";
   const shopName = store?.branding.name ?? "Marina Fresh Catch";
   const shopBranch = store?.branding.branch ?? "Chennai, Tamil Nadu";
   const themeCfg = THEME_STYLES[theme];
@@ -192,7 +192,7 @@ export function AiAdsPanel() {
       // Product photo framed cleanly at top half
       const [prodImg, logoImg] = await Promise.all([
         loadHtmlImage(activeImage),
-        loadHtmlImage("/images/fishverse-logo.jpg").catch(() => null),
+        loadHtmlImage("/images/fishverse-logo.webp").catch(() => null),
       ]);
 
       ctx.save();
@@ -306,7 +306,7 @@ export function AiAdsPanel() {
 
       const [prodImg, logoImg] = await Promise.all([
         loadHtmlImage(activeImage),
-        loadHtmlImage("/images/fishverse-logo.jpg").catch(() => null),
+        loadHtmlImage("/images/fishverse-logo.webp").catch(() => null),
       ]);
 
       // Use hidden ocean background video element if ready
@@ -720,7 +720,7 @@ export function AiAdsPanel() {
               muted
               loop
               playsInline
-              poster="/images/ocean-hero.jpg"
+              poster="/images/ocean-hero.webp"
               className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-40"
             >
               <source src="/videos/ocean-bg.mp4" type="video/mp4" />
@@ -732,7 +732,7 @@ export function AiAdsPanel() {
               <div className="flex items-center gap-2.5">
                 <div className="relative h-9 w-9 overflow-hidden rounded-xl ring-1 ring-white/25">
                   <Image
-                    src="/images/fishverse-logo.jpg"
+                    src="/images/fishverse-logo.webp"
                     alt="FISHVERSE emblem"
                     fill
                     className="object-cover"

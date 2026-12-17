@@ -79,17 +79,33 @@ export async function GET(request: Request) {
   }
 
   const session = await getCustomerSession();
+  const limit = Math.min(50, Math.max(1, Number(searchParams.get("limit") || 20) || 20));
+  const shopPageParam = searchParams.get("shopPage");
+  const productPageParam = searchParams.get("productPage");
+  const isCatalogOnly = searchParams.get("catalog") === "1";
+
+  const shopPage = Math.max(1, Number(shopPageParam || 1) || 1);
+  const productPage = Math.max(1, Number(productPageParam || 1) || 1);
+  const shopStart = shopPageParam ? (shopPage - 1) * limit : 0;
+  const prodStart = productPageParam ? (productPage - 1) * limit : 0;
+
+  const pagedShops = state.shops.slice(shopStart, shopPage * limit);
+  const filterShopId = searchParams.get("shopId")?.trim();
+  const sourceProducts = filterShopId
+    ? state.products.filter((p) => p.shopId === filterShopId)
+    : state.products;
+  const pagedProducts = sourceProducts.slice(prodStart, productPage * limit);
 
   let lookupOrders: MarketplaceOrder[] | undefined;
   let unlockedOrderForCookie: MarketplaceOrder | undefined;
-  if (lookupInvoice && lookupPhone) {
+  if (!isCatalogOnly && lookupInvoice && lookupPhone) {
     lookupOrders = state.orders.filter(
       (o) =>
         o.invoiceNumber.toUpperCase() === lookupInvoice &&
         extractIndian10Digits(o.customerPhone) === lookupPhone
     );
     unlockedOrderForCookie = lookupOrders[0];
-  } else if (lookupInvoice || lookupPhone) {
+  } else if (!isCatalogOnly && (lookupInvoice || lookupPhone)) {
     lookupOrders = state.orders.filter((o) => {
       if (!doesOrderBelongToCustomer(o, session)) return false;
       const phoneMatch = lookupPhone
@@ -102,7 +118,7 @@ export async function GET(request: Request) {
     });
   }
 
-  const trackingOrder = lookupInvoice
+  const trackingOrder = !isCatalogOnly && lookupInvoice
     ? state.orders.find((o) => o.invoiceNumber.toUpperCase() === lookupInvoice)
     : undefined;
   const trackingBooking = trackingOrder
@@ -112,14 +128,31 @@ export async function GET(request: Request) {
   const res = NextResponse.json(
     {
       updatedAt: state.updatedAt,
-      shops: state.shops,
-      products: state.products,
+      shops: pagedShops,
+      products: pagedProducts,
+      shopsTotal: state.shops.length,
+      productsTotal: sourceProducts.length,
+      pageLimit: limit,
+      shopsHasMore: shopPage * limit < state.shops.length,
+      productsHasMore: productPage * limit < sourceProducts.length,
       offers: state.offers,
-      orders: filterOrdersForCustomer(state.orders, session),
       reviews: state.reviews,
-      addresses: filterAddressesForCustomer(state.addresses, session),
       deliverySettings: state.deliverySettings,
-      subscriptions: filterSubscriptionsForCustomer(state.subscriptions, session),
+      ...(isCatalogOnly
+        ? {}
+        : {
+            orders: filterOrdersForCustomer(state.orders, session),
+            addresses: filterAddressesForCustomer(state.addresses, session),
+            subscriptions: filterSubscriptionsForCustomer(state.subscriptions, session),
+            customerPrefs: {
+              lang: session.lang === "ta" ? "ta" : "en",
+              locationPrompted: Boolean(session.locationPrompted),
+              areaLabel: session.areaLabel,
+              lat: session.lat,
+              lng: session.lng,
+              pincode: session.pincode,
+            },
+          }),
       ...(lookupOrders ? { lookupOrders } : {}),
       ...(trackingOrder
         ? {
@@ -128,7 +161,13 @@ export async function GET(request: Request) {
           }
         : {}),
     },
-    { headers: { "Cache-Control": "no-store" } }
+    {
+      headers: {
+        "Cache-Control": isCatalogOnly
+          ? "public, s-maxage=15, stale-while-revalidate=30"
+          : "private, no-store",
+      },
+    }
   );
 
   if (unlockedOrderForCookie) {
@@ -435,6 +474,12 @@ export async function POST(request: Request) {
         typeof body.customerStreet === "string" ? body.customerStreet.trim() : undefined;
       const customerLandmark =
         typeof body.customerLandmark === "string" ? body.customerLandmark.trim() : undefined;
+      const customerArea =
+        typeof body.customerArea === "string" ? body.customerArea.trim() : undefined;
+      const customerPincode =
+        typeof body.customerPincode === "string"
+          ? body.customerPincode.replace(/\D/g, "").slice(0, 6)
+          : undefined;
       const customerInstructions =
         typeof body.customerInstructions === "string"
           ? body.customerInstructions.trim()
@@ -444,7 +489,31 @@ export async function POST(request: Request) {
           ? body.customerAddressLabel
           : "Home";
 
-      const fallbackAddress = [customerHouseNo, customerStreet, customerLandmark]
+      if (orderType === "Delivery") {
+        if (!customerHouseNo || !customerStreet || !customerLandmark || !customerArea) {
+          return NextResponse.json(
+            {
+              error:
+                "Please enter complete delivery address: House/Flat No., Street, Landmark, Area, and Pincode.",
+            },
+            { status: 400 }
+          );
+        }
+        if (!customerPincode || !/^\d{6}$/.test(customerPincode)) {
+          return NextResponse.json(
+            { error: "Please enter a valid 6-digit delivery Pincode." },
+            { status: 400 }
+          );
+        }
+      }
+
+      const fallbackAddress = [
+        customerHouseNo,
+        customerStreet,
+        customerArea,
+        customerPincode ? `- ${customerPincode}` : "",
+        customerLandmark ? `(Near ${customerLandmark})` : "",
+      ]
         .filter(Boolean)
         .join(", ");
       const deliveryAddress =
@@ -452,7 +521,7 @@ export async function POST(request: Request) {
           ? "Walk-in Counter Billing"
           : orderType === "Pickup"
           ? `Shop Pickup — ${shop.address}`
-          : String(body.deliveryAddress || fallbackAddress || "Chennai").trim();
+          : fallbackAddress || String(body.deliveryAddress || "Chennai").trim();
 
       const customerMapsUrl =
         typeof body.customerMapsUrl === "string" && body.customerMapsUrl.trim()
@@ -472,6 +541,8 @@ export async function POST(request: Request) {
         customerHouseNo,
         customerStreet,
         customerLandmark,
+        customerArea,
+        customerPincode,
         customerInstructions,
         customerAddressLabel,
         customerLat: userLat,
@@ -739,15 +810,43 @@ export async function POST(request: Request) {
       });
     }
 
+    if (body.action === "save_customer_prefs") {
+      const res = NextResponse.json({ ok: true });
+      attachCustomerSessionCookie(res, customerSession, {
+        lang: body.lang === "ta" ? "ta" : body.lang === "en" ? "en" : undefined,
+        locationPrompted:
+          typeof body.locationPrompted === "boolean" ? body.locationPrompted : undefined,
+        areaLabel: typeof body.areaLabel === "string" ? body.areaLabel.trim() : undefined,
+        lat: typeof body.lat === "number" ? body.lat : undefined,
+        lng: typeof body.lng === "number" ? body.lng : undefined,
+        pincode:
+          typeof body.pincode === "string"
+            ? body.pincode.replace(/\D/g, "").slice(0, 6)
+            : undefined,
+      });
+      return res;
+    }
+
     if (body.action === "save_address") {
       const digits = extractIndian10Digits(String(body.customerPhone || ""));
-      const customerPhone = digits ? formatIndianPhone(digits) : "+91 98401 55214";
+      const customerPhone = digits ? formatIndianPhone(digits) : "";
       const houseNo = String(body.houseNo || "").trim();
       const street = String(body.street || "").trim();
       const landmark = String(body.landmark || "").trim();
+      const area = typeof body.area === "string" ? body.area.trim() : "";
+      const pincode =
+        typeof body.pincode === "string"
+          ? body.pincode.replace(/\D/g, "").slice(0, 6)
+          : "";
       if (!houseNo || !street || !landmark) {
         return NextResponse.json(
-          { error: "House No., Street/Area, and Landmark are required." },
+          { error: "House No., Street, and Landmark are required." },
+          { status: 400 }
+        );
+      }
+      if (pincode && !/^\d{6}$/.test(pincode)) {
+        return NextResponse.json(
+          { error: "Pincode must be 6 digits." },
           { status: 400 }
         );
       }
@@ -760,16 +859,18 @@ export async function POST(request: Request) {
 
       const addr: CustomerSavedAddress = {
         id,
-        customerPhone,
+        customerPhone: customerPhone || "Saved Address",
         label,
         houseNo,
         street,
         landmark,
+        area: area || undefined,
+        pincode: pincode || undefined,
         instructions:
           typeof body.instructions === "string" && body.instructions.trim()
             ? body.instructions.trim()
             : undefined,
-        fullAddress: `${houseNo}, ${street} (Near ${landmark})`,
+        fullAddress: [houseNo, street, area, pincode].filter(Boolean).join(", ") + ` (Near ${landmark})`,
         lat,
         lng,
         mapsUrl:
@@ -1432,7 +1533,7 @@ export async function PATCH(request: Request) {
           body.description || "Fresh morning catch cleaned and custom-cut to order."
         ).trim(),
         cutOptions,
-        imageUrl: String(body.imageUrl || "/images/seer-fish.jpg"),
+        imageUrl: String(body.imageUrl || "/images/seer-fish.webp"),
       };
 
       const saved = await writeMarketplace({

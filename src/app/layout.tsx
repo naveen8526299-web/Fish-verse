@@ -65,7 +65,7 @@ export const metadata: Metadata = {
       "Shop fresh Dam & Sea Fish from local coastal & reservoir specialists with live GPS ETA, cut choices, and itemized digital bills.",
     images: [
       {
-        url: "/images/seer-fish.jpg",
+        url: "/images/seer-fish.webp",
         width: 1200,
         height: 630,
         alt: "FISHVERSE Fresh Seafood Delivery & Retail Technology",
@@ -77,7 +77,7 @@ export const metadata: Metadata = {
     title: "FISHVERSE — Fresh Dam & Sea Fish Marketplace",
     description:
       "Discover fresh local fish shops across Tamil Nadu with custom cuts, live ETA, and instant bills.",
-    images: ["/images/seer-fish.jpg"],
+    images: ["/images/seer-fish.webp"],
   },
   robots: {
     index: true,

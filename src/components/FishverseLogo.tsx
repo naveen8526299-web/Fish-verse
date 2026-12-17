@@ -41,7 +41,7 @@ export function FishverseLogo({
         className={`relative overflow-hidden rounded-2xl bg-[#041222] ring-1 ring-amber-400/50 shadow-[0_0_24px_rgba(251,191,36,0.22)] shrink-0 ${iconSizes[size]}`}
       >
         <Image
-          src="/images/fishverse-logo.jpg"
+          src="/images/fishverse-logo.webp"
           alt="FISHVERSE emblem"
           fill
           priority

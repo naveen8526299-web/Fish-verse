@@ -18,6 +18,12 @@ export interface CustomerSessionPayload {
   addressIds: string[];
   subscriptionIds: string[];
   verifiedPhones: string[];
+  lang?: "en" | "ta";
+  locationPrompted?: boolean;
+  areaLabel?: string;
+  lat?: number;
+  lng?: number;
+  pincode?: string;
 }
 
 function getSessionSecret(): string {
@@ -47,6 +53,8 @@ export function createEmptyCustomerSession(): CustomerSessionPayload {
     addressIds: [],
     subscriptionIds: [],
     verifiedPhones: [],
+    lang: "en",
+    locationPrompted: false,
   };
 }
 
@@ -73,6 +81,12 @@ export function decodeCustomerSession(token: string | undefined): CustomerSessio
       addressIds: Array.isArray(parsed.addressIds) ? parsed.addressIds.slice(0, 20) : [],
       subscriptionIds: Array.isArray(parsed.subscriptionIds) ? parsed.subscriptionIds.slice(0, 20) : [],
       verifiedPhones: Array.isArray(parsed.verifiedPhones) ? parsed.verifiedPhones.slice(0, 10) : [],
+      lang: parsed.lang === "ta" ? "ta" : "en",
+      locationPrompted: Boolean(parsed.locationPrompted),
+      areaLabel: typeof parsed.areaLabel === "string" ? parsed.areaLabel : undefined,
+      lat: typeof parsed.lat === "number" ? parsed.lat : undefined,
+      lng: typeof parsed.lng === "number" ? parsed.lng : undefined,
+      pincode: typeof parsed.pincode === "string" ? parsed.pincode : undefined,
     };
   } catch {
     return null;
@@ -97,6 +111,12 @@ export function attachCustomerSessionCookie(
     addressId?: string;
     subscriptionId?: string;
     phone?: string;
+    lang?: "en" | "ta";
+    locationPrompted?: boolean;
+    areaLabel?: string;
+    lat?: number;
+    lng?: number;
+    pincode?: string;
   }
 ): CustomerSessionPayload {
   const uniq = (list: string[], next?: string, limit = 40) => {
@@ -115,6 +135,12 @@ export function attachCustomerSessionCookie(
       phoneDigits.length === 10 ? phoneDigits : undefined,
       10
     ),
+    lang: additions.lang ?? current.lang ?? "en",
+    locationPrompted: additions.locationPrompted ?? current.locationPrompted ?? false,
+    areaLabel: additions.areaLabel ?? current.areaLabel,
+    lat: typeof additions.lat === "number" ? additions.lat : current.lat,
+    lng: typeof additions.lng === "number" ? additions.lng : current.lng,
+    pincode: additions.pincode ?? current.pincode,
   };
 
   const b64 = Buffer.from(JSON.stringify(updated), "utf8").toString("base64url");

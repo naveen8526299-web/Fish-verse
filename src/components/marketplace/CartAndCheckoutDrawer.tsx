@@ -18,8 +18,11 @@ import {
   AlertTriangle,
   MapPin,
   ShieldCheck,
+  LocateFixed,
+  BookmarkCheck,
 } from "lucide-react";
 import type {
+  CustomerSavedAddress,
   DeliverySettings,
   MarketplaceOffer,
   MarketplaceOrder,
@@ -107,6 +110,9 @@ export function CartAndCheckoutDrawer({
   shop,
   deliverySettings,
   location,
+  savedAddresses = [],
+  onAddressesUpdated,
+  onSelectLocation,
   onOpenLocationPicker,
   offers,
   selectedCoupon,
@@ -125,6 +131,9 @@ export function CartAndCheckoutDrawer({
   shop?: MarketplaceShop;
   deliverySettings?: DeliverySettings;
   location: SelectedLocation;
+  savedAddresses?: CustomerSavedAddress[];
+  onAddressesUpdated?: (addrs: CustomerSavedAddress[]) => void;
+  onSelectLocation?: (loc: SelectedLocation) => void;
   onOpenLocationPicker?: () => void;
   offers: MarketplaceOffer[];
   selectedCoupon: string;
@@ -136,8 +145,25 @@ export function CartAndCheckoutDrawer({
   resumePaymentOrder?: MarketplaceOrder | null;
   onClearResumePayment?: () => void;
 }) {
-  const [customerName, setCustomerName] = useState("Aravind Kumar");
-  const [customerPhone, setCustomerPhone] = useState("9840155214");
+  const [customerName, setCustomerName] = useState("");
+  const [customerPhone, setCustomerPhone] = useState("");
+  const [houseNo, setHouseNo] = useState(location.houseNo || "");
+  const [street, setStreet] = useState(location.street || "");
+  const [landmark, setLandmark] = useState(location.landmark || "");
+  const [area, setArea] = useState(location.area || location.label || "");
+  const [pincode, setPincode] = useState(location.pincode || "");
+  const [instructions, setInstructions] = useState(location.instructions || "");
+  const [addressLabel, setAddressLabel] = useState<"Home" | "Work" | "Other">(
+    location.addressLabel || "Home"
+  );
+  const [pinLat, setPinLat] = useState(location.lat);
+  const [pinLng, setPinLng] = useState(location.lng);
+  const [pinMapsUrl, setPinMapsUrl] = useState(
+    location.mapsUrl || `https://maps.google.com/?q=${location.lat.toFixed(6)},${location.lng.toFixed(6)}`
+  );
+  const [locatingPin, setLocatingPin] = useState(false);
+  const [pinBlockedMsg, setPinBlockedMsg] = useState<string | null>(null);
+  const [saveAddressToDb, setSaveAddressToDb] = useState(true);
   const [useAltWhatsapp, setUseAltWhatsapp] = useState(false);
   const [altWhatsapp, setAltWhatsapp] = useState("");
   const [orderType, setOrderType] = useState<"Delivery" | "Pickup">("Delivery");
@@ -169,18 +195,40 @@ export function CartAndCheckoutDrawer({
   const effectiveOrderType: "Delivery" | "Pickup" = isPickupOnlyShop ? "Pickup" : orderType;
 
   useEffect(() => {
+    setPinLat(location.lat);
+    setPinLng(location.lng);
+    setPinMapsUrl(
+      location.mapsUrl || `https://maps.google.com/?q=${location.lat.toFixed(6)},${location.lng.toFixed(6)}`
+    );
+    if (location.houseNo) setHouseNo(location.houseNo);
+    if (location.street) setStreet(location.street);
+    if (location.landmark) setLandmark(location.landmark);
+    if (location.area || location.label) setArea(location.area || location.label);
+    if (location.pincode) setPincode(location.pincode);
+    if (location.instructions) setInstructions(location.instructions);
+  }, [location]);
+
+  useEffect(() => {
     if (!open || !shop || effectiveOrderType !== "Delivery") return;
+    if (
+      liveDistanceOverride &&
+      liveDistanceOverride.shopId === shop.id &&
+      liveDistanceOverride.lat === pinLat &&
+      liveDistanceOverride.lng === pinLng
+    ) {
+      return;
+    }
     let active = true;
     fetch(
-      `/api/maps?action=distance_matrix&originLat=${shop.lat}&originLng=${shop.lng}&destLat=${location.lat}&destLng=${location.lng}`
+      `/api/maps?action=distance_matrix&originLat=${shop.lat}&originLng=${shop.lng}&destLat=${pinLat}&destLng=${pinLng}`
     )
       .then((r) => r.json())
       .then((d: { distanceKm?: number; etaMins?: number; source?: string }) => {
         if (active && typeof d.distanceKm === "number" && typeof d.etaMins === "number") {
           setLiveDistanceOverride({
             shopId: shop.id,
-            lat: location.lat,
-            lng: location.lng,
+            lat: pinLat,
+            lng: pinLng,
             distanceKm: d.distanceKm,
             etaMins: d.etaMins,
             source: d.source || "haversine_fallback",
@@ -191,7 +239,7 @@ export function CartAndCheckoutDrawer({
     return () => {
       active = false;
     };
-  }, [open, shop, effectiveOrderType, location.lat, location.lng]);
+  }, [open, shop, effectiveOrderType, pinLat, pinLng, liveDistanceOverride]);
 
   // Payment Verification Modal state
   const [localPaymentOrder, setLocalPaymentOrder] = useState<MarketplaceOrder | null>(null);
@@ -221,7 +269,7 @@ export function CartAndCheckoutDrawer({
     effectiveOrderType === "Pickup"
       ? { distanceKm: 0, etaMins: 15, deliveryFee: 0, outOfZone: false, freeDeliveryApplied: true, pickupOnly: isPickupOnlyShop }
       : shop
-      ? calculateEtaAndFee(shop, location.lat, location.lng, subtotal)
+      ? calculateEtaAndFee(shop, pinLat, pinLng, subtotal)
       : { distanceKm: 2.5, etaMins: 28, deliveryFee: 35, outOfZone: false, freeDeliveryApplied: false, pickupOnly: false };
 
   const matchedOverride =
@@ -229,8 +277,8 @@ export function CartAndCheckoutDrawer({
     shop &&
     liveDistanceOverride &&
     liveDistanceOverride.shopId === shop.id &&
-    liveDistanceOverride.lat === location.lat &&
-    liveDistanceOverride.lng === location.lng &&
+    liveDistanceOverride.lat === pinLat &&
+    liveDistanceOverride.lng === pinLng &&
     liveDistanceOverride.source === "google_distance_matrix"
       ? liveDistanceOverride
       : null;
@@ -270,6 +318,72 @@ export function CartAndCheckoutDrawer({
   const validName = customerName.trim().length >= 2;
   const validPhoneDigits = extractIndian10Digits(customerPhone);
   const validAltDigits = !useAltWhatsapp || Boolean(extractIndian10Digits(altWhatsapp));
+  const cleanPincode = pincode.replace(/\D/g, "").slice(0, 6);
+  const validDeliveryAddress =
+    effectiveOrderType !== "Delivery" ||
+    (houseNo.trim().length > 0 &&
+      street.trim().length > 0 &&
+      landmark.trim().length > 0 &&
+      area.trim().length > 0 &&
+      /^\d{6}$/.test(cleanPincode));
+
+  const formattedCheckoutAddress =
+    effectiveOrderType === "Pickup"
+      ? `Pickup — ${shop?.address || ""}`
+      : [
+          houseNo.trim(),
+          street.trim(),
+          area.trim(),
+          cleanPincode ? `- ${cleanPincode}` : "",
+          landmark.trim() ? `(Near ${landmark.trim()})` : "",
+        ]
+          .filter(Boolean)
+          .join(", ");
+
+  const handleUseCurrentPinInCheckout = () => {
+    if (!navigator.geolocation) {
+      setPinBlockedMsg("Location detection is not supported in this browser. Enter your written address below.");
+      return;
+    }
+    setLocatingPin(true);
+    setPinBlockedMsg(null);
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        const lat = Number(pos.coords.latitude.toFixed(6));
+        const lng = Number(pos.coords.longitude.toFixed(6));
+        const mapsUrl = `https://maps.google.com/?q=${lat.toFixed(6)},${lng.toFixed(6)}`;
+        setPinLat(lat);
+        setPinLng(lng);
+        setPinMapsUrl(mapsUrl);
+        try {
+          const rev = await fetch(
+            `/api/maps?action=reverse_geocode&lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(lng)}`
+          );
+          if (rev.ok) {
+            const d = (await rev.json()) as { result?: { street?: string; city?: string } };
+            if (d.result?.street) {
+              setStreet((prev) => prev || `${d.result?.street || ""}, ${d.result?.city || "Chennai"}`);
+              setArea((prev) => prev || d.result?.street?.split(",")[0]?.trim() || "");
+            }
+          }
+        } catch {
+          // Reverse geocode hint only; written address remains manual
+        } finally {
+          setLocatingPin(false);
+          toast.success("Map pin updated from current location! Confirm written address details below.");
+        }
+      },
+      (err) => {
+        setLocatingPin(false);
+        setPinBlockedMsg(
+          err?.code === 1
+            ? "Location is blocked in browser settings. Android Chrome: Tap 🔒 beside URL → Permissions → Location → Allow. iPhone Safari: Settings → Privacy → Location Services → Safari Websites → While Using."
+            : "Could not read GPS signal right now. Enter your written address below or drag pin via Change Pin."
+        );
+      },
+      { enableHighAccuracy: true, timeout: 8000 }
+    );
+  };
   const routing = recommendProviderForDistance(etaInfo.distanceKm, deliverySettings);
   const codDisabledBy3pl =
     effectiveOrderType === "Delivery" && routing.requiresPrepaid;
@@ -292,6 +406,12 @@ export function CartAndCheckoutDrawer({
       toast.error("Alternate WhatsApp number must be 10 valid digits.");
       return;
     }
+    if (effectiveOrderType === "Delivery" && !validDeliveryAddress) {
+      toast.error(
+        "Enter complete manual delivery address: House/Flat No., Street, Landmark, Area, and 6-digit Pincode."
+      );
+      return;
+    }
     if (effectiveOrderType === "Delivery" && etaInfo.outOfZone) {
       toast.error(
         `Your pin is ${etaInfo.distanceKm} km away (max ${shop.maxDeliveryRadiusKm} km). Update location or choose Pickup.`
@@ -301,6 +421,49 @@ export function CartAndCheckoutDrawer({
 
     setSubmitting(true);
     try {
+      if (effectiveOrderType === "Delivery" && saveAddressToDb) {
+        fetch("/api/marketplace", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "save_address",
+            customerPhone: validPhoneDigits,
+            label: addressLabel,
+            houseNo: houseNo.trim(),
+            street: street.trim(),
+            landmark: landmark.trim(),
+            area: area.trim(),
+            pincode: cleanPincode,
+            instructions: instructions.trim() || undefined,
+            lat: pinLat,
+            lng: pinLng,
+            mapsUrl: pinMapsUrl,
+            isDefault: true,
+          }),
+        })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((d) => {
+            if (d?.addresses) onAddressesUpdated?.(d.addresses);
+          })
+          .catch(() => {});
+      }
+
+      onSelectLocation?.({
+        ...location,
+        label: area.trim() || location.label,
+        address: formattedCheckoutAddress,
+        houseNo: houseNo.trim(),
+        street: street.trim(),
+        landmark: landmark.trim(),
+        area: area.trim(),
+        pincode: cleanPincode,
+        instructions: instructions.trim() || undefined,
+        addressLabel,
+        lat: pinLat,
+        lng: pinLng,
+        mapsUrl: pinMapsUrl,
+      });
+
       const res = await fetch("/api/marketplace", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -311,15 +474,17 @@ export function CartAndCheckoutDrawer({
           customerName: customerName.trim(),
           customerPhone: validPhoneDigits,
           customerAltWhatsapp: useAltWhatsapp ? altWhatsapp : undefined,
-          deliveryAddress: location.address,
-          customerHouseNo: location.houseNo,
-          customerStreet: location.street,
-          customerLandmark: location.landmark,
-          customerInstructions: location.instructions,
-          customerAddressLabel: location.addressLabel || "Home",
-          userLat: location.lat,
-          userLng: location.lng,
-          customerMapsUrl: location.mapsUrl,
+          deliveryAddress: formattedCheckoutAddress,
+          customerHouseNo: houseNo.trim(),
+          customerStreet: street.trim(),
+          customerLandmark: landmark.trim(),
+          customerArea: area.trim(),
+          customerPincode: cleanPincode,
+          customerInstructions: instructions.trim() || undefined,
+          customerAddressLabel: addressLabel,
+          userLat: pinLat,
+          userLng: pinLng,
+          customerMapsUrl: pinMapsUrl,
           deliverySlot:
             effectiveOrderType === "Pickup"
               ? "Counter Pickup"
@@ -958,46 +1123,180 @@ export function CartAndCheckoutDrawer({
                     )}
                   </div>
 
-                  {/* Mandatory Customer Details & Payment Method */}
+                  {/* Mandatory Customer Details, Written Delivery Address & Payment Method */}
                   <div className="rounded-2xl bg-white p-4 ring-1 ring-slate-200/80 space-y-3">
                     <p className="text-xs font-bold uppercase tracking-wider text-[#0F2942]">
                       Mandatory Buyer &amp; WhatsApp Bill Details
                     </p>
                     <div className="space-y-2">
                       <div>
-                        <label className="text-[10px] font-bold text-slate-500">
+                        <label className="text-[10px] font-bold text-slate-600">
                           Customer Full Name *
                         </label>
                         <input
                           value={customerName}
                           onChange={(e) => setCustomerName(e.target.value)}
-                          placeholder="Full Name (min 2 chars)"
+                          placeholder="Enter your full name"
                           className={`mt-1 w-full rounded-xl bg-slate-50 px-3 py-2 text-xs text-[#0F2942] ring-1 ${
-                            validName ? "ring-slate-200" : "ring-rose-400"
+                            validName || !customerName ? "ring-slate-200" : "ring-rose-400"
                           }`}
                         />
                       </div>
                       <div>
-                        <label className="text-[10px] font-bold text-slate-500">
+                        <label className="text-[10px] font-bold text-slate-600">
                           10-Digit Mobile / WhatsApp (+91) *
                         </label>
                         <div className="mt-1 flex items-center rounded-xl bg-slate-50 ring-1 ring-slate-200 overflow-hidden">
-                          <span className="px-2.5 py-2 text-xs font-bold text-slate-500 bg-slate-100 border-r border-slate-200">
+                          <span className="px-2.5 py-2 text-xs font-bold text-slate-600 bg-slate-100 border-r border-slate-200">
                             +91
                           </span>
                           <input
                             value={customerPhone}
                             onChange={(e) => setCustomerPhone(e.target.value)}
-                            placeholder="98401 55214"
+                            placeholder="10-digit mobile number"
+                            inputMode="tel"
                             className="flex-1 bg-transparent px-3 py-2 text-xs text-[#0F2942] focus:outline-none"
                           />
                         </div>
-                        {!validPhoneDigits && (
+                        {customerPhone && !validPhoneDigits && (
                           <p className="mt-1 text-[10px] font-semibold text-rose-600">
                             Enter a valid 10-digit Indian mobile number starting with 6–9
                           </p>
                         )}
                       </div>
+
+                      {effectiveOrderType === "Delivery" && (
+                        <div className="mt-2 rounded-2xl bg-[#F8FAFC] p-3 ring-1 ring-slate-200 space-y-2.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p className="text-[11px] font-extrabold text-[#0F2942]">
+                              Delivery Address (Manual Entry Required *)
+                            </p>
+                            <button
+                              type="button"
+                              disabled={locatingPin}
+                              onClick={handleUseCurrentPinInCheckout}
+                              className="inline-flex min-h-[36px] items-center gap-1 rounded-xl bg-[#FC8019]/12 px-2.5 py-1 text-[11px] font-bold text-[#C2410C] ring-1 ring-[#FC8019]/30 hover:bg-[#FC8019]/20 cursor-pointer"
+                            >
+                              <LocateFixed className="h-3.5 w-3.5" />
+                              {locatingPin ? "Getting Pin..." : "Use my current location"}
+                            </button>
+                          </div>
+
+                          <p className="text-[10px] text-slate-600 font-mono">
+                            Map Pin: {pinLat.toFixed(5)}, {pinLng.toFixed(5)} (fills pin only — confirm written address below)
+                          </p>
+
+                          {pinBlockedMsg && (
+                            <div className="rounded-xl bg-amber-50 border border-amber-300 p-2.5 text-[10px] text-amber-950 leading-relaxed">
+                              {pinBlockedMsg}
+                            </div>
+                          )}
+
+                          {savedAddresses.length > 0 && (
+                            <div className="space-y-1">
+                              <p className="text-[10px] font-bold text-slate-600">
+                                Quick Fill from Saved Addresses ({savedAddresses.length}):
+                              </p>
+                              <div className="flex gap-1.5 overflow-x-auto pb-1">
+                                {savedAddresses.map((addr) => (
+                                  <button
+                                    key={addr.id}
+                                    type="button"
+                                    onClick={() => {
+                                      setHouseNo(addr.houseNo);
+                                      setStreet(addr.street);
+                                      setLandmark(addr.landmark);
+                                      setArea(addr.area || addr.street.split(",")[0] || "");
+                                      setPincode(addr.pincode || "");
+                                      setInstructions(addr.instructions || "");
+                                      setAddressLabel(addr.label);
+                                      setPinLat(addr.lat);
+                                      setPinLng(addr.lng);
+                                      setPinMapsUrl(addr.mapsUrl);
+                                    }}
+                                    className="shrink-0 rounded-xl bg-white px-2.5 py-1.5 text-left text-[10px] font-bold text-[#0F2942] ring-1 ring-slate-200 hover:ring-[#FC8019] cursor-pointer"
+                                  >
+                                    {addr.label}: {addr.houseNo}, {addr.area || addr.street.slice(0, 16)}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+
+                          <div className="grid grid-cols-2 gap-2">
+                            <input
+                              value={houseNo}
+                              onChange={(e) => setHouseNo(e.target.value)}
+                              placeholder="House / Flat No. *"
+                              required
+                              className="rounded-xl bg-white px-3 py-2 text-xs text-[#0F2942] ring-1 ring-slate-200"
+                            />
+                            <input
+                              value={landmark}
+                              onChange={(e) => setLandmark(e.target.value)}
+                              placeholder="Landmark *"
+                              required
+                              className="rounded-xl bg-white px-3 py-2 text-xs text-[#0F2942] ring-1 ring-slate-200"
+                            />
+                          </div>
+                          <input
+                            value={street}
+                            onChange={(e) => setStreet(e.target.value)}
+                            placeholder="Street / Building *"
+                            required
+                            className="w-full rounded-xl bg-white px-3 py-2 text-xs text-[#0F2942] ring-1 ring-slate-200"
+                          />
+                          <div className="grid grid-cols-2 gap-2">
+                            <input
+                              value={area}
+                              onChange={(e) => setArea(e.target.value)}
+                              placeholder="Area * (e.g. Adyar)"
+                              required
+                              className="rounded-xl bg-white px-3 py-2 text-xs text-[#0F2942] ring-1 ring-slate-200"
+                            />
+                            <input
+                              value={pincode}
+                              onChange={(e) =>
+                                setPincode(e.target.value.replace(/\D/g, "").slice(0, 6))
+                              }
+                              placeholder="6-Digit Pincode *"
+                              inputMode="numeric"
+                              maxLength={6}
+                              required
+                              className="rounded-xl bg-white px-3 py-2 text-xs font-mono text-[#0F2942] ring-1 ring-slate-200"
+                            />
+                          </div>
+
+                          <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                            <div className="flex items-center gap-1">
+                              {(["Home", "Work", "Other"] as const).map((tag) => (
+                                <button
+                                  key={tag}
+                                  type="button"
+                                  onClick={() => setAddressLabel(tag)}
+                                  className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold cursor-pointer ${
+                                    addressLabel === tag
+                                      ? "bg-[#0F2942] text-white"
+                                      : "bg-white text-slate-600 ring-1 ring-slate-200"
+                                  }`}
+                                >
+                                  {tag}
+                                </button>
+                              ))}
+                            </div>
+                            <label className="inline-flex items-center gap-1.5 text-[10px] font-semibold text-slate-700 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={saveAddressToDb}
+                                onChange={(e) => setSaveAddressToDb(e.target.checked)}
+                                className="accent-[#15803D]"
+                              />
+                              <BookmarkCheck className="h-3 w-3 text-[#15803D]" />
+                              Save address for next time
+                            </label>
+                          </div>
+                        </div>
+                      )}
 
                       <label className="flex items-center gap-2 text-[11px] text-slate-600 cursor-pointer pt-0.5">
                         <input
@@ -1219,13 +1518,13 @@ export function CartAndCheckoutDrawer({
                     type="button"
                     disabled={submitting || (effectiveOrderType === "Delivery" && etaInfo.outOfZone)}
                     onClick={() => {
-                      if (!validName || !validPhoneDigits || !validAltDigits) {
+                      if (!validName || !validPhoneDigits || !validAltDigits || !validDeliveryAddress) {
                         void handleCheckout();
                         return;
                       }
                       setReviewStep(true);
                     }}
-                    className="w-full min-h-[44px] flex items-center justify-center gap-2 rounded-2xl bg-[#FC8019] hover:bg-[#e5700e] disabled:opacity-50 py-3.5 text-sm font-extrabold text-white shadow-lg transition-colors cursor-pointer"
+                    className="w-full min-h-[44px] flex items-center justify-center gap-2 rounded-2xl bg-[#C2410C] hover:bg-[#9A3412] disabled:opacity-50 py-3.5 text-sm font-extrabold text-white shadow-lg transition-colors cursor-pointer"
                   >
                     <span>{t.proceedToReview} (₹{grandTotal})</span>
                     <ArrowRight className="h-4 w-4" />

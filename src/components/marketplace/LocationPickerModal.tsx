@@ -30,6 +30,8 @@ export interface SelectedLocation {
   houseNo?: string;
   street?: string;
   landmark?: string;
+  area?: string;
+  pincode?: string;
   instructions?: string;
   addressLabel?: "Home" | "Work" | "Other";
   lat: number;
@@ -41,10 +43,10 @@ export interface SelectedLocation {
 const PRESET_NEIGHBORHOODS: Omit<SelectedLocation, "slot">[] = [
   {
     label: "Besant Nagar",
-    houseNo: "No. 14",
-    street: "3rd Avenue, Besant Nagar, Chennai 600090",
-    landmark: "Near Besant Nagar Bus Terminus",
-    address: "No. 14, 3rd Avenue, Besant Nagar, Chennai 600090 (Near Besant Nagar Bus Terminus)",
+    area: "Besant Nagar",
+    pincode: "600090",
+    street: "3rd Avenue, Besant Nagar, Chennai",
+    address: "Besant Nagar, Chennai 600090",
     addressLabel: "Home",
     lat: 13.0012,
     lng: 80.2681,
@@ -52,10 +54,10 @@ const PRESET_NEIGHBORHOODS: Omit<SelectedLocation, "slot">[] = [
   },
   {
     label: "Adyar",
-    houseNo: "Plot 22",
-    street: "Gandhi Nagar 2nd Main Rd, Adyar, Chennai 600020",
-    landmark: "Opp. Adyar Depot",
-    address: "Plot 22, Gandhi Nagar 2nd Main Rd, Adyar, Chennai 600020 (Opp. Adyar Depot)",
+    area: "Adyar",
+    pincode: "600020",
+    street: "Gandhi Nagar 2nd Main Rd, Adyar, Chennai",
+    address: "Adyar, Chennai 600020",
     addressLabel: "Home",
     lat: 13.0068,
     lng: 80.2564,
@@ -63,10 +65,10 @@ const PRESET_NEIGHBORHOODS: Omit<SelectedLocation, "slot">[] = [
   },
   {
     label: "Thiruvanmiyur",
-    houseNo: "Flat 3B",
-    street: "Kalakshetra Colony, Thiruvanmiyur, Chennai 600041",
-    landmark: "Near Pamban Swamigal Temple",
-    address: "Flat 3B, Kalakshetra Colony, Thiruvanmiyur, Chennai 600041 (Near Pamban Swamigal Temple)",
+    area: "Thiruvanmiyur",
+    pincode: "600041",
+    street: "Kalakshetra Colony, Thiruvanmiyur, Chennai",
+    address: "Thiruvanmiyur, Chennai 600041",
     addressLabel: "Home",
     lat: 12.9876,
     lng: 80.2598,
@@ -74,10 +76,10 @@ const PRESET_NEIGHBORHOODS: Omit<SelectedLocation, "slot">[] = [
   },
   {
     label: "Mylapore",
-    houseNo: "No. 48",
-    street: "Luz Church Road, Mylapore, Chennai 600004",
-    landmark: "Near Luz Corner Signal",
-    address: "No. 48, Luz Church Road, Mylapore, Chennai 600004 (Near Luz Corner Signal)",
+    area: "Mylapore",
+    pincode: "600004",
+    street: "Luz Church Road, Mylapore, Chennai",
+    address: "Mylapore, Chennai 600004",
     addressLabel: "Work",
     lat: 13.0342,
     lng: 80.2672,
@@ -85,10 +87,10 @@ const PRESET_NEIGHBORHOODS: Omit<SelectedLocation, "slot">[] = [
   },
   {
     label: "Velachery",
-    houseNo: "18A",
-    street: "100 Feet Bypass Rd, Velachery, Chennai 600042",
-    landmark: "Opp. Grand Square",
-    address: "18A, 100 Feet Bypass Rd, Velachery, Chennai 600042 (Opp. Grand Square)",
+    area: "Velachery",
+    pincode: "600042",
+    street: "100 Feet Bypass Rd, Velachery, Chennai",
+    address: "Velachery, Chennai 600042",
     addressLabel: "Home",
     lat: 12.9784,
     lng: 80.2216,
@@ -121,7 +123,7 @@ export function LocationPickerModal({
   onSelect,
   shops,
   savedAddresses = [],
-  customerPhone = "+91 98401 55214",
+  customerPhone = "",
   onAddressesUpdated,
 }: {
   open: boolean;
@@ -134,9 +136,11 @@ export function LocationPickerModal({
   onAddressesUpdated?: (addrs: CustomerSavedAddress[]) => void;
 }) {
   const [draft, setDraft] = useState<SelectedLocation>(location);
-  const [houseNo, setHouseNo] = useState(location.houseNo || "Flat 3B, No. 14");
-  const [street, setStreet] = useState(location.street || location.address);
-  const [landmark, setLandmark] = useState(location.landmark || "Near Main Road Junction");
+  const [houseNo, setHouseNo] = useState(location.houseNo || "");
+  const [street, setStreet] = useState(location.street || "");
+  const [landmark, setLandmark] = useState(location.landmark || "");
+  const [area, setArea] = useState(location.area || location.label || "");
+  const [pincode, setPincode] = useState(location.pincode || "");
   const [instructions, setInstructions] = useState(location.instructions || "");
   const [addressLabel, setAddressLabel] = useState<"Home" | "Work" | "Other">(
     location.addressLabel || "Home"
@@ -145,6 +149,7 @@ export function LocationPickerModal({
   const [searchText, setSearchText] = useState("");
   const [searchResults, setSearchResults] = useState<Array<{ display_name: string; lat: string; lon: string }>>([]);
   const [locating, setLocating] = useState(false);
+  const [locationBlockedReason, setLocationBlockedReason] = useState<"denied" | "unavailable" | null>(null);
   const [searching, setSearching] = useState(false);
   const [savingAddr, setSavingAddr] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -153,39 +158,44 @@ export function LocationPickerModal({
 
   const updateCoords = async (lat: number, lng: number, explicitUrl?: string) => {
     const mapsUrl = explicitUrl || `https://maps.google.com/?q=${lat.toFixed(6)},${lng.toFixed(6)}`;
-    setDraft((prev) => ({ ...prev, lat, lng, mapsUrl, label: addressLabel }));
+    setDraft((prev) => ({ ...prev, lat, lng, mapsUrl, label: area || addressLabel }));
     setMapsLinkInput(mapsUrl);
     const rev = await reverseGeocode(lat, lng);
     if (rev) {
-      setStreet(`${rev.street}, ${rev.city}`);
+      const detectedArea = rev.street.split(",")[0]?.trim() || rev.city;
+      setStreet((prev) => prev || `${rev.street}, ${rev.city}`);
+      setArea((prev) => prev || detectedArea);
       setDraft((prev) => ({
         ...prev,
         lat,
         lng,
         mapsUrl,
-        label: rev.street.split(",")[0] || addressLabel,
-        street: `${rev.street}, ${rev.city}`,
+        label: detectedArea || addressLabel,
+        area: detectedArea,
       }));
     }
   };
 
   const handleUseCurrentLocation = () => {
     if (!navigator.geolocation) {
-      toast.error("Geolocation is not supported in this browser.");
+      setLocationBlockedReason("unavailable");
+      toast.error("Location detection is unavailable in this browser. Search your area below.");
       return;
     }
     setLocating(true);
+    setLocationBlockedReason(null);
     navigator.geolocation.getCurrentPosition(
       async (pos) => {
         const lat = Number(pos.coords.latitude.toFixed(6));
         const lng = Number(pos.coords.longitude.toFixed(6));
         await updateCoords(lat, lng);
         setLocating(false);
-        toast.success("Detected your live GPS coordinates!");
+        toast.success("Map pin updated from your current location. Enter written address below.");
       },
-      () => {
+      (err) => {
         setLocating(false);
-        toast.info("Location permission unavailable — tap the map pin or search neighborhood.");
+        setLocationBlockedReason(err?.code === 1 ? "denied" : "unavailable");
+        toast.info("Location is blocked or unavailable — search your area below.");
       },
       { enableHighAccuracy: true, timeout: 8000 }
     );
@@ -233,20 +243,27 @@ export function LocationPickerModal({
   };
 
   const buildCompleteLocation = (): SelectedLocation | null => {
-    if (!houseNo.trim() || !street.trim() || !landmark.trim()) {
-      toast.error("Please fill House/Flat No., Street/Area, and Nearby Landmark.");
+    const cleanPin = pincode.replace(/\D/g, "").slice(0, 6);
+    if (!houseNo.trim() || !street.trim() || !landmark.trim() || !area.trim()) {
+      toast.error("Please enter House/Flat No., Street, Landmark, and Area.");
       return null;
     }
-    const fullAddress = `${houseNo.trim()}, ${street.trim()} (Near ${landmark.trim()})`;
+    if (!/^\d{6}$/.test(cleanPin)) {
+      toast.error("Please enter a valid 6-digit Pincode.");
+      return null;
+    }
+    const fullAddress = `${houseNo.trim()}, ${street.trim()}, ${area.trim()} - ${cleanPin} (Near ${landmark.trim()})`;
     const mapsUrl =
       mapsLinkInput.trim() || `https://maps.google.com/?q=${draft.lat.toFixed(6)},${draft.lng.toFixed(6)}`;
     return {
       ...draft,
-      label: addressLabel === "Other" ? street.split(",")[0] || "Custom Pin" : `${addressLabel} • ${street.split(",")[0] || draft.label}`,
+      label: area.trim(),
       address: fullAddress,
       houseNo: houseNo.trim(),
       street: street.trim(),
       landmark: landmark.trim(),
+      area: area.trim(),
+      pincode: cleanPin,
       instructions: instructions.trim() || undefined,
       addressLabel,
       mapsUrl,
@@ -269,6 +286,8 @@ export function LocationPickerModal({
           houseNo: built.houseNo,
           street: built.street,
           landmark: built.landmark,
+          area: built.area,
+          pincode: built.pincode,
           instructions: built.instructions,
           lat: built.lat,
           lng: built.lng,
@@ -379,12 +398,35 @@ export function LocationPickerModal({
               type="button"
               onClick={handleUseCurrentLocation}
               disabled={locating}
-              className="inline-flex items-center justify-center gap-2 rounded-2xl bg-[#FC8019]/10 px-4 py-2.5 text-xs font-bold text-[#FC8019] ring-1 ring-[#FC8019]/30 hover:bg-[#FC8019]/15 cursor-pointer"
+              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-2xl bg-[#FC8019]/10 px-4 py-2.5 text-xs font-bold text-[#C2410C] ring-1 ring-[#FC8019]/30 hover:bg-[#FC8019]/15 cursor-pointer"
             >
               <LocateFixed className="h-4 w-4" />
-              {locating ? "Detecting GPS..." : "Use Current Location"}
+              {locating ? "Detecting GPS..." : "Use my current location"}
             </button>
           </div>
+
+          {locationBlockedReason && (
+            <div className="rounded-2xl bg-amber-50 border border-amber-300 p-3.5 text-xs text-amber-950 space-y-1.5">
+              <p className="font-extrabold flex items-center gap-1.5">
+                <AlertTriangle className="h-4 w-4 text-[#C2410C] shrink-0" />
+                {locationBlockedReason === "denied"
+                  ? "Location permission is blocked in your browser"
+                  : "Could not auto-detect your GPS location"}
+              </p>
+              <p className="text-[11px] leading-relaxed">
+                Search your area above or pick a zone below to continue browsing — or turn Location back on:
+              </p>
+              <ul className="list-disc list-inside text-[11px] space-y-0.5 text-amber-900">
+                <li>
+                  <strong>Android Chrome:</strong> Tap the Tune/Lock icon in the address bar →{" "}
+                  <strong>Permissions</strong> → <strong>Location → Allow</strong>.
+                </li>
+                <li>
+                  <strong>iPhone Safari:</strong> Open <strong>Settings → Privacy &amp; Security → Location Services → Safari Websites</strong> → select <strong>While Using the App</strong>.
+                </li>
+              </ul>
+            </div>
+          )}
 
           {searchResults.length > 0 && (
             <div className="rounded-2xl bg-slate-50 p-2 ring-1 ring-slate-200 space-y-1">
@@ -508,10 +550,29 @@ export function LocationPickerModal({
             <input
               value={street}
               onChange={(e) => setStreet(e.target.value)}
-              placeholder="Street / Apartment / Area *"
+              placeholder="Street / Building *"
               required
               className="w-full rounded-xl bg-white px-3.5 py-2.5 text-xs text-[#0F2942] ring-1 ring-slate-200 focus:outline-none focus:ring-2 focus:ring-[#FC8019]"
             />
+
+            <div className="grid gap-2.5 sm:grid-cols-2">
+              <input
+                value={area}
+                onChange={(e) => setArea(e.target.value)}
+                placeholder="Area / Locality * (e.g. Besant Nagar)"
+                required
+                className="rounded-xl bg-white px-3.5 py-2.5 text-xs text-[#0F2942] ring-1 ring-slate-200 focus:outline-none focus:ring-2 focus:ring-[#FC8019]"
+              />
+              <input
+                value={pincode}
+                onChange={(e) => setPincode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                placeholder="6-Digit Pincode * (e.g. 600090)"
+                inputMode="numeric"
+                maxLength={6}
+                required
+                className="rounded-xl bg-white px-3.5 py-2.5 text-xs font-mono text-[#0F2942] ring-1 ring-slate-200 focus:outline-none focus:ring-2 focus:ring-[#FC8019]"
+              />
+            </div>
 
             <div className="flex flex-col sm:flex-row gap-2">
               <input
@@ -520,11 +581,20 @@ export function LocationPickerModal({
                 placeholder="Delivery Instructions (e.g. Call at gate, Leave with security)"
                 className="flex-1 rounded-xl bg-white px-3.5 py-2.5 text-xs text-[#0F2942] ring-1 ring-slate-200 focus:outline-none focus:ring-2 focus:ring-[#FC8019]"
               />
+              {editingId && (
+                <button
+                  type="button"
+                  onClick={() => setEditingId(null)}
+                  className="rounded-xl bg-white px-3 py-2.5 text-xs font-bold text-slate-600 ring-1 ring-slate-200 hover:bg-slate-100 cursor-pointer shrink-0"
+                >
+                  + Save as New
+                </button>
+              )}
               <button
                 type="button"
                 disabled={savingAddr}
                 onClick={handleSaveAddress}
-                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0F2942] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#193b5c] cursor-pointer shrink-0"
+                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-[#0F2942] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#193b5c] cursor-pointer shrink-0"
               >
                 <BookmarkCheck className="h-3.5 w-3.5" />
                 {savingAddr ? "Saving..." : editingId ? "Update Address" : "Save Address"}
@@ -550,6 +620,8 @@ export function LocationPickerModal({
                         setHouseNo(addr.houseNo);
                         setStreet(addr.street);
                         setLandmark(addr.landmark);
+                        setArea(addr.area || addr.street.split(",")[0] || "");
+                        setPincode(addr.pincode || "");
                         setInstructions(addr.instructions || "");
                         setAddressLabel(addr.label);
                         setMapsLinkInput(addr.mapsUrl);
@@ -558,11 +630,13 @@ export function LocationPickerModal({
                           ...prev,
                           lat: addr.lat,
                           lng: addr.lng,
-                          label: `${addr.label} • ${addr.street.split(",")[0]}`,
+                          label: addr.area || addr.street.split(",")[0] || addr.label,
                           address: addr.fullAddress,
                           houseNo: addr.houseNo,
                           street: addr.street,
                           landmark: addr.landmark,
+                          area: addr.area,
+                          pincode: addr.pincode,
                           instructions: addr.instructions,
                           addressLabel: addr.label,
                           mapsUrl: addr.mapsUrl,
@@ -636,9 +710,9 @@ export function LocationPickerModal({
                     key={preset.label}
                     type="button"
                     onClick={() => {
-                      setHouseNo(preset.houseNo || "No. 14");
-                      setStreet(preset.street || preset.address);
-                      setLandmark(preset.landmark || "Main Road");
+                      setStreet(preset.street || "");
+                      setArea(preset.area || preset.label);
+                      setPincode(preset.pincode || "");
                       setAddressLabel(preset.addressLabel || "Home");
                       setMapsLinkInput(preset.mapsUrl || "");
                       setDraft((prev) => ({

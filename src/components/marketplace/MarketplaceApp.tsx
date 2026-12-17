@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { toast } from "sonner";
@@ -35,6 +35,7 @@ import {
   Languages,
   Download,
   QrCode,
+  LocateFixed,
 } from "lucide-react";
 import type {
   CatchSubscription,
@@ -61,14 +62,14 @@ import { ReviewModal } from "./ReviewModal";
 import { InstallAppModal, usePwaInstall } from "./InstallAppModal";
 
 const CATEGORY_TILES = [
-  { label: "Dam Fish", sub: "Freshwater", image: "/images/dam-fish-rohu.jpg", alt: "Freshwater Dam Rohu and Catla fish" },
-  { label: "Sea Fish", sub: "Marine", image: "/images/seer-fish.jpg", alt: "Marine Sea Fish Seer Vanjaram whole catch" },
-  { label: "Curry Cut", sub: "Kulambu", image: "/images/cat-curry-cut.jpg", alt: "Cleaned Indian fish curry cut pieces on ice" },
-  { label: "Fry Slices", sub: "Tawa Steaks", image: "/images/cat-fry-slices.jpg", alt: "Fresh Seer fish Vanjaram tawa fry slice steaks" },
-  { label: "Prawns & Crabs", sub: "Shellfish", image: "/images/prawns-snapper.jpg", alt: "Coastal wild Tiger Prawns and shellfish" },
-  { label: "Whole Cleaned", sub: "Gutted", image: "/images/pomfret-crab.jpg", alt: "Whole gutted Silver Pomfret and Blue Crab" },
-  { label: "Boneless Fillets", sub: "Zero Bone", image: "/images/fish-fillets-cut.jpg", alt: "Boneless skinless white fish fillets" },
-  { label: "Marinated Packs", sub: "Ready to Cook", image: "/images/cat-marinated-pack.jpg", alt: "Masala marinated ready-to-cook fish steaks" },
+  { label: "Dam Fish", sub: "Freshwater", image: "/images/dam-fish-rohu.webp", alt: "Freshwater Dam Rohu and Catla fish" },
+  { label: "Sea Fish", sub: "Marine", image: "/images/seer-fish.webp", alt: "Marine Sea Fish Seer Vanjaram whole catch" },
+  { label: "Curry Cut", sub: "Kulambu", image: "/images/cat-curry-cut.webp", alt: "Cleaned Indian fish curry cut pieces on ice" },
+  { label: "Fry Slices", sub: "Tawa Steaks", image: "/images/cat-fry-slices.webp", alt: "Fresh Seer fish Vanjaram tawa fry slice steaks" },
+  { label: "Prawns & Crabs", sub: "Shellfish", image: "/images/prawns-snapper.webp", alt: "Coastal wild Tiger Prawns and shellfish" },
+  { label: "Whole Cleaned", sub: "Gutted", image: "/images/pomfret-crab.webp", alt: "Whole gutted Silver Pomfret and Blue Crab" },
+  { label: "Boneless Fillets", sub: "Zero Bone", image: "/images/fish-fillets-cut.webp", alt: "Boneless skinless white fish fillets" },
+  { label: "Marinated Packs", sub: "Ready to Cook", image: "/images/cat-marinated-pack.webp", alt: "Masala marinated ready-to-cook fish steaks" },
 ];
 
 const SHOP_FILTERS = [
@@ -85,6 +86,15 @@ const PROMO_GRADIENTS = [
   "from-[#C2410C] via-[#B93809] to-[#9A3412]",
   "from-[#0F766E] via-[#0D9488] to-[#0F2942]",
   "from-[#1E3A8A] via-[#0F2942] to-[#C2410C]",
+];
+
+const CLIENT_CACHE_TTL_MS = 20_000;
+const QUICK_AREA_OPTIONS = [
+  { label: "Besant Nagar", pincode: "600090", lat: 13.0012, lng: 80.2681 },
+  { label: "Adyar", pincode: "600020", lat: 13.0068, lng: 80.2564 },
+  { label: "Thiruvanmiyur", pincode: "600041", lat: 12.9876, lng: 80.2598 },
+  { label: "Mylapore", pincode: "600004", lat: 13.0342, lng: 80.2672 },
+  { label: "Velachery", pincode: "600042", lat: 12.9784, lng: 80.2216 },
 ];
 
 export function MarketplaceApp({
@@ -108,21 +118,57 @@ export function MarketplaceApp({
   const [subscriptions, setSubscriptions] = useState<CatchSubscription[]>(
     () => initialData?.subscriptions ?? []
   );
+  const [shopsTotal, setShopsTotal] = useState<number>(
+    () => initialData?.shopsTotal ?? initialData?.shops?.length ?? 0
+  );
+  const [productsTotal, setProductsTotal] = useState<number>(
+    () => initialData?.productsTotal ?? initialData?.products?.length ?? 0
+  );
+  const [shopsHasMore, setShopsHasMore] = useState<boolean>(
+    () => Boolean(initialData?.shopsHasMore)
+  );
+  const [productsHasMore, setProductsHasMore] = useState<boolean>(
+    () => Boolean(initialData?.productsHasMore)
+  );
+  const [shopPage, setShopPage] = useState(1);
+  const [productPage, setProductPage] = useState(1);
+  const [loadingMoreShops, setLoadingMoreShops] = useState(false);
+  const [loadingMoreProducts, setLoadingMoreProducts] = useState(false);
   const [nowMs, setNowMs] = useState(0);
   const [loading, setLoading] = useState(() => !initialData);
 
-  const [location, setLocation] = useState<SelectedLocation>({
-    label: "Besant Nagar",
-    address: "No. 14, 3rd Avenue, Besant Nagar, Chennai 600090 (Near Besant Nagar Bus Terminus)",
-    houseNo: "No. 14",
-    street: "3rd Avenue, Besant Nagar, Chennai 600090",
-    landmark: "Near Besant Nagar Bus Terminus",
-    addressLabel: "Home",
-    lat: 13.0012,
-    lng: 80.2681,
-    mapsUrl: "https://maps.google.com/?q=13.0012,80.2681",
-    slot: "Express Delivery",
+  const [location, setLocation] = useState<SelectedLocation>(() => {
+    const p = initialData?.customerPrefs;
+    const areaLabel = p?.areaLabel || "Besant Nagar";
+    const lat = typeof p?.lat === "number" ? p.lat : 13.0012;
+    const lng = typeof p?.lng === "number" ? p.lng : 80.2681;
+    return {
+      label: areaLabel,
+      area: areaLabel,
+      pincode: p?.pincode || "",
+      address: areaLabel,
+      lat,
+      lng,
+      mapsUrl: `https://maps.google.com/?q=${lat.toFixed(6)},${lng.toFixed(6)}`,
+      slot: "Express Delivery",
+    };
   });
+  const [locationPrompted, setLocationPrompted] = useState<boolean>(
+    () => Boolean(initialData?.customerPrefs?.locationPrompted)
+  );
+  const [locationSortByNearest, setLocationSortByNearest] = useState<boolean>(
+    () => Boolean(initialData?.customerPrefs?.areaLabel)
+  );
+  const [detectingOpenLoc, setDetectingOpenLoc] = useState(false);
+  const [locationBlockedState, setLocationBlockedState] = useState<
+    "denied" | "unavailable" | null
+  >(null);
+  const [showAreaSearchBox, setShowAreaSearchBox] = useState(false);
+  const [inlineAreaQuery, setInlineAreaQuery] = useState("");
+  const [inlineAreaResults, setInlineAreaResults] = useState<
+    Array<{ fullAddress: string; lat?: number; lng?: number }>
+  >([]);
+  const [inlineSearching, setInlineSearching] = useState(false);
   const [locationModalOpen, setLocationModalOpen] = useState(false);
 
   const [search, setSearch] = useState("");
@@ -156,10 +202,11 @@ export function MarketplaceApp({
   const [notifyProduct, setNotifyProduct] = useState<MarketplaceProduct | null>(null);
   const [notifyPhone, setNotifyPhone] = useState("");
   const [mobileNavTab, setMobileNavTab] = useState<"home" | "dam_sea" | "bills" | "shops">("home");
-  const [lang, setLang] = useState<AppLang>("en");
+  const [lang, setLang] = useState<AppLang>(() => initialData?.customerPrefs?.lang ?? "en");
   const { canNativeInstall, isInstalled, env, triggerNativeInstall } = usePwaInstall();
   const [installModalOpen, setInstallModalOpen] = useState(false);
   const [installModalTab, setInstallModalTab] = useState<"android" | "ios" | "qr">("android");
+  const lastFetchedRef = useRef<number>(initialData ? Date.now() : 0);
 
   const openInstallFor = async (preferredTab: "android" | "ios" | "qr") => {
     if (preferredTab === "android" && canNativeInstall) {
@@ -170,83 +217,264 @@ export function MarketplaceApp({
     setInstallModalOpen(true);
   };
 
+  const persistCustomerPrefs = useCallback(
+    async (prefs: {
+      lang?: AppLang;
+      locationPrompted?: boolean;
+      areaLabel?: string;
+      lat?: number;
+      lng?: number;
+      pincode?: string;
+    }) => {
+      try {
+        await fetch("/api/marketplace", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "save_customer_prefs", ...prefs }),
+        });
+      } catch {
+        // Non-blocking preference persistence
+      }
+    },
+    []
+  );
+
+  // Clean up legacy localStorage keys and stale SW caches on app update
   useEffect(() => {
     try {
-      const saved = window.localStorage.getItem("fv_lang");
-      if (saved === "ta") {
-        queueMicrotask(() => setLang("ta"));
+      const toRemove: string[] = [];
+      for (let i = 0; i < window.localStorage.length; i++) {
+        const k = window.localStorage.key(i);
+        if (k && k.startsWith("fv_")) toRemove.push(k);
       }
+      toRemove.forEach((k) => window.localStorage.removeItem(k));
     } catch {
-      // Ignore storage access errors
+      // Ignore storage cleanup error
+    }
+    if (typeof window !== "undefined" && "caches" in window) {
+      caches
+        .keys()
+        .then((keys) =>
+          Promise.all(
+            keys
+              .filter((k) => k.startsWith("fishverse-shell-v") && k !== "fishverse-shell-v5")
+              .map((k) => caches.delete(k))
+          )
+        )
+        .catch(() => {});
     }
   }, []);
 
   const toggleLanguage = () => {
     const next: AppLang = lang === "en" ? "ta" : "en";
     setLang(next);
-    try {
-      window.localStorage.setItem("fv_lang", next);
-    } catch {
-      // Ignore storage write errors
-    }
+    void persistCustomerPrefs({ lang: next });
   };
 
   const t = UI_TEXT[lang];
 
-  const loadData = useCallback(async () => {
+  const applyAreaSelection = useCallback(
+    (picked: { label: string; lat: number; lng: number; pincode?: string; street?: string }) => {
+      setLocation((prev) => ({
+        ...prev,
+        label: picked.label,
+        area: picked.label,
+        pincode: picked.pincode || prev.pincode,
+        street: picked.street || prev.street,
+        address: picked.street ? `${picked.street}, ${picked.label}` : picked.label,
+        lat: picked.lat,
+        lng: picked.lng,
+        mapsUrl: `https://maps.google.com/?q=${picked.lat.toFixed(6)},${picked.lng.toFixed(6)}`,
+      }));
+      setLocationPrompted(true);
+      setLocationSortByNearest(true);
+      setShowAreaSearchBox(false);
+      setLocationBlockedState(null);
+      void persistCustomerPrefs({
+        locationPrompted: true,
+        areaLabel: picked.label,
+        lat: picked.lat,
+        lng: picked.lng,
+        pincode: picked.pincode,
+      });
+    },
+    [persistCustomerPrefs]
+  );
+
+  const handleRequestOpenLocation = () => {
+    setLocationPrompted(true);
+    void persistCustomerPrefs({ locationPrompted: true });
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+      setLocationBlockedState("unavailable");
+      setShowAreaSearchBox(true);
+      return;
+    }
+    setDetectingOpenLoc(true);
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        const lat = Number(pos.coords.latitude.toFixed(6));
+        const lng = Number(pos.coords.longitude.toFixed(6));
+        let label = "Current Location";
+        let street = "";
+        try {
+          const rev = await fetch(
+            `/api/maps?action=reverse_geocode&lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(lng)}`
+          );
+          if (rev.ok) {
+            const d = (await rev.json()) as { result?: { street?: string; city?: string } };
+            if (d.result?.street) {
+              label = d.result.street.split(",")[0]?.trim() || d.result.city || "Current Location";
+              street = `${d.result.street}, ${d.result.city || "Chennai"}`;
+            }
+          }
+        } catch {
+          // Keep coordinates if reverse geocode unavailable
+        } finally {
+          setDetectingOpenLoc(false);
+          applyAreaSelection({ label, lat, lng, street });
+          toast.success(`Sorted nearby shops around ${label}!`);
+        }
+      },
+      (err) => {
+        setDetectingOpenLoc(false);
+        setLocationBlockedState(err?.code === 1 ? "denied" : "unavailable");
+        setShowAreaSearchBox(true);
+      },
+      { enableHighAccuracy: false, timeout: 7000 }
+    );
+  };
+
+  const handleInlineAreaSearch = async () => {
+    const q = inlineAreaQuery.trim();
+    if (!q) return;
+    setInlineSearching(true);
     try {
-      const res = await fetch("/api/marketplace", { cache: "no-store" });
+      const res = await fetch(`/api/maps?action=autocomplete&q=${encodeURIComponent(q)}`);
+      if (res.ok) {
+        const data = (await res.json()) as {
+          results?: Array<{ fullAddress: string; lat?: number; lng?: number }>;
+        };
+        setInlineAreaResults((data.results || []).filter((r) => typeof r.lat === "number"));
+      }
+    } catch {
+      // Fallback to preset areas below
+    } finally {
+      setInlineSearching(false);
+    }
+  };
+
+  const loadData = useCallback(
+    async (force = false) => {
+      if (!force && lastFetchedRef.current && Date.now() - lastFetchedRef.current < CLIENT_CACHE_TTL_MS) {
+        return;
+      }
+      try {
+        const res = await fetch("/api/marketplace?limit=20", { cache: "no-store" });
+        if (!res.ok) return;
+        const data = await res.json();
+        lastFetchedRef.current = Date.now();
+        setShops(data.shops || []);
+        setProducts(data.products || []);
+        setShopsTotal(data.shopsTotal ?? data.shops?.length ?? 0);
+        setProductsTotal(data.productsTotal ?? data.products?.length ?? 0);
+        setShopsHasMore(Boolean(data.shopsHasMore));
+        setProductsHasMore(Boolean(data.productsHasMore));
+        setShopPage(1);
+        setProductPage(1);
+        setOffers(data.offers || []);
+        setOrders(data.orders || []);
+        setReviews(data.reviews || []);
+        if (Array.isArray(data.addresses)) {
+          setSavedAddresses(data.addresses);
+        }
+        if (Array.isArray(data.deliverySettings)) {
+          setDeliverySettingsList(data.deliverySettings);
+        }
+        if (Array.isArray(data.subscriptions)) {
+          setSubscriptions(data.subscriptions);
+        }
+        setNowMs(Date.now());
+
+        if (initialShopSlug && Array.isArray(data.shops)) {
+          const found = (data.shops as MarketplaceShop[]).find(
+            (s) => s.slug === initialShopSlug || s.id === initialShopSlug
+          );
+          if (found) setSelectedShopId(found.id);
+        }
+      } finally {
+        setLoading(false);
+      }
+    },
+    [initialShopSlug]
+  );
+
+  const loadMoreShops = async () => {
+    if (loadingMoreShops || !shopsHasMore) return;
+    setLoadingMoreShops(true);
+    try {
+      const nextPage = shopPage + 1;
+      const res = await fetch(`/api/marketplace?catalog=1&shopPage=${nextPage}&limit=20`);
       if (!res.ok) return;
       const data = await res.json();
-      setShops(data.shops || []);
-      setProducts(data.products || []);
-      setOffers(data.offers || []);
-      setOrders(data.orders || []);
-      setReviews(data.reviews || []);
-      if (Array.isArray(data.addresses)) {
-        setSavedAddresses(data.addresses);
-      }
-      if (Array.isArray(data.deliverySettings)) {
-        setDeliverySettingsList(data.deliverySettings);
-      }
-      if (Array.isArray(data.subscriptions)) {
-        setSubscriptions(data.subscriptions);
-      }
-      setNowMs(Date.now());
-
-      if (initialShopSlug && Array.isArray(data.shops)) {
-        const found = (data.shops as MarketplaceShop[]).find(
-          (s) => s.slug === initialShopSlug || s.id === initialShopSlug
-        );
-        if (found) setSelectedShopId(found.id);
-      }
-
-      if (typeof window !== "undefined" && Array.isArray(data.orders)) {
-        const params = new URLSearchParams(window.location.search);
-        if (params.get("install") === "1") {
-          setInstallModalOpen(true);
-        }
-        const invParam = params.get("invoice")?.trim().toUpperCase();
-        if (invParam) {
-          const matchedOrder = (data.orders as MarketplaceOrder[]).find(
-            (o) => o.invoiceNumber.toUpperCase() === invParam
-          );
-          if (matchedOrder) setActiveInvoice(matchedOrder);
-        }
-      }
+      setShops((prev) => {
+        const seen = new Set(prev.map((s) => s.id));
+        const extra = ((data.shops || []) as MarketplaceShop[]).filter((s) => !seen.has(s.id));
+        return [...prev, ...extra];
+      });
+      setShopPage(nextPage);
+      setShopsHasMore(Boolean(data.shopsHasMore));
+      if (typeof data.shopsTotal === "number") setShopsTotal(data.shopsTotal);
     } finally {
-      setLoading(false);
+      setLoadingMoreShops(false);
     }
-  }, [initialShopSlug]);
+  };
+
+  const loadMoreProducts = async () => {
+    if (loadingMoreProducts || !productsHasMore) return;
+    setLoadingMoreProducts(true);
+    try {
+      const nextPage = productPage + 1;
+      const shopParam = selectedShopId ? `&shopId=${encodeURIComponent(selectedShopId)}` : "";
+      const res = await fetch(
+        `/api/marketplace?catalog=1&productPage=${nextPage}&limit=20${shopParam}`
+      );
+      if (!res.ok) return;
+      const data = await res.json();
+      setProducts((prev) => {
+        const seen = new Set(prev.map((p) => p.id));
+        const extra = ((data.products || []) as MarketplaceProduct[]).filter((p) => !seen.has(p.id));
+        return [...prev, ...extra];
+      });
+      setProductPage(nextPage);
+      setProductsHasMore(Boolean(data.productsHasMore));
+      if (typeof data.productsTotal === "number") setProductsTotal(data.productsTotal);
+    } finally {
+      setLoadingMoreProducts(false);
+    }
+  };
 
   useEffect(() => {
-    loadData();
-    const onFocus = () => loadData();
+    setNowMs(Date.now());
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("install") === "1") {
+        setInstallModalOpen(true);
+      }
+      const invParam = params.get("invoice")?.trim().toUpperCase();
+      if (invParam) {
+        const matchedOrder = orders.find((o) => o.invoiceNumber.toUpperCase() === invParam);
+        if (matchedOrder) setActiveInvoice(matchedOrder);
+      }
+    }
+    if (!initialData) {
+      void loadData(true);
+    }
+    const onFocus = () => void loadData(false);
     window.addEventListener("focus", onFocus);
     let ch: BroadcastChannel | null = null;
     try {
       ch = new BroadcastChannel("fishverse-marketplace");
-      ch.onmessage = () => loadData();
+      ch.onmessage = () => void loadData(true);
     } catch {
       // Ignore
     }
@@ -254,7 +482,7 @@ export function MarketplaceApp({
       window.removeEventListener("focus", onFocus);
       ch?.close();
     };
-  }, [loadData]);
+  }, [initialData, loadData, orders]);
 
   const activeShop = shops.find((s) => s.id === selectedShopId) ?? null;
 
@@ -335,7 +563,11 @@ export function MarketplaceApp({
       }
       return true;
     })
-    .sort((a, b) => (shopFilter === "Fastest Delivery" ? a.etaMins - b.etaMins : 0));
+    .sort((a, b) => {
+      if (shopFilter === "Fastest Delivery") return a.etaMins - b.etaMins;
+      if (locationSortByNearest) return a.distanceKm - b.distanceKm;
+      return 0;
+    });
 
   // Filter fish menu items (for active shop or global search/category view)
   const visibleProducts = products.filter((p) => {
@@ -376,14 +608,14 @@ export function MarketplaceApp({
           {/* Left: Brand + Location Selector */}
           <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
             <Link href="/" className="group flex items-center gap-2.5 shrink-0 min-h-[44px]">
-              <div className="relative h-11 w-11 sm:h-12 sm:w-12 overflow-hidden rounded-2xl bg-[#041222] ring-1 ring-amber-400/55 shadow-[0_6px_18px_rgba(6,21,38,0.2)] transition-transform duration-300 group-hover:scale-105">
+              <div className="relative h-11 w-11 sm:h-12 sm:w-12 overflow-hidden rounded-2xl bg-[#041222] ring-1 ring-amber-400/55 shadow-[0_6px_18px_rgba(6,21,38,0.2)]">
                 <Image
-                  src="/images/fishverse-logo.jpg"
+                  src="/images/fishverse-logo.webp"
                   alt="FISHVERSE Logo"
-                  fill
+                  width={48}
+                  height={48}
                   priority
-                  sizes="48px"
-                  className="object-cover"
+                  className="h-full w-full object-cover"
                 />
               </div>
               <div className="hidden sm:flex flex-col leading-none">
@@ -489,6 +721,158 @@ export function MarketplaceApp({
       </header>
 
       <main className="flex-1 mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 space-y-8">
+        {/* LOCATION PERMISSION BANNER (ASK ONCE, NON-BLOCKING) + INLINE AREA PICKER / BLOCKED HELP */}
+        {(!locationPrompted || showAreaSearchBox || locationBlockedState) && (
+          <section
+            aria-label="Customer Delivery Location Prompt"
+            className="rounded-3xl bg-white p-4 sm:p-5 ring-1 ring-slate-200 shadow-xs space-y-3"
+          >
+            {!locationPrompted && !locationBlockedState && (
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-start gap-3">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-orange-50 text-[#C2410C] ring-1 ring-orange-200">
+                    <LocateFixed className="h-5 w-5" />
+                  </span>
+                  <div className="space-y-0.5">
+                    <p className="font-display text-sm font-extrabold text-[#0F2942]">
+                      Find the nearest fresh fish shops in your area
+                    </p>
+                    <p className="text-xs text-slate-600">
+                      Allow location access once so we can sort shops by distance and show accurate delivery times.
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    disabled={detectingOpenLoc}
+                    onClick={handleRequestOpenLocation}
+                    className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl bg-[#C2410C] px-4 py-2 text-xs font-extrabold text-white hover:bg-[#9A3412] cursor-pointer"
+                  >
+                    <LocateFixed className="h-3.5 w-3.5" />
+                    {detectingOpenLoc ? "Detecting..." : "Allow Location"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLocationPrompted(true);
+                      setShowAreaSearchBox(true);
+                      void persistCustomerPrefs({ locationPrompted: true });
+                    }}
+                    className="min-h-[44px] inline-flex items-center rounded-xl bg-slate-100 px-3.5 py-2 text-xs font-bold text-[#0F2942] hover:bg-slate-200 cursor-pointer"
+                  >
+                    Choose your area
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {locationBlockedState && (
+              <div className="rounded-2xl bg-amber-50 border border-amber-300 p-3.5 text-xs text-amber-950 space-y-1.5">
+                <div className="flex items-start justify-between gap-2">
+                  <p className="font-extrabold flex items-center gap-1.5">
+                    <AlertTriangle className="h-4 w-4 text-[#C2410C] shrink-0" />
+                    {locationBlockedState === "denied"
+                      ? "Location access is blocked in your browser"
+                      : "Location detection is unavailable right now"}
+                  </p>
+                  <button
+                    type="button"
+                    aria-label="Dismiss location notice"
+                    onClick={() => setLocationBlockedState(null)}
+                    className="rounded-full p-1 text-amber-900 hover:bg-amber-200/60 cursor-pointer"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+                <p className="text-[11px]">
+                  You can still browse all shops below by choosing your area — or turn Location back on:
+                </p>
+                <ul className="list-disc list-inside text-[11px] space-y-0.5 text-amber-900">
+                  <li>
+                    <strong>Android Chrome:</strong> Tap the Lock/Tune icon in the address bar →{" "}
+                    <strong>Permissions</strong> → <strong>Location → Allow</strong>.
+                  </li>
+                  <li>
+                    <strong>iPhone Safari:</strong> Open <strong>Settings → Privacy &amp; Security → Location Services → Safari Websites</strong> → select <strong>While Using the App</strong>.
+                  </li>
+                </ul>
+              </div>
+            )}
+
+            {showAreaSearchBox && (
+              <div className="space-y-2.5 pt-1">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-xs font-extrabold text-[#0F2942]">
+                    Choose your area
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setShowAreaSearchBox(false)}
+                    className="text-xs font-semibold text-slate-600 hover:text-[#0F2942] cursor-pointer"
+                  >
+                    Hide
+                  </button>
+                </div>
+                <div className="flex gap-2">
+                  <div className="relative flex-1">
+                    <Search className="absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
+                    <input
+                      value={inlineAreaQuery}
+                      onChange={(e) => setInlineAreaQuery(e.target.value)}
+                      onKeyDown={(e) => e.key === "Enter" && handleInlineAreaSearch()}
+                      placeholder="Search area or pincode (e.g. Adyar, Velachery, 600090)..."
+                      className="w-full min-h-[44px] rounded-xl bg-slate-50 pl-10 pr-3 py-2 text-xs text-[#0F2942] ring-1 ring-slate-200 focus:outline-none focus:ring-2 focus:ring-[#FC8019]"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleInlineAreaSearch}
+                    disabled={inlineSearching}
+                    className="min-h-[44px] rounded-xl bg-[#0F2942] px-4 py-2 text-xs font-bold text-white cursor-pointer"
+                  >
+                    {inlineSearching ? "..." : "Find"}
+                  </button>
+                </div>
+                {inlineAreaResults.length > 0 && (
+                  <div className="rounded-xl bg-slate-50 p-2 ring-1 ring-slate-200 space-y-1">
+                    {inlineAreaResults.slice(0, 5).map((r, i) => (
+                      <button
+                        key={`${r.fullAddress}-${i}`}
+                        type="button"
+                        onClick={() => {
+                          applyAreaSelection({
+                            label: r.fullAddress.split(",")[0]?.trim() || r.fullAddress,
+                            lat: r.lat!,
+                            lng: r.lng!,
+                            street: r.fullAddress,
+                          });
+                          setInlineAreaResults([]);
+                        }}
+                        className="w-full text-left rounded-lg px-3 py-2 text-xs text-[#0F2942] hover:bg-white cursor-pointer"
+                      >
+                        {r.fullAddress}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <div className="flex flex-wrap gap-1.5">
+                  {QUICK_AREA_OPTIONS.map((areaItem) => (
+                    <button
+                      key={areaItem.label}
+                      type="button"
+                      onClick={() => applyAreaSelection(areaItem)}
+                      className="min-h-[38px] rounded-full bg-slate-100 px-3 py-1.5 text-[11px] font-bold text-[#0F2942] hover:bg-orange-50 hover:text-[#C2410C] cursor-pointer"
+                    >
+                      {areaItem.label} ({areaItem.pincode})
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </section>
+        )}
+
         {/* B. TOP PROMOTIONAL OFFER CAROUSEL TILES */}
         {activeShop?.rushModeUntil &&
           new Date(activeShop.rushModeUntil).getTime() > nowMs && (
@@ -588,10 +972,10 @@ export function MarketplaceApp({
                     <Image
                       src={cat.image}
                       alt={cat.alt}
-                      fill
-                      sizes="(max-width: 640px) 80px, 96px"
+                      width={96}
+                      height={96}
                       loading="lazy"
-                      className="object-cover"
+                      className="h-full w-full object-cover"
                     />
                   </div>
                   <div className="text-center leading-tight">
@@ -851,6 +1235,29 @@ export function MarketplaceApp({
                     </div>
                   );
                 })}
+              </div>
+            )}
+
+            {loadingMoreShops && (
+              <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4 pt-2">
+                {[1, 2, 3, 4].map((n) => (
+                  <div key={n} className="h-64 rounded-3xl bg-white ring-1 ring-slate-200 animate-pulse" />
+                ))}
+              </div>
+            )}
+
+            {!loading && shopsHasMore && (
+              <div className="flex justify-center pt-2">
+                <button
+                  type="button"
+                  disabled={loadingMoreShops}
+                  onClick={loadMoreShops}
+                  className="min-h-[44px] rounded-2xl bg-white px-5 py-2.5 text-xs font-extrabold text-[#0F2942] ring-1 ring-slate-200 hover:bg-slate-50 cursor-pointer"
+                >
+                  {loadingMoreShops
+                    ? "Loading next 20 shops..."
+                    : `Load More Shops (Showing ${shops.length} of ${shopsTotal})`}
+                </button>
               </div>
             )}
           </section>
@@ -1176,10 +1583,10 @@ export function MarketplaceApp({
                       <Image
                         src={product.imageUrl}
                         alt={product.name}
-                        fill
-                        sizes="(max-width: 640px) 128px, 144px"
+                        width={144}
+                        height={144}
                         loading="lazy"
-                        className={`object-cover ${!product.inStock ? "grayscale opacity-55" : ""}`}
+                        className={`h-full w-full object-cover ${!product.inStock ? "grayscale opacity-55" : ""}`}
                       />
                     </div>
 
@@ -1255,6 +1662,29 @@ export function MarketplaceApp({
                 </div>
               );
               })}
+            </div>
+          )}
+
+          {loadingMoreProducts && (
+            <div className="grid gap-4 lg:grid-cols-2 pt-2">
+              {[1, 2, 3, 4].map((n) => (
+                <div key={n} className="h-44 rounded-3xl bg-white ring-1 ring-slate-200 animate-pulse" />
+              ))}
+            </div>
+          )}
+
+          {!loading && productsHasMore && (
+            <div className="flex justify-center pt-2">
+              <button
+                type="button"
+                disabled={loadingMoreProducts}
+                onClick={loadMoreProducts}
+                className="min-h-[44px] rounded-2xl bg-white px-6 py-2.5 text-xs font-extrabold text-[#0F2942] ring-1 ring-slate-200 hover:bg-slate-50 cursor-pointer"
+              >
+                {loadingMoreProducts
+                  ? "Loading next 20 items..."
+                  : `Load More Catch (Showing ${products.length} of ${productsTotal})`}
+              </button>
             </div>
           )}
         </section>
@@ -1356,10 +1786,10 @@ export function MarketplaceApp({
                 <Image
                   src="/icons/icon-192.png"
                   alt="FISHVERSE Mobile App Icon"
-                  fill
-                  sizes="56px"
+                  width={56}
+                  height={56}
                   loading="lazy"
-                  className="object-cover"
+                  className="h-full w-full object-cover"
                 />
               </div>
               <div className="space-y-1">
@@ -1406,12 +1836,12 @@ export function MarketplaceApp({
             <div className="flex items-center gap-3">
               <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-xl bg-[#041222] ring-1 ring-amber-400/50 shadow">
                 <Image
-                  src="/images/fishverse-logo.jpg"
+                  src="/images/fishverse-logo.webp"
                   alt="FISHVERSE Emblem"
-                  fill
-                  sizes="40px"
+                  width={40}
+                  height={40}
                   loading="lazy"
-                  className="object-cover"
+                  className="h-full w-full object-cover"
                 />
               </div>
               <div className="space-y-0.5">
@@ -1584,7 +2014,19 @@ export function MarketplaceApp({
         open={locationModalOpen}
         onClose={() => setLocationModalOpen(false)}
         location={location}
-        onSelect={setLocation}
+        onSelect={(loc) => {
+          setLocation(loc);
+          setLocationSortByNearest(true);
+          setLocationPrompted(true);
+          setLocationBlockedState(null);
+          void persistCustomerPrefs({
+            locationPrompted: true,
+            areaLabel: loc.area || loc.label,
+            lat: loc.lat,
+            lng: loc.lng,
+            pincode: loc.pincode,
+          });
+        }}
         shops={shops}
         savedAddresses={savedAddresses}
         onAddressesUpdated={setSavedAddresses}
@@ -1605,6 +2047,12 @@ export function MarketplaceApp({
             (cartShop?.id ?? resumePaymentOrder?.shopId)
         )}
         location={location}
+        savedAddresses={savedAddresses}
+        onAddressesUpdated={setSavedAddresses}
+        onSelectLocation={(loc) => {
+          setLocation(loc);
+          setLocationSortByNearest(true);
+        }}
         onOpenLocationPicker={() => {
           setCartOpen(false);
           setLocationModalOpen(true);

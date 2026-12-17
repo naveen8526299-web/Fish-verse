@@ -8,24 +8,30 @@ export function OceanVideoBackdrop({
 }: {
   opacityClass?: string;
 }) {
-  const [reducedMotion, setReducedMotion] = useState(false);
+  const [disableHeavyMotion, setDisableHeavyMotion] = useState(true);
 
   useEffect(() => {
-    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const sync = () => setReducedMotion(mq.matches);
+    const motionMq = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const phoneMq = window.matchMedia("(max-width: 767px)");
+    const sync = () => setDisableHeavyMotion(motionMq.matches || phoneMq.matches);
     sync();
-    mq.addEventListener("change", sync);
-    return () => mq.removeEventListener("change", sync);
+    motionMq.addEventListener("change", sync);
+    phoneMq.addEventListener("change", sync);
+    return () => {
+      motionMq.removeEventListener("change", sync);
+      phoneMq.removeEventListener("change", sync);
+    };
   }, []);
 
   return (
     <div className="pointer-events-none absolute inset-0 overflow-hidden">
-      {reducedMotion ? (
+      {disableHeavyMotion ? (
         <Image
-          src="/images/ocean-hero.jpg"
+          src="/images/ocean-hero.webp"
           alt="Deep ocean underwater light rays"
           fill
           priority
+          sizes="100vw"
           className={`object-cover ${opacityClass}`}
         />
       ) : (
@@ -34,8 +40,8 @@ export function OceanVideoBackdrop({
           muted
           loop
           playsInline
-          preload="auto"
-          poster="/images/ocean-hero.jpg"
+          preload="metadata"
+          poster="/images/ocean-hero.webp"
           className={`h-full w-full object-cover scale-[1.03] brightness-[0.95] contrast-[1.06] saturate-[1.08] ${opacityClass}`}
         >
           <source src="/videos/ocean-bg.mp4" type="video/mp4" />
