@@ -84,7 +84,11 @@ export function buildSecureBillUrl(order: MarketplaceOrder): string {
   }`;
 }
 
-export function buildBillSummaryText(order: MarketplaceOrder, billUrl?: string): string {
+export function buildBillSummaryText(
+  order: MarketplaceOrder,
+  billUrl?: string,
+  lang: "en" | "ta" = "en"
+): string {
   const link = billUrl || buildSecureBillUrl(order);
   const dateStr = new Date(order.createdAt).toLocaleString("en-IN");
   const lines = order.items
@@ -93,8 +97,24 @@ export function buildBillSummaryText(order: MarketplaceOrder, billUrl?: string):
         `• ${i.name} (${i.cutStyle}) — ${(i.weightGrams / 1000).toFixed(2)}kg @ ₹${i.ratePerKg}/kg = ₹${i.lineTotal}`
     )
     .join("\n");
+  if (lang === "ta") {
+    return (
+      `*${order.shopName} — மீன் பில் ${order.invoiceNumber}*\n` +
+      `தேதி: ${dateStr}\n` +
+      `வாடிக்கையாளர்: ${order.customerName} (${order.customerPhone})\n` +
+      `வகை: ${order.orderType}${order.orderType === "Delivery" ? `\nமுகவரி: ${order.deliveryAddress}` : ""}\n\n` +
+      `${lines}\n\n` +
+      `உப மொத்தம்: ₹${order.subtotal}` +
+      (order.discountAmount > 0 ? `\nதள்ளுபடி: -₹${order.discountAmount}` : "") +
+      `\nடெலிவரி கட்டணம்: ₹${order.deliveryFee}\n` +
+      `*மொத்த தொகை: ₹${order.grandTotal}*\n` +
+      `கட்டண நிலை: ${order.paymentMethod} (${order.paymentStatus})\n\n` +
+      `📄 பில் / PDF பார்க்க & பதிவிறக்க:\n${link}\n` +
+      `நன்றி! — FISHVERSE`
+    );
+  }
   return (
-    `*${order.shopName} — Bill ${order.invoiceNumber}*\n` +
+    `*${order.shopName} — மீன் பில் / Bill ${order.invoiceNumber}*\n` +
     `Date: ${dateStr}\n` +
     `Customer: ${order.customerName} (${order.customerPhone})\n` +
     `Type: ${order.orderType}${order.orderType === "Delivery" ? `\nAddress: ${order.deliveryAddress}` : ""}\n\n` +
@@ -104,19 +124,21 @@ export function buildBillSummaryText(order: MarketplaceOrder, billUrl?: string):
     `\nDelivery: ₹${order.deliveryFee}\n` +
     `*Total: ₹${order.grandTotal}*\n` +
     `Payment: ${order.paymentMethod} (${order.paymentStatus})\n\n` +
-    `📄 View / Download PDF Bill:\n${link}`
+    `📄 பில் / View & Download PDF Bill:\n${link}\n` +
+    `நன்றி! Thank you for choosing fresh catch.`
   );
 }
 
 export function formatWhatsAppBillUrl(
   order: MarketplaceOrder,
   toCustomer = false,
-  billUrl?: string
+  billUrl?: string,
+  lang: "en" | "ta" = "en"
 ): string {
   const target = toCustomer
     ? toWaMeDigits(order.customerAltWhatsapp || order.customerPhone)
     : "";
-  const msg = buildBillSummaryText(order, billUrl);
+  const msg = buildBillSummaryText(order, billUrl, lang);
   return target
     ? `https://wa.me/${target}?text=${encodeURIComponent(msg)}`
     : `https://wa.me/?text=${encodeURIComponent(msg)}`;
@@ -125,10 +147,11 @@ export function formatWhatsAppBillUrl(
 export async function shareOrderBill(
   order: MarketplaceOrder,
   shop?: MarketplaceShop,
-  billUrl?: string
+  billUrl?: string,
+  lang: "en" | "ta" = "en"
 ): Promise<"shared" | "copied" | "cancelled"> {
   const link = billUrl || buildSecureBillUrl(order);
-  const text = buildBillSummaryText(order, link);
+  const text = buildBillSummaryText(order, link, lang);
   const title = `${shop?.name || order.shopName} — Bill ${order.invoiceNumber}`;
   if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
     try {

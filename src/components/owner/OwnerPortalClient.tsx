@@ -1098,13 +1098,13 @@ export function OwnerPortalClient() {
             </div>
 
             {/* Today Rates Header + Search */}
-            <div className="rounded-3xl bg-white p-5 ring-2 ring-slate-200 space-y-4">
+            <div className="rounded-3xl bg-white p-4 sm:p-5 ring-2 ring-slate-200 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
+                <div className="min-w-0">
                   <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#0F2942]">
                     {t.todayRateHeading}
                   </h2>
-                  <p className="text-base sm:text-lg text-slate-700 mt-1">{t.todayRateHelp}</p>
+                  <p className="text-lg text-slate-700 mt-1">{t.todayRateHelp}</p>
                 </div>
                 <button
                   type="button"
@@ -1137,11 +1137,11 @@ export function OwnerPortalClient() {
                 return (
                   <div
                     key={p.id}
-                    className={`rounded-3xl bg-white p-5 ring-2 shadow-xs space-y-4 ${
+                    className={`min-w-0 overflow-hidden rounded-3xl bg-white p-4 sm:p-5 ring-2 shadow-xs space-y-4 ${
                       p.inStock ? "ring-slate-200" : "ring-rose-300 bg-rose-50/30"
                     }`}
                   >
-                    <div className="flex items-center gap-4">
+                    <div className="flex items-center gap-3.5 min-w-0">
                       <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-2xl ring-2 ring-slate-200">
                         <Image src={p.imageUrl} alt={p.name} fill className="object-cover" />
                       </div>
@@ -1157,16 +1157,16 @@ export function OwnerPortalClient() {
                     </div>
 
                     {/* Large Numeric Price Input + Big Save Button */}
-                    <div>
+                    <div className="min-w-0">
                       <label
                         htmlFor={`today-price-${p.id}`}
-                        className="block text-base font-extrabold text-[#0F2942] mb-1.5"
+                        className="block text-lg font-extrabold text-[#0F2942] mb-1.5"
                       >
                         {t.pricePerKg}
                       </label>
-                      <div className="flex gap-2.5">
-                        <div className="relative flex-1">
-                          <span className="absolute left-4 top-3.5 text-xl font-extrabold text-slate-500">
+                      <div className="flex items-stretch gap-2 min-w-0">
+                        <div className="relative flex-1 min-w-0">
+                          <span className="absolute left-3.5 top-3.5 text-xl font-extrabold text-slate-500">
                             ₹
                           </span>
                           <input
@@ -1179,14 +1179,14 @@ export function OwnerPortalClient() {
                               setDraftPrices((prev) => ({ ...prev, [p.id]: e.target.value }))
                             }
                             aria-label={`Price per kg for ${p.name}`}
-                            className="w-full min-h-[56px] rounded-2xl bg-slate-50 pl-10 pr-4 py-2.5 font-mono text-2xl font-extrabold text-[#0F2942] ring-2 ring-slate-300 focus:ring-[#FC8019]"
+                            className="w-full min-w-0 min-h-[54px] rounded-2xl bg-slate-50 pl-9 pr-3 py-2.5 font-mono text-2xl font-extrabold text-[#0F2942] ring-2 ring-slate-300 focus:ring-[#FC8019]"
                           />
                         </div>
                         <button
                           type="button"
                           disabled={busy}
                           onClick={() => void saveTodayPrice(p)}
-                          className="min-h-[56px] rounded-2xl bg-[#0F2942] px-6 py-3 text-lg font-extrabold text-white hover:bg-[#1a3b5c] disabled:opacity-60 cursor-pointer shrink-0"
+                          className="min-h-[54px] rounded-2xl bg-[#0F2942] px-4 sm:px-6 py-3 text-lg font-extrabold text-white hover:bg-[#1a3b5c] disabled:opacity-60 cursor-pointer shrink-0"
                         >
                           {busy ? "..." : t.savePrice}
                         </button>
@@ -1194,32 +1194,32 @@ export function OwnerPortalClient() {
                     </div>
 
                     {/* Two Unmistakable Available / Sold Out Toggle Buttons */}
-                    <div className="grid grid-cols-2 gap-3">
+                    <div className="grid grid-cols-2 gap-2.5 min-w-0">
                       <button
                         type="button"
                         disabled={busy}
                         onClick={() => void updateProduct(p.id, { inStock: true })}
-                        className={`flex min-h-[54px] items-center justify-center gap-2 rounded-2xl px-4 py-3 text-lg font-extrabold cursor-pointer transition ${
+                        className={`flex min-h-[54px] min-w-0 items-center justify-center gap-1.5 rounded-2xl px-2.5 sm:px-4 py-3 text-base sm:text-lg font-extrabold cursor-pointer transition ${
                           p.inStock
                             ? "bg-[#16A34A] text-white shadow-sm"
                             : "bg-slate-100 text-[#0F2942] ring-2 ring-slate-300 hover:bg-emerald-50"
                         }`}
                       >
-                        <CheckCircle2 className="h-5 w-5" />
-                        {t.available}
+                        <CheckCircle2 className="h-5 w-5 shrink-0" />
+                        <span className="truncate">{t.available}</span>
                       </button>
                       <button
                         type="button"
                         disabled={busy}
                         onClick={() => void updateProduct(p.id, { inStock: false })}
-                        className={`flex min-h-[54px] items-center justify-center gap-2 rounded-2xl px-4 py-3 text-lg font-extrabold cursor-pointer transition ${
+                        className={`flex min-h-[54px] min-w-0 items-center justify-center gap-1.5 rounded-2xl px-2.5 sm:px-4 py-3 text-base sm:text-lg font-extrabold cursor-pointer transition ${
                           !p.inStock
                             ? "bg-rose-600 text-white shadow-sm"
                             : "bg-slate-100 text-[#0F2942] ring-2 ring-slate-300 hover:bg-rose-50"
                         }`}
                       >
-                        <XCircle className="h-5 w-5" />
-                        {t.soldOut}
+                        <XCircle className="h-5 w-5 shrink-0" />
+                        <span className="truncate">{t.soldOut}</span>
                       </button>
                     </div>
                   </div>
@@ -1346,9 +1346,9 @@ export function OwnerPortalClient() {
                 return (
                   <div
                     key={p.id}
-                    className="rounded-3xl bg-white p-5 ring-2 ring-slate-200 shadow-xs space-y-4"
+                    className="min-w-0 overflow-hidden rounded-3xl bg-white p-4 sm:p-5 ring-2 ring-slate-200 shadow-xs space-y-4"
                   >
-                    <div className="flex items-start gap-4">
+                    <div className="flex items-start gap-3.5 min-w-0">
                       <div className="relative h-20 w-24 shrink-0 overflow-hidden rounded-2xl ring-2 ring-slate-200">
                         <Image src={p.imageUrl} alt={p.name} fill className="object-cover" />
                       </div>
@@ -1370,9 +1370,9 @@ export function OwnerPortalClient() {
                         <h3 className="font-display text-xl font-extrabold text-[#0F2942] truncate">
                           {p.name}
                         </h3>
-                        <p className="text-base font-bold text-slate-700 truncate">{p.tamilName}</p>
+                        <p className="text-lg font-bold text-slate-700 truncate">{p.tamilName}</p>
                         <p className="font-mono text-lg font-extrabold text-[#FC8019]">
-                          ₹{p.pricePerKg}/kg • {(p.stockGrams / 1000).toFixed(1)} kg stock
+                          ₹{p.pricePerKg}/kg • {(p.stockGrams / 1000).toFixed(1)} kg
                         </p>
                       </div>
                     </div>
@@ -1383,7 +1383,7 @@ export function OwnerPortalClient() {
                       </div>
                     )}
 
-                    <div className="grid grid-cols-3 gap-2.5">
+                    <div className="grid grid-cols-3 gap-2 min-w-0">
                       <button
                         type="button"
                         disabled={busy}
@@ -1391,38 +1391,38 @@ export function OwnerPortalClient() {
                           setEditingProduct(p);
                           setAddModalOpen(true);
                         }}
-                        className="flex min-h-[50px] items-center justify-center gap-1.5 rounded-2xl bg-slate-100 px-3 py-2.5 text-base font-extrabold text-[#0F2942] ring-1 ring-slate-300 hover:bg-slate-200 cursor-pointer"
+                        className="flex min-h-[50px] min-w-0 items-center justify-center gap-1 rounded-2xl bg-slate-100 px-2 py-2.5 text-sm sm:text-base font-extrabold text-[#0F2942] ring-1 ring-slate-300 hover:bg-slate-200 cursor-pointer"
                       >
-                        <Edit3 className="h-4 w-4" />
-                        {t.editBtn}
+                        <Edit3 className="h-4 w-4 shrink-0" />
+                        <span className="truncate">{t.editBtn}</span>
                       </button>
                       <button
                         type="button"
                         disabled={busy}
                         onClick={() => void handleDuplicateProduct(p.id)}
-                        className="flex min-h-[50px] items-center justify-center gap-1.5 rounded-2xl bg-blue-50 px-3 py-2.5 text-base font-extrabold text-blue-900 ring-1 ring-blue-200 hover:bg-blue-100 cursor-pointer"
+                        className="flex min-h-[50px] min-w-0 items-center justify-center gap-1 rounded-2xl bg-blue-50 px-2 py-2.5 text-sm sm:text-base font-extrabold text-blue-900 ring-1 ring-blue-200 hover:bg-blue-100 cursor-pointer"
                       >
-                        <Copy className="h-4 w-4" />
-                        {t.duplicateBtn}
+                        <Copy className="h-4 w-4 shrink-0" />
+                        <span className="truncate">{t.duplicateBtn}</span>
                       </button>
                       {askingDelete ? (
                         <button
                           type="button"
                           disabled={busy}
                           onClick={() => void handleDeleteProduct(p.id)}
-                          className="flex min-h-[50px] items-center justify-center gap-1 rounded-2xl bg-rose-600 px-3 py-2.5 text-base font-extrabold text-white cursor-pointer"
+                          className="flex min-h-[50px] min-w-0 items-center justify-center gap-1 rounded-2xl bg-rose-600 px-2 py-2.5 text-sm sm:text-base font-extrabold text-white cursor-pointer"
                         >
-                          Confirm?
+                          <span className="truncate">Confirm?</span>
                         </button>
                       ) : (
                         <button
                           type="button"
                           disabled={busy}
                           onClick={() => setConfirmDeleteId(p.id)}
-                          className="flex min-h-[50px] items-center justify-center gap-1.5 rounded-2xl bg-rose-50 px-3 py-2.5 text-base font-extrabold text-rose-700 ring-1 ring-rose-200 hover:bg-rose-100 cursor-pointer"
+                          className="flex min-h-[50px] min-w-0 items-center justify-center gap-1 rounded-2xl bg-rose-50 px-2 py-2.5 text-sm sm:text-base font-extrabold text-rose-700 ring-1 ring-rose-200 hover:bg-rose-100 cursor-pointer"
                         >
-                          <Trash2 className="h-4 w-4" />
-                          {t.deleteBtn}
+                          <Trash2 className="h-4 w-4 shrink-0" />
+                          <span className="truncate">{t.deleteBtn}</span>
                         </button>
                       )}
                     </div>
@@ -1617,7 +1617,7 @@ export function OwnerPortalClient() {
                             <Printer className="h-5 w-5" /> Cutting Slip
                           </button>
                           <a
-                            href={formatWhatsAppBillUrl(ord, true)}
+                            href={formatWhatsAppBillUrl(ord, true, undefined, lang)}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="inline-flex min-h-[50px] items-center gap-2 rounded-2xl bg-[#16A34A] px-4 py-2.5 text-base font-extrabold text-white hover:bg-[#15803d]"
@@ -1815,8 +1815,8 @@ export function OwnerPortalClient() {
             {/* Itemized Bills Cards */}
             <div className="space-y-4">
               {myOrders.map((ord) => {
-                const waUrl = formatWhatsAppBillUrl(ord, true);
                 const billUrl = buildSecureBillUrl(ord);
+                const waUrl = formatWhatsAppBillUrl(ord, true, billUrl, lang);
                 return (
                   <div
                     key={ord.id}
@@ -1893,7 +1893,7 @@ export function OwnerPortalClient() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => void shareOrderBill(ord, myShop, billUrl)}
+                        onClick={() => void shareOrderBill(ord, myShop, billUrl, lang)}
                         className="flex min-h-[54px] items-center justify-center gap-2 rounded-2xl bg-[#FC8019] px-4 py-3 text-base sm:text-lg font-extrabold text-white hover:bg-[#e8700d] cursor-pointer"
                       >
                         <Share2 className="h-5 w-5" />
