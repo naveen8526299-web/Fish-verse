@@ -3,6 +3,17 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { getDataPath } from "./data-dir";
 import { MarketplaceState } from "./marketplace-types";
+import {
+  isNeonConfigured,
+  readNeonMarketplaceState,
+  writeNeonMarketplaceState,
+} from "./neon-db";
+import {
+  filterAddressesForCustomer,
+  filterOrdersForCustomer,
+  filterSubscriptionsForCustomer,
+  getCustomerSession,
+} from "./customer-session";
 
 export * from "./marketplace-types";
 
@@ -947,6 +958,24 @@ function normalizeMarketplace(parsed: MarketplaceState): MarketplaceState {
 }
 
 export async function readMarketplace(): Promise<MarketplaceState> {
+  if (isNeonConfigured()) {
+    try {
+      const neonState = await readNeonMarketplaceState();
+      if (
+        neonState &&
+        Array.isArray(neonState.shops) &&
+        neonState.shops.length > 0 &&
+        Array.isArray(neonState.products)
+      ) {
+        return normalizeMarketplace(neonState);
+      }
+      await writeNeonMarketplaceState(INITIAL_MARKETPLACE);
+      return INITIAL_MARKETPLACE;
+    } catch {
+      // Fallback to file storage only if Neon connection fails transiently
+    }
+  }
+
   try {
     const raw = await fs.readFile(DATA_PATH, "utf8");
     const parsed = JSON.parse(raw) as MarketplaceState;
@@ -961,16 +990,16 @@ export async function readMarketplace(): Promise<MarketplaceState> {
 }
 
 export async function readPublicMarketplaceSnapshot() {
-  const state = await readMarketplace();
+  const [state, session] = await Promise.all([readMarketplace(), getCustomerSession()]);
   return {
     shops: state.shops,
     products: state.products,
     offers: state.offers,
-    orders: state.orders,
+    orders: filterOrdersForCustomer(state.orders, session),
     reviews: state.reviews,
-    addresses: state.addresses,
+    addresses: filterAddressesForCustomer(state.addresses, session),
     deliverySettings: state.deliverySettings,
-    subscriptions: state.subscriptions,
+    subscriptions: filterSubscriptionsForCustomer(state.subscriptions, session),
   };
 }
 
@@ -979,6 +1008,10 @@ export async function writeMarketplace(next: MarketplaceState): Promise<Marketpl
     ...next,
     updatedAt: new Date().toISOString(),
   };
+  if (isNeonConfigured()) {
+    await writeNeonMarketplaceState(updated);
+    return updated;
+  }
   await fs.mkdir(path.dirname(DATA_PATH), { recursive: true });
   await fs.writeFile(DATA_PATH, JSON.stringify(updated, null, 2), "utf8");
   return updated;

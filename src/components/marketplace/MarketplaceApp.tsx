@@ -1654,6 +1654,9 @@ export function MarketplaceApp({
           setBillsOpen(false);
           setResumePaymentOrder(ord);
         }}
+        onUnlockedOrder={(ord) => {
+          setOrders((prev) => [ord, ...prev.filter((o) => o.id !== ord.id)]);
+        }}
       />
 
       <WalletReferralModal

@@ -31,6 +31,16 @@ import { executeProviderBooking } from "@/lib/delivery-server";
 import { getRoadDistanceWithFallback } from "@/lib/google-maps-server";
 import { requireOwnerForShop } from "@/lib/owner-auth";
 import { makePaymentEvent } from "@/lib/razorpay-server";
+import { syncNeonOrderAndCustomer } from "@/lib/neon-db";
+import {
+  attachCustomerSessionCookie,
+  doesOrderBelongToCustomer,
+  filterAddressesForCustomer,
+  filterOrdersForCustomer,
+  filterSubscriptionsForCustomer,
+  getCustomerSession,
+  maskOrderPiiForPublicTracking,
+} from "@/lib/customer-session";
 
 export async function GET(request: Request) {
   const state = await readMarketplace();
@@ -68,9 +78,20 @@ export async function GET(request: Request) {
     );
   }
 
+  const session = await getCustomerSession();
+
   let lookupOrders: MarketplaceOrder[] | undefined;
-  if (lookupInvoice || lookupPhone) {
+  let unlockedOrderForCookie: MarketplaceOrder | undefined;
+  if (lookupInvoice && lookupPhone) {
+    lookupOrders = state.orders.filter(
+      (o) =>
+        o.invoiceNumber.toUpperCase() === lookupInvoice &&
+        extractIndian10Digits(o.customerPhone) === lookupPhone
+    );
+    unlockedOrderForCookie = lookupOrders[0];
+  } else if (lookupInvoice || lookupPhone) {
     lookupOrders = state.orders.filter((o) => {
+      if (!doesOrderBelongToCustomer(o, session)) return false;
       const phoneMatch = lookupPhone
         ? extractIndian10Digits(o.customerPhone) === lookupPhone
         : true;
@@ -88,35 +109,45 @@ export async function GET(request: Request) {
     ? state.deliveryBookings.find((b) => b.orderId === trackingOrder.id)
     : undefined;
 
-  return NextResponse.json(
+  const res = NextResponse.json(
     {
       updatedAt: state.updatedAt,
       shops: state.shops,
       products: state.products,
       offers: state.offers,
-      orders: state.orders,
+      orders: filterOrdersForCustomer(state.orders, session),
       reviews: state.reviews,
-      addresses: state.addresses,
-      paymentEvents: state.paymentEvents,
+      addresses: filterAddressesForCustomer(state.addresses, session),
       deliverySettings: state.deliverySettings,
-      deliveryBookings: state.deliveryBookings,
-      deliveryEvents: state.deliveryEvents,
-      wholesaleBatches: state.wholesaleBatches,
-      freshnessClaims: state.freshnessClaims,
-      bulkInquiries: state.bulkInquiries,
-      subscriptions: state.subscriptions,
-      stockAlerts: state.stockAlerts,
+      subscriptions: filterSubscriptionsForCustomer(state.subscriptions, session),
       ...(lookupOrders ? { lookupOrders } : {}),
-      ...(trackingOrder ? { trackingOrder, trackingBooking: trackingBooking || null } : {}),
+      ...(trackingOrder
+        ? {
+            trackingOrder: maskOrderPiiForPublicTracking(trackingOrder, session),
+            trackingBooking: trackingBooking || null,
+          }
+        : {}),
     },
     { headers: { "Cache-Control": "no-store" } }
   );
+
+  if (unlockedOrderForCookie) {
+    attachCustomerSessionCookie(res, session, {
+      orderId: unlockedOrderForCookie.id,
+      phone: unlockedOrderForCookie.customerPhone,
+    });
+  }
+
+  return res;
 }
 
 export async function POST(request: Request) {
   try {
     const body = (await request.json()) as Record<string, unknown>;
-    const state = await readMarketplace();
+    const [state, customerSession] = await Promise.all([
+      readMarketplace(),
+      getCustomerSession(),
+    ]);
 
     if (body.action === "create_order") {
       const shopId = String(body.shopId || "");
@@ -477,6 +508,7 @@ export async function POST(request: Request) {
       };
 
       let nextSubscriptions = state.subscriptions;
+      let createdSubscriptionId: string | undefined;
       if (
         (body.subscriptionFrequency === "weekly_sunday" ||
           body.subscriptionFrequency === "twice_weekly") &&
@@ -502,6 +534,7 @@ export async function POST(request: Request) {
             .slice(0, 10),
           createdAt: new Date().toISOString(),
         };
+        createdSubscriptionId = sub.id;
         nextSubscriptions = [sub, ...state.subscriptions].slice(0, 100);
       }
 
@@ -526,7 +559,29 @@ export async function POST(request: Request) {
         subscriptions: nextSubscriptions,
       });
 
-      return NextResponse.json({ order, subscriptions: nextSubscriptions });
+      try {
+        await syncNeonOrderAndCustomer(order);
+      } catch {
+        // Non-blocking customer index sync
+      }
+
+      const nextSessionPreview = {
+        ...customerSession,
+        orderIds: [order.id, ...customerSession.orderIds],
+        subscriptionIds: createdSubscriptionId
+          ? [createdSubscriptionId, ...customerSession.subscriptionIds]
+          : customerSession.subscriptionIds,
+      };
+      const res = NextResponse.json({
+        order,
+        subscriptions: filterSubscriptionsForCustomer(nextSubscriptions, nextSessionPreview),
+      });
+      attachCustomerSessionCookie(res, customerSession, {
+        orderId: order.id,
+        subscriptionId: createdSubscriptionId,
+        phone: order.customerPhone,
+      });
+      return res;
     }
 
     if (body.action === "submit_payment_proof") {
@@ -730,15 +785,39 @@ export async function POST(request: Request) {
         ...state,
         addresses: [addr, ...filtered].slice(0, 40),
       });
-      return NextResponse.json({ address: addr, addresses: saved.addresses });
+      const nextSessionPreview = {
+        ...customerSession,
+        addressIds: [addr.id, ...customerSession.addressIds],
+      };
+      const scopedRes = NextResponse.json({
+        address: addr,
+        addresses: filterAddressesForCustomer(saved.addresses, nextSessionPreview),
+      });
+      attachCustomerSessionCookie(scopedRes, customerSession, {
+        addressId: addr.id,
+        phone: digits || undefined,
+      });
+      return scopedRes;
     }
 
     if (body.action === "delete_address" && typeof body.addressId === "string") {
-      const saved = await writeMarketplace({
-        ...state,
-        addresses: state.addresses.filter((a) => a.id !== body.addressId),
+      const target = state.addresses.find((a) => a.id === body.addressId);
+      const canDelete =
+        target &&
+        (customerSession.addressIds.includes(target.id) ||
+          (target.customerPhone &&
+            customerSession.verifiedPhones.includes(
+              extractIndian10Digits(target.customerPhone) || ""
+            )));
+      const saved = canDelete
+        ? await writeMarketplace({
+            ...state,
+            addresses: state.addresses.filter((a) => a.id !== body.addressId),
+          })
+        : state;
+      return NextResponse.json({
+        addresses: filterAddressesForCustomer(saved.addresses, customerSession),
       });
-      return NextResponse.json({ addresses: saved.addresses });
     }
 
     if (body.action === "create_review") {
@@ -910,7 +989,21 @@ export async function POST(request: Request) {
         ...state,
         subscriptions: [sub, ...state.subscriptions].slice(0, 100),
       });
-      return NextResponse.json({ subscription: sub, subscriptions: saved.subscriptions });
+      const res = NextResponse.json({
+        subscription: sub,
+        subscriptions: [
+          sub,
+          ...filterSubscriptionsForCustomer(
+            saved.subscriptions.filter((x) => x.id !== sub.id),
+            customerSession
+          ),
+        ],
+      });
+      attachCustomerSessionCookie(res, customerSession, {
+        subscriptionId: sub.id,
+        phone: sub.customerPhone,
+      });
+      return res;
     }
 
     if (body.action === "request_stock_alert") {

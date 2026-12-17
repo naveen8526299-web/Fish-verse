@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { NextResponse } from "next/server";
 import { getDataPath } from "@/lib/data-dir";
+import { isNeonConfigured, readNeonMediaAsset } from "@/lib/neon-db";
 
 const MIME_BY_EXT: Record<string, string> = {
   ".jpg": "image/jpeg",
@@ -23,6 +24,23 @@ export async function GET(
   const mime = MIME_BY_EXT[ext];
   if (!mime) {
     return NextResponse.json({ error: "Unsupported file type." }, { status: 400 });
+  }
+
+  if (isNeonConfigured()) {
+    try {
+      const neonMedia = await readNeonMediaAsset(filename);
+      if (neonMedia) {
+        return new NextResponse(new Uint8Array(neonMedia.buffer), {
+          status: 200,
+          headers: {
+            "Content-Type": neonMedia.contentType || mime,
+            "Cache-Control": "public, max-age=31536000, immutable",
+          },
+        });
+      }
+    } catch {
+      // Fallback to disk read
+    }
   }
 
   const url = new URL(request.url);

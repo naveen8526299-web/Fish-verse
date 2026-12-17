@@ -549,6 +549,7 @@ export function MyBillsModal({
   onOpenInvoice,
   onPayOrder,
   onReorder,
+  onUnlockedOrder,
 }: {
   open: boolean;
   onClose: () => void;
@@ -566,10 +567,13 @@ export function MyBillsModal({
   onOpenInvoice: (order: MarketplaceOrder) => void;
   onPayOrder?: (order: MarketplaceOrder) => void;
   onReorder?: (order: MarketplaceOrder) => void;
+  onUnlockedOrder?: (order: MarketplaceOrder) => void;
 }) {
   const t = UI_TEXT[lang];
   const [lookupInvoice, setLookupInvoice] = useState("");
   const [lookupPhone, setLookupPhone] = useState("");
+  const [lookupBusy, setLookupBusy] = useState(false);
+  const [lookupMsg, setLookupMsg] = useState<string | null>(null);
   const [claimOrderId, setClaimOrderId] = useState<string | null>(null);
   const [claimIssue, setClaimIssue] = useState("Freshness Concern");
   const [claimDesc, setClaimDesc] = useState("");
@@ -633,6 +637,36 @@ export function MyBillsModal({
               className="rounded-xl bg-white px-3 py-1.5 text-xs text-[#0F2942] ring-1 ring-slate-200"
             />
           </div>
+          {qInv.length >= 4 && qPhoneDigits.length === 10 && (
+            <button
+              type="button"
+              disabled={lookupBusy}
+              onClick={async () => {
+                setLookupBusy(true);
+                setLookupMsg(null);
+                try {
+                  const res = await fetch(
+                    `/api/marketplace?invoice=${encodeURIComponent(qInv)}&phone=${encodeURIComponent(qPhoneDigits)}`,
+                    { cache: "no-store" }
+                  );
+                  const data = await res.json();
+                  const found = Array.isArray(data.lookupOrders) ? data.lookupOrders[0] : undefined;
+                  if (found) {
+                    onUnlockedOrder?.(found);
+                    setLookupMsg(`Unlocked ${found.invoiceNumber} for this device.`);
+                  } else {
+                    setLookupMsg("No matching order found for that Invoice No. + Phone.");
+                  }
+                } finally {
+                  setLookupBusy(false);
+                }
+              }}
+              className="w-full min-h-[38px] rounded-xl bg-[#0F2942] px-3 py-1.5 text-[11px] font-bold text-white hover:bg-[#163a5c] disabled:opacity-60 cursor-pointer"
+            >
+              {lookupBusy ? "Checking Database..." : "Verify & Load Bill from Cloud"}
+            </button>
+          )}
+          {lookupMsg && <p className="text-[11px] font-semibold text-teal-700">{lookupMsg}</p>}
         </div>
 
         <div className="flex-1 overflow-y-auto p-5 space-y-3 bg-[#F8FAFC]">

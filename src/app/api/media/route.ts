@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { getDataPath } from "@/lib/data-dir";
 import { readLiveStore, writeLiveStore } from "@/lib/store";
 import { StorageBucketName, uploadToSupabaseBucket } from "@/lib/supabase-storage";
+import { isNeonConfigured, saveNeonMediaAsset } from "@/lib/neon-db";
 
 const ALLOWED_TYPES: Record<string, string> = {
   "image/jpeg": "jpg",
@@ -72,12 +73,30 @@ export async function POST(request: Request) {
       });
     }
 
+    const url = `/api/media/${filename}?bucket=${bucket}`;
+
+    // Persist uploaded images permanently in Neon Postgres when configured
+    if (isNeonConfigured()) {
+      const savedInNeon = await saveNeonMediaAsset({
+        filename,
+        bucket,
+        contentType: file.type,
+        buffer,
+      });
+      if (savedInNeon) {
+        return NextResponse.json({
+          filename,
+          bucket,
+          storage: "neon-postgres",
+          url,
+        });
+      }
+    }
+
     // Serverless-safe /tmp or local .data fallback
     const uploadDir = getDataPath("uploads", bucket);
     await fs.mkdir(uploadDir, { recursive: true });
     await fs.writeFile(path.join(uploadDir, filename), buffer);
-
-    const url = `/api/media/${filename}?bucket=${bucket}`;
     if (bucket === "shop-assets") {
       try {
         const store = await readLiveStore();
