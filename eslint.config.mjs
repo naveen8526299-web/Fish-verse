@@ -13,6 +13,7 @@ const eslintConfig = defineConfig([
     ".vercel/**",
     "out/**",
     "build/**",
+    "supabase/**",
     "next-env.d.ts",
   ]),
 ]);

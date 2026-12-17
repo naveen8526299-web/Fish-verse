@@ -1,0 +1,1143 @@
+"use client";
+
+import { useState } from "react";
+import { toast } from "sonner";
+import {
+  MapPin,
+  LocateFixed,
+  Link2,
+  Upload,
+  CheckCircle2,
+  AlertTriangle,
+  Copy,
+  Share2,
+  ZoomIn,
+  X,
+  ShieldCheck,
+  Wallet,
+  QrCode,
+  CreditCard,
+  Banknote,
+} from "lucide-react";
+import type {
+  MarketplaceOrder,
+  MarketplaceShop,
+  PaymentEventLog,
+} from "@/lib/marketplace-types";
+import {
+  parseGoogleMapsCoords,
+  toWaMeDigits,
+} from "@/lib/marketplace-types";
+import { InteractivePinMap } from "@/components/marketplace/InteractivePinMap";
+import { paymentBadgeClasses } from "@/components/marketplace/InvoiceAndBillsModal";
+
+export function OwnerVerifyPaymentsTab({
+  shop,
+  orders,
+  paymentEvents = [],
+  onOrdersUpdated,
+}: {
+  shop?: MarketplaceShop;
+  orders: MarketplaceOrder[];
+  paymentEvents?: PaymentEventLog[];
+  onOrdersUpdated: (orders: MarketplaceOrder[]) => void;
+}) {
+  const [filter, setFilter] = useState<"pending" | "all" | "issues">("pending");
+  const [rejectingId, setRejectingId] = useState<string | null>(null);
+  const [rejectReason, setRejectReason] = useState("UTR not found in bank statement");
+  const [zoomImg, setZoomImg] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  const isPendingStatus = (st: string) =>
+    st === "PENDING_VERIFICATION" || st === "PENDING VERIFICATION";
+  const isIssueStatus = (st: string) =>
+    st === "FAILED" || st === "PARTIAL" || st === "PAYMENT FAILED / RECHECK";
+
+  const totalExpected = orders.reduce((s, o) => s + o.grandTotal, 0);
+  const confirmedPaid = orders
+    .filter((o) => o.paymentStatus === "PAID")
+    .reduce((s, o) => s + (o.amountPaid || o.grandTotal), 0);
+  const pendingOrders = orders.filter((o) => isPendingStatus(o.paymentStatus));
+  const pendingTotal = pendingOrders.reduce((s, o) => s + o.grandTotal, 0);
+  const codPendingTotal = orders
+    .filter((o) => o.paymentMethod === "COD" && o.paymentStatus !== "PAID")
+    .reduce((s, o) => s + o.grandTotal, 0);
+
+  const visible = orders.filter((o) => {
+    if (filter === "pending") return isPendingStatus(o.paymentStatus);
+    if (filter === "issues") return isIssueStatus(o.paymentStatus);
+    return true;
+  });
+
+  const handleDecision = async (
+    order: MarketplaceOrder,
+    decision: "confirm" | "reject",
+    reason?: string
+  ) => {
+    setBusyId(order.id);
+    try {
+      const res = await fetch("/api/marketplace", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "verify_payment",
+          orderId: order.id,
+          decision,
+          amountPaid: decision === "confirm" ? order.claimedPaidAmount ?? order.grandTotal : 0,
+          reason,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.error || "Could not verify payment.");
+        return;
+      }
+      onOrdersUpdated(data.orders || []);
+      setRejectingId(null);
+      if (decision === "confirm") {
+        toast.success(`Confirmed ₹${data.order.amountPaid} received for ${order.invoiceNumber}!`);
+      } else {
+        toast.info(`Marked ${order.invoiceNumber} as PAYMENT FAILED / RECHECK.`);
+      }
+    } catch {
+      toast.error("Network error updating verification.");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Daily Payment Reconciliation Summary */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="rounded-2xl bg-white p-5 ring-1 ring-slate-200 shadow-xs">
+          <p className="text-xs font-semibold text-slate-500">Total Expected (Orders)</p>
+          <p className="mt-2 font-mono text-2xl font-extrabold text-[#0F2942]">
+            ₹{totalExpected.toLocaleString("en-IN")}
+          </p>
+        </div>
+        <div className="rounded-2xl bg-emerald-50 p-5 ring-1 ring-emerald-200 shadow-xs">
+          <p className="text-xs font-semibold text-emerald-700">Confirmed Paid (Verified)</p>
+          <p className="mt-2 font-mono text-2xl font-extrabold text-[#16A34A]">
+            ₹{confirmedPaid.toLocaleString("en-IN")}
+          </p>
+        </div>
+        <div className="rounded-2xl bg-amber-50 p-5 ring-1 ring-amber-200 shadow-xs">
+          <p className="text-xs font-semibold text-amber-800">
+            Pending Verification ({pendingOrders.length})
+          </p>
+          <p className="mt-2 font-mono text-2xl font-extrabold text-[#FC8019]">
+            ₹{pendingTotal.toLocaleString("en-IN")}
+          </p>
+        </div>
+        <div className="rounded-2xl bg-sky-50 p-5 ring-1 ring-sky-200 shadow-xs">
+          <p className="text-xs font-semibold text-sky-800">COD Pending Collection</p>
+          <p className="mt-2 font-mono text-2xl font-extrabold text-sky-700">
+            ₹{codPendingTotal.toLocaleString("en-IN")}
+          </p>
+        </div>
+      </div>
+
+      {/* Filter Pills */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="font-display text-lg font-bold text-[#0F2942] flex items-center gap-2">
+          <ShieldCheck className="h-5 w-5 text-[#FC8019]" />
+          UPI / QR Payment Verification Queue
+        </h2>
+        <div className="flex gap-2">
+          {[
+            { id: "pending", label: `Pending (${pendingOrders.length})` },
+            { id: "issues", label: "Mismatches / Rejected" },
+            { id: "all", label: `All (${orders.length})` },
+          ].map((f) => (
+            <button
+              key={f.id}
+              type="button"
+              onClick={() => setFilter(f.id as typeof filter)}
+              className={`rounded-full px-3.5 py-1.5 text-xs font-bold cursor-pointer ${
+                filter === f.id
+                  ? "bg-[#0F2942] text-white"
+                  : "bg-white text-slate-600 ring-1 ring-slate-200"
+              }`}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {visible.length === 0 ? (
+        <div className="rounded-3xl bg-white p-8 text-center ring-1 ring-slate-200 text-sm text-slate-500">
+          No payments in this queue right now.
+        </div>
+      ) : (
+        <div className="grid gap-4 lg:grid-cols-2">
+          {visible.map((ord) => {
+            const expected = ord.grandTotal;
+            const claimed = ord.claimedPaidAmount ?? expected;
+            const mismatch = ord.claimedPaidAmount !== undefined && claimed !== expected;
+            const waNumber = toWaMeDigits(ord.customerAltWhatsapp || ord.customerPhone);
+            const confirmWaText = `Hello ${ord.customerName}, your payment of ₹${
+              ord.amountPaid || expected
+            } (UTR: ${ord.utrNumber || "verified"}) for ${shop?.name ?? ord.shopName} Invoice ${
+              ord.invoiceNumber
+            } is CONFIRMED! Your fish cut is being prepared.`;
+            const rejectWaText = `Hello ${ord.customerName}, we could not verify ₹${expected} for Invoice ${ord.invoiceNumber} (${
+              ord.rejectionReason || "UTR / amount mismatch"
+            }). Please reply with your UPI screenshot or re-check UTR: ${ord.utrNumber || "N/A"}.`;
+
+            return (
+              <div
+                key={ord.id}
+                className="rounded-3xl bg-white p-5 ring-1 ring-slate-200 shadow-xs space-y-4"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <span className="font-mono text-xs font-extrabold text-[#FC8019]">
+                      {ord.invoiceNumber}
+                    </span>
+                    <h3 className="font-display text-base font-bold text-[#0F2942]">
+                      {ord.customerName}
+                    </h3>
+                    <p className="text-xs text-slate-500">{ord.customerPhone}</p>
+                  </div>
+                  <span
+                    className={`rounded-full px-3 py-1 text-[10px] font-bold ${paymentBadgeClasses(
+                      ord.paymentStatus
+                    )}`}
+                  >
+                    {ord.paymentStatus}
+                  </span>
+                </div>
+
+                {/* Expected vs Claimed Amount Comparison */}
+                <div
+                  className={`grid grid-cols-2 gap-3 rounded-2xl p-3.5 ring-1 ${
+                    mismatch ? "bg-rose-50 ring-rose-300" : "bg-[#F8FAFC] ring-slate-200"
+                  }`}
+                >
+                  <div>
+                    <p className="text-[10px] font-bold uppercase text-slate-500">Expected Bill</p>
+                    <p className="font-mono text-lg font-extrabold text-[#0F2942]">₹{expected}</p>
+                  </div>
+                  <div>
+                    <p className="text-[10px] font-bold uppercase text-slate-500">
+                      Customer Claimed
+                    </p>
+                    <p
+                      className={`font-mono text-lg font-extrabold ${
+                        mismatch ? "text-rose-600" : "text-[#16A34A]"
+                      }`}
+                    >
+                      ₹{claimed}
+                    </p>
+                  </div>
+                </div>
+
+                {mismatch && (
+                  <p className="text-xs font-bold text-rose-600 flex items-center gap-1.5">
+                    <AlertTriangle className="h-4 w-4 shrink-0" />
+                    Warning: Amount difference of ₹{Math.abs(expected - claimed)} detected!
+                  </p>
+                )}
+
+                {ord.utrNumber && (
+                  <div className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2 ring-1 ring-slate-200">
+                    <div>
+                      <span className="text-[10px] font-bold uppercase text-slate-400 block">
+                        Submitted UTR / Ref
+                      </span>
+                      <span className="font-mono text-xs font-bold text-[#0F2942]">
+                        {ord.utrNumber}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard?.writeText(ord.utrNumber || "");
+                        toast.success("UTR copied!");
+                      }}
+                      className="inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1 text-[11px] font-bold text-[#0F2942] ring-1 ring-slate-200 cursor-pointer"
+                    >
+                      <Copy className="h-3 w-3" /> Copy
+                    </button>
+                  </div>
+                )}
+
+                {ord.paymentProofUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setZoomImg(ord.paymentProofUrl || null)}
+                    className="group relative flex items-center gap-3 w-full rounded-2xl bg-slate-50 p-2.5 ring-1 ring-slate-200 hover:ring-[#FC8019] cursor-pointer text-left"
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={ord.paymentProofUrl}
+                      alt={`Payment proof ${ord.invoiceNumber}`}
+                      className="h-14 w-14 rounded-xl object-cover ring-1 ring-slate-200"
+                    />
+                    <div className="flex-1">
+                      <p className="text-xs font-bold text-[#0F2942]">
+                        Payment Screenshot Attached
+                      </p>
+                      <p className="text-[11px] text-[#FC8019] font-semibold flex items-center gap-1">
+                        <ZoomIn className="h-3 w-3" /> Tap to inspect fullscreen
+                      </p>
+                    </div>
+                  </button>
+                )}
+
+                {/* Action Buttons */}
+                {ord.paymentStatus !== "PAID" && (
+                  <div className="space-y-2 pt-1">
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        disabled={busyId === ord.id}
+                        onClick={() => handleDecision(ord, "confirm")}
+                        className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#16A34A] px-4 py-2.5 text-xs font-extrabold text-white hover:bg-emerald-700 cursor-pointer"
+                      >
+                        <CheckCircle2 className="h-4 w-4" /> Confirm ₹{claimed} Received (Mark PAID)
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyId === ord.id}
+                        onClick={() => setRejectingId(rejectingId === ord.id ? null : ord.id)}
+                        className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-rose-50 px-3.5 py-2.5 text-xs font-bold text-rose-700 ring-1 ring-rose-200 hover:bg-rose-100 cursor-pointer"
+                      >
+                        <AlertTriangle className="h-3.5 w-3.5" /> Reject / Mismatch
+                      </button>
+                    </div>
+
+                    {rejectingId === ord.id && (
+                      <div className="rounded-xl bg-rose-50 p-3 ring-1 ring-rose-200 space-y-2">
+                        <input
+                          value={rejectReason}
+                          onChange={(e) => setRejectReason(e.target.value)}
+                          placeholder="Reason (e.g. Amount short by ₹50 / UTR not found)"
+                          className="w-full rounded-lg bg-white px-3 py-1.5 text-xs text-[#0F2942] ring-1 ring-rose-200"
+                        />
+                        <div className="flex justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={() => handleDecision(ord, "reject", rejectReason)}
+                            className="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-bold text-white cursor-pointer"
+                          >
+                            Mark Failed / Recheck
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                <div className="flex flex-wrap gap-2 pt-2 border-t border-slate-100">
+                  <a
+                    href={`https://wa.me/${waNumber}?text=${encodeURIComponent(
+                      isIssueStatus(ord.paymentStatus)
+                        ? rejectWaText
+                        : confirmWaText
+                    )}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-700"
+                  >
+                    <Share2 className="h-3.5 w-3.5" />
+                    {isIssueStatus(ord.paymentStatus)
+                      ? "Notify Mismatch on WhatsApp"
+                      : "Send Payment Confirmation on WhatsApp"}
+                  </a>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Payment Events Audit Log */}
+      <div className="rounded-3xl bg-white p-6 ring-1 ring-slate-200 shadow-xs space-y-3">
+        <div className="flex items-center justify-between">
+          <h3 className="font-display text-sm font-bold text-[#0F2942]">
+            Payment Events Audit Log ({paymentEvents.length})
+          </h3>
+          <span className="text-[11px] text-slate-500">
+            HMAC checks, webhooks, UTR submissions &amp; mismatches
+          </span>
+        </div>
+        {paymentEvents.length === 0 ? (
+          <p className="text-xs text-slate-500">No payment events recorded yet.</p>
+        ) : (
+          <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+            {paymentEvents.slice(0, 20).map((ev) => (
+              <div
+                key={ev.id}
+                className={`rounded-2xl p-3 text-xs ring-1 flex flex-wrap items-center justify-between gap-2 ${
+                  ev.mismatchFlag
+                    ? "bg-rose-50 ring-rose-200"
+                    : "bg-[#F8FAFC] ring-slate-200"
+                }`}
+              >
+                <div>
+                  <span className="font-mono font-bold text-[#FC8019]">
+                    {ev.invoiceNumber || ev.orderId.slice(0, 8)}
+                  </span>{" "}
+                  <span className="font-bold text-[#0F2942]">• {ev.eventType}</span>
+                  <p className="text-[11px] text-slate-600 mt-0.5">
+                    {ev.notes || ev.actor}
+                    {ev.providerRef ? ` (Ref: ${ev.providerRef})` : ""}
+                  </p>
+                </div>
+                <div className="text-right">
+                  <span className="font-mono text-[11px] font-bold text-[#0F2942]">
+                    ₹{(ev.receivedAmountPaise / 100).toFixed(0)} / ₹
+                    {(ev.expectedAmountPaise / 100).toFixed(0)}
+                  </span>
+                  <p className="text-[10px] text-slate-400">
+                    {new Date(ev.createdAt).toLocaleTimeString("en-IN")}
+                  </p>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {zoomImg && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setZoomImg(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-6"
+        >
+          <button
+            type="button"
+            aria-label="Close zoom"
+            onClick={() => setZoomImg(null)}
+            className="fixed top-5 right-5 rounded-full bg-white p-2 text-[#0F2942] cursor-pointer"
+          >
+            <X className="h-5 w-5" />
+          </button>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={zoomImg}
+            alt="Payment screenshot preview"
+            className="max-h-[85vh] max-w-full rounded-2xl shadow-2xl"
+          />
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function OwnerShopLocationTab({
+  shop,
+  customDraft,
+  setCustomDraft,
+  onSave,
+}: {
+  shop?: MarketplaceShop;
+  customDraft: Partial<MarketplaceShop>;
+  setCustomDraft: React.Dispatch<React.SetStateAction<Partial<MarketplaceShop>>>;
+  onSave: (e: React.FormEvent) => void;
+}) {
+  const [locating, setLocating] = useState(false);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+
+  const lat = customDraft.lat ?? shop?.lat ?? 13.0002;
+  const lng = customDraft.lng ?? shop?.lng ?? 80.2668;
+  const radiusKm = customDraft.maxDeliveryRadiusKm ?? shop?.maxDeliveryRadiusKm ?? 12;
+
+  const detectGps = () => {
+    if (!navigator.geolocation) {
+      toast.error("Geolocation unsupported.");
+      return;
+    }
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const nextLat = Number(pos.coords.latitude.toFixed(6));
+        const nextLng = Number(pos.coords.longitude.toFixed(6));
+        setCustomDraft((c) => ({
+          ...c,
+          lat: nextLat,
+          lng: nextLng,
+          mapsUrl: `https://maps.google.com/?q=${nextLat},${nextLng}`,
+        }));
+        setLocating(false);
+        toast.success("Detected shop GPS coordinates!");
+      },
+      () => {
+        setLocating(false);
+        toast.info("Could not read GPS — drag the map pin directly.");
+      }
+    );
+  };
+
+  const handlePhotoUpload = async (file: File) => {
+    setUploadingPhoto(true);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      fd.append("bucket", "shop-assets");
+      fd.append("shopId", shop?.id || "public");
+      const res = await fetch("/api/media", { method: "POST", body: fd });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.error || "Upload failed.");
+        return;
+      }
+      setCustomDraft((c) => ({ ...c, coverImage: data.url }));
+      toast.success("Shop photo uploaded to shop-assets!");
+    } catch {
+      toast.error("Network error uploading photo.");
+    } finally {
+      setUploadingPhoto(false);
+    }
+  };
+
+  return (
+    <form
+      onSubmit={onSave}
+      className="rounded-3xl bg-white p-6 sm:p-8 ring-1 ring-slate-200 shadow-xs space-y-6 max-w-5xl"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+        <div>
+          <h2 className="font-display text-lg font-bold text-[#0F2942] flex items-center gap-2">
+            <MapPin className="h-5 w-5 text-[#FC8019]" />
+            Shop Location, Storefront Media &amp; Delivery Rules
+          </h2>
+          <p className="text-xs text-slate-500">
+            Coordinates, delivery radius, and fees reflect live on customer ETA cards.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={detectGps}
+          disabled={locating}
+          className="inline-flex items-center gap-2 rounded-xl bg-[#FC8019]/10 px-4 py-2 text-xs font-bold text-[#FC8019] ring-1 ring-[#FC8019]/30 cursor-pointer"
+        >
+          <LocateFixed className="h-4 w-4" />
+          {locating ? "Detecting..." : "Detect My Shop GPS Location"}
+        </button>
+      </div>
+
+      {/* Draggable Map Pin for Shop Coordinates + Radius Circle */}
+      <div className="space-y-2">
+        <div className="flex items-center justify-between text-xs text-slate-500">
+          <span>Drag pin to your shop entrance (circle shows {radiusKm} km radius)</span>
+          <span className="font-mono text-[#0F2942]">
+            {lat.toFixed(5)}, {lng.toFixed(5)}
+          </span>
+        </div>
+        <InteractivePinMap
+          lat={lat}
+          lng={lng}
+          pinLabel={customDraft.name || shop?.name || "Shop Pin"}
+          radiusKm={radiusKm}
+          heightClass="h-60"
+          onChange={(newLat, newLng) =>
+            setCustomDraft((c) => ({
+              ...c,
+              lat: newLat,
+              lng: newLng,
+              mapsUrl: `https://maps.google.com/?q=${newLat},${newLng}`,
+            }))
+          }
+        />
+      </div>
+
+      {/* Google Maps Link + Shop Photo Upload */}
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div>
+          <label className="block text-xs font-bold text-slate-600 mb-1">
+            Paste Google Maps Shop Link
+          </label>
+          <div className="relative">
+            <Link2 className="absolute left-3 top-3 h-4 w-4 text-slate-400" />
+            <input
+              value={customDraft.mapsUrl ?? ""}
+              onChange={(e) => {
+                const val = e.target.value;
+                const parsed = parseGoogleMapsCoords(val);
+                setCustomDraft((c) => ({
+                  ...c,
+                  mapsUrl: val,
+                  ...(parsed ? { lat: parsed.lat, lng: parsed.lng } : {}),
+                }));
+              }}
+              placeholder="https://maps.google.com/?q=13.0002,80.2668"
+              className="w-full rounded-xl bg-slate-50 pl-9 pr-3 py-2.5 text-xs ring-1 ring-slate-200"
+            />
+          </div>
+        </div>
+
+        <div>
+          <label className="block text-xs font-bold text-slate-600 mb-1">
+            Shop Front Photo / Logo (Supabase `shop-assets`)
+          </label>
+          <div className="flex items-center gap-3">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={customDraft.coverImage || shop?.coverImage || "/images/seer-fish.jpg"}
+              alt="Shop cover preview"
+              className="h-10 w-14 rounded-xl object-cover ring-1 ring-slate-200 shrink-0"
+            />
+            <label className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-slate-50 px-3 py-2.5 text-xs font-bold text-[#0F2942] ring-1 ring-slate-200 hover:bg-slate-100 cursor-pointer">
+              <Upload className="h-3.5 w-3.5 text-[#FC8019]" />
+              {uploadingPhoto ? "Uploading..." : "Upload Real Shop Photo"}
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) handlePhotoUpload(f);
+                }}
+              />
+            </label>
+          </div>
+        </div>
+      </div>
+
+      {/* Shop Identity & Address Fields */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div>
+          <label className="block text-xs font-bold text-slate-600 mb-1">Shop Name</label>
+          <input
+            value={customDraft.name ?? ""}
+            onChange={(e) => setCustomDraft((c) => ({ ...c, name: e.target.value }))}
+            className="w-full rounded-xl bg-slate-50 px-3 py-2 text-xs ring-1 ring-slate-200"
+          />
+        </div>
+        <div className="lg:col-span-2">
+          <label className="block text-xs font-bold text-slate-600 mb-1">Tagline</label>
+          <input
+            value={customDraft.tagline ?? ""}
+            onChange={(e) => setCustomDraft((c) => ({ ...c, tagline: e.target.value }))}
+            className="w-full rounded-xl bg-slate-50 px-3 py-2 text-xs ring-1 ring-slate-200"
+          />
+        </div>
+        <div className="lg:col-span-2">
+          <label className="block text-xs font-bold text-slate-600 mb-1">Full Shop Address</label>
+          <input
+            value={customDraft.address ?? ""}
+            onChange={(e) => setCustomDraft((c) => ({ ...c, address: e.target.value }))}
+            className="w-full rounded-xl bg-slate-50 px-3 py-2 text-xs ring-1 ring-slate-200"
+          />
+        </div>
+        <div>
+          <label className="block text-xs font-bold text-slate-600 mb-1">Nearby Landmark</label>
+          <input
+            value={customDraft.landmark ?? ""}
+            onChange={(e) => setCustomDraft((c) => ({ ...c, landmark: e.target.value }))}
+            className="w-full rounded-xl bg-slate-50 px-3 py-2 text-xs ring-1 ring-slate-200"
+          />
+        </div>
+        <div>
+          <label className="block text-xs font-bold text-slate-600 mb-1">City</label>
+          <input
+            value={customDraft.city ?? "Chennai"}
+            onChange={(e) => setCustomDraft((c) => ({ ...c, city: e.target.value }))}
+            className="w-full rounded-xl bg-slate-50 px-3 py-2 text-xs ring-1 ring-slate-200"
+          />
+        </div>
+        <div>
+          <label className="block text-xs font-bold text-slate-600 mb-1">Pincode</label>
+          <input
+            value={customDraft.pincode ?? "600090"}
+            onChange={(e) => setCustomDraft((c) => ({ ...c, pincode: e.target.value }))}
+            className="w-full rounded-xl bg-slate-50 px-3 py-2 font-mono text-xs ring-1 ring-slate-200"
+          />
+        </div>
+        <div>
+          <label className="block text-xs font-bold text-slate-600 mb-1">Opening Hours</label>
+          <input
+            value={customDraft.hours ?? "6:00 AM – 9:30 PM"}
+            onChange={(e) => setCustomDraft((c) => ({ ...c, hours: e.target.value }))}
+            className="w-full rounded-xl bg-slate-50 px-3 py-2 text-xs ring-1 ring-slate-200"
+          />
+        </div>
+        <div>
+          <label className="block text-xs font-bold text-slate-600 mb-1">
+            WhatsApp Business (+91)
+          </label>
+          <input
+            value={customDraft.whatsapp ?? ""}
+            onChange={(e) => setCustomDraft((c) => ({ ...c, whatsapp: e.target.value }))}
+            className="w-full rounded-xl bg-slate-50 px-3 py-2 font-mono text-xs ring-1 ring-slate-200"
+          />
+        </div>
+        <div>
+          <label className="block text-xs font-bold text-slate-600 mb-1">FSSAI No.</label>
+          <input
+            value={customDraft.fssaiNumber ?? ""}
+            onChange={(e) => setCustomDraft((c) => ({ ...c, fssaiNumber: e.target.value }))}
+            className="w-full rounded-xl bg-slate-50 px-3 py-2 font-mono text-xs ring-1 ring-slate-200"
+          />
+        </div>
+        <div>
+          <label className="block text-xs font-bold text-slate-600 mb-1">GST No. (Optional)</label>
+          <input
+            value={customDraft.gstNumber ?? ""}
+            onChange={(e) => setCustomDraft((c) => ({ ...c, gstNumber: e.target.value }))}
+            placeholder="33AABFM4812K1Z5"
+            className="w-full rounded-xl bg-slate-50 px-3 py-2 font-mono text-xs ring-1 ring-slate-200"
+          />
+        </div>
+      </div>
+
+      {/* Delivery Configuration */}
+      <div className="rounded-2xl bg-[#F8FAFC] p-4 ring-1 ring-slate-200 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs font-bold uppercase tracking-wider text-[#0F2942]">
+            Delivery Radius &amp; Charge Rules
+          </p>
+          <label className="inline-flex items-center gap-2 text-xs font-bold text-[#0F2942] cursor-pointer">
+            <input
+              type="checkbox"
+              checked={customDraft.deliveryEnabled ?? shop?.deliveryEnabled ?? true}
+              onChange={(e) =>
+                setCustomDraft((c) => ({ ...c, deliveryEnabled: e.target.checked }))
+              }
+              className="accent-[#16A34A] h-4 w-4"
+            />
+            Express Delivery Enabled (uncheck for Pickup only)
+          </label>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div>
+            <label className="block text-[11px] font-bold text-slate-600 mb-1">
+              Max Radius (km)
+            </label>
+            <input
+              type="number"
+              min={1}
+              max={50}
+              value={customDraft.maxDeliveryRadiusKm ?? 12}
+              onChange={(e) =>
+                setCustomDraft((c) => ({
+                  ...c,
+                  maxDeliveryRadiusKm: Number(e.target.value) || 12,
+                }))
+              }
+              className="w-full rounded-xl bg-white px-3 py-2 font-mono text-xs ring-1 ring-slate-200"
+            />
+          </div>
+          <div>
+            <label className="block text-[11px] font-bold text-slate-600 mb-1">
+              Base Delivery Fee (₹)
+            </label>
+            <input
+              type="number"
+              value={customDraft.deliveryBaseFee ?? 25}
+              onChange={(e) =>
+                setCustomDraft((c) => ({ ...c, deliveryBaseFee: Number(e.target.value) || 0 }))
+              }
+              className="w-full rounded-xl bg-white px-3 py-2 font-mono text-xs ring-1 ring-slate-200"
+            />
+          </div>
+          <div>
+            <label className="block text-[11px] font-bold text-slate-600 mb-1">
+              Per-km Fee (₹)
+            </label>
+            <input
+              type="number"
+              value={customDraft.deliveryPerKmFee ?? 8}
+              onChange={(e) =>
+                setCustomDraft((c) => ({ ...c, deliveryPerKmFee: Number(e.target.value) || 0 }))
+              }
+              className="w-full rounded-xl bg-white px-3 py-2 font-mono text-xs ring-1 ring-slate-200"
+            />
+          </div>
+          <div>
+            <label className="block text-[11px] font-bold text-slate-600 mb-1">
+              Free Delivery Min Bill (₹)
+            </label>
+            <input
+              type="number"
+              value={customDraft.freeDeliveryMinBill ?? 699}
+              onChange={(e) =>
+                setCustomDraft((c) => ({
+                  ...c,
+                  freeDeliveryMinBill: Number(e.target.value) || 0,
+                }))
+              }
+              className="w-full rounded-xl bg-white px-3 py-2 font-mono text-xs ring-1 ring-slate-200"
+            />
+          </div>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-3">
+          <div>
+            <label className="block text-[11px] font-bold text-slate-600 mb-1">
+              Express ETA Note
+            </label>
+            <input
+              value={customDraft.expressEtaNote ?? ""}
+              onChange={(e) => setCustomDraft((c) => ({ ...c, expressEtaNote: e.target.value }))}
+              className="w-full rounded-xl bg-white px-3 py-2 text-xs ring-1 ring-slate-200"
+            />
+          </div>
+          <div>
+            <label className="block text-[11px] font-bold text-slate-600 mb-1">Slot Timings</label>
+            <input
+              value={customDraft.slotTimings ?? ""}
+              onChange={(e) => setCustomDraft((c) => ({ ...c, slotTimings: e.target.value }))}
+              className="w-full rounded-xl bg-white px-3 py-2 text-xs ring-1 ring-slate-200"
+            />
+          </div>
+          <div>
+            <label className="block text-[11px] font-bold text-slate-600 mb-1">
+              Hourly Slot Cap (Orders/hr)
+            </label>
+            <input
+              type="number"
+              min={1}
+              max={100}
+              value={customDraft.hourlySlotCap ?? shop?.hourlySlotCap ?? 12}
+              onChange={(e) =>
+                setCustomDraft((c) => ({
+                  ...c,
+                  hourlySlotCap: Math.max(1, Number(e.target.value) || 10),
+                }))
+              }
+              className="w-full rounded-xl bg-white px-3 py-2 font-mono text-xs ring-1 ring-slate-200"
+            />
+          </div>
+        </div>
+      </div>
+
+      <button
+        type="submit"
+        className="rounded-2xl bg-[#FC8019] px-7 py-3 text-sm font-extrabold text-white shadow hover:bg-[#e5700e] cursor-pointer"
+      >
+        Save Shop Location &amp; Details Live
+      </button>
+    </form>
+  );
+}
+
+export function OwnerPaymentSettingsTab({
+  shop,
+  customDraft,
+  setCustomDraft,
+  onSave,
+}: {
+  shop?: MarketplaceShop;
+  customDraft: Partial<MarketplaceShop>;
+  setCustomDraft: React.Dispatch<React.SetStateAction<Partial<MarketplaceShop>>>;
+  onSave: (e: React.FormEvent) => void;
+}) {
+  const [uploadingQr, setUploadingQr] = useState(false);
+  const [checkingRzp, setCheckingRzp] = useState(false);
+  const [rzpStatus, setRzpStatus] = useState<{
+    configured: boolean;
+    hasKeyId: boolean;
+    hasKeySecret: boolean;
+    hasWebhookSecret: boolean;
+    supabaseEdgeReady: boolean;
+    mode: "test" | "live";
+  } | null>(null);
+
+  const checkRazorpayConnection = async () => {
+    setCheckingRzp(true);
+    try {
+      const res = await fetch(`/api/razorpay/status?shopId=${shop?.id || ""}`, {
+        cache: "no-store",
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setRzpStatus(data);
+        if (data.configured) {
+          toast.success(`Razorpay ${data.mode.toUpperCase()} keys detected on server!`);
+        } else {
+          toast.info("Razorpay server secrets not added yet — Direct Shop UPI QR is active.");
+        }
+      }
+    } catch {
+      toast.error("Could not check Razorpay server status.");
+    } finally {
+      setCheckingRzp(false);
+    }
+  };
+
+  const handleQrUpload = async (file: File) => {
+    setUploadingQr(true);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      fd.append("bucket", "shop-assets");
+      fd.append("shopId", shop?.id || "public");
+      const res = await fetch("/api/media", { method: "POST", body: fd });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.error || "QR upload failed.");
+        return;
+      }
+      setCustomDraft((c) => ({ ...c, customQrUrl: data.url }));
+      toast.success("Custom GPay/PhonePe QR sticker uploaded!");
+    } catch {
+      toast.error("Failed to upload QR sticker.");
+    } finally {
+      setUploadingQr(false);
+    }
+  };
+
+  return (
+    <form onSubmit={onSave} className="space-y-6 max-w-5xl">
+      <div className="grid gap-6 lg:grid-cols-2">
+        {/* 1. Direct UPI Setup */}
+        <div className="rounded-3xl bg-white p-6 ring-1 ring-slate-200 shadow-xs space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="font-display text-base font-bold text-[#0F2942] flex items-center gap-2">
+              <Wallet className="h-5 w-5 text-[#FC8019]" />
+              Direct Shop UPI Setup
+            </h2>
+            <label className="inline-flex items-center gap-2 text-xs font-bold text-[#16A34A] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={customDraft.upiEnabled ?? true}
+                onChange={(e) => setCustomDraft((c) => ({ ...c, upiEnabled: e.target.checked }))}
+                className="accent-[#16A34A]"
+              />
+              Enabled
+            </label>
+          </div>
+
+          <div className="space-y-3">
+            <div>
+              <label className="block text-xs font-bold text-slate-600 mb-1">
+                Shop UPI ID (GPay / PhonePe / Paytm)
+              </label>
+              <input
+                value={customDraft.upiId ?? ""}
+                onChange={(e) => setCustomDraft((c) => ({ ...c, upiId: e.target.value }))}
+                placeholder="marinafresh@okicici"
+                className="w-full rounded-xl bg-slate-50 px-3 py-2.5 font-mono text-xs ring-1 ring-slate-200"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-600 mb-1">
+                Verified Payee / Business Name
+              </label>
+              <input
+                value={customDraft.upiPayeeName ?? ""}
+                onChange={(e) => setCustomDraft((c) => ({ ...c, upiPayeeName: e.target.value }))}
+                placeholder="Marina Fresh Catch Seafoods"
+                className="w-full rounded-xl bg-slate-50 px-3 py-2.5 text-xs ring-1 ring-slate-200"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-600 mb-1">Bank Name Note</label>
+              <input
+                value={customDraft.upiBankNote ?? ""}
+                onChange={(e) => setCustomDraft((c) => ({ ...c, upiBankNote: e.target.value }))}
+                placeholder="ICICI Bank • Besant Nagar"
+                className="w-full rounded-xl bg-slate-50 px-3 py-2.5 text-xs ring-1 ring-slate-200"
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* 2. Custom QR Image Upload */}
+        <div className="rounded-3xl bg-white p-6 ring-1 ring-slate-200 shadow-xs space-y-4">
+          <h2 className="font-display text-base font-bold text-[#0F2942] flex items-center gap-2">
+            <QrCode className="h-5 w-5 text-[#FC8019]" />
+            Custom Shop QR Code Sticker
+          </h2>
+          <p className="text-xs text-slate-500">
+            Upload your physical GPay / PhonePe / Paytm business QR image into{" "}
+            <code>shop-assets</code> so customers can toggle between Dynamic Amount QR and your
+            official sticker.
+          </p>
+
+          <div className="flex items-center gap-4">
+            <div className="h-28 w-28 rounded-2xl bg-[#F8FAFC] ring-1 ring-slate-200 flex items-center justify-center overflow-hidden shrink-0">
+              {customDraft.customQrUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={customDraft.customQrUrl}
+                  alt="Custom shop QR preview"
+                  className="h-full w-full object-contain"
+                />
+              ) : (
+                <QrCode className="h-10 w-10 text-slate-300" />
+              )}
+            </div>
+            <div className="space-y-2 flex-1">
+              <label className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#0F2942] px-4 py-2.5 text-xs font-bold text-white cursor-pointer hover:bg-[#193b5c]">
+                <Upload className="h-3.5 w-3.5" />
+                {uploadingQr ? "Uploading..." : "Upload QR Sticker"}
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) handleQrUpload(f);
+                  }}
+                />
+              </label>
+              {customDraft.customQrUrl && (
+                <button
+                  type="button"
+                  onClick={() => setCustomDraft((c) => ({ ...c, customQrUrl: "" }))}
+                  className="block text-[11px] font-bold text-rose-600 hover:underline cursor-pointer"
+                >
+                  Remove custom QR
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* 3. Razorpay Setup Panel */}
+        <div className="rounded-3xl bg-white p-6 ring-1 ring-slate-200 shadow-xs space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="font-display text-base font-bold text-[#0F2942] flex items-center gap-2">
+              <CreditCard className="h-5 w-5 text-blue-600" />
+              Razorpay Online Gateway
+            </h2>
+            <label className="inline-flex items-center gap-2 text-xs font-bold text-blue-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={customDraft.razorpayEnabled ?? false}
+                onChange={(e) =>
+                  setCustomDraft((c) => ({ ...c, razorpayEnabled: e.target.checked }))
+                }
+                className="accent-blue-600"
+              />
+              Enable
+            </label>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            {(["test", "live"] as const).map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                onClick={() => setCustomDraft((c) => ({ ...c, razorpayMode: mode }))}
+                className={`rounded-xl py-2 text-xs font-bold uppercase cursor-pointer ${
+                  (customDraft.razorpayMode ?? "test") === mode
+                    ? "bg-blue-600 text-white"
+                    : "bg-slate-100 text-slate-600"
+                }`}
+              >
+                {mode} mode
+              </button>
+            ))}
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-slate-600 mb-1">
+              Razorpay Public Key ID
+            </label>
+            <input
+              value={customDraft.razorpayKeyId ?? ""}
+              onChange={(e) => setCustomDraft((c) => ({ ...c, razorpayKeyId: e.target.value }))}
+              placeholder="rzp_test_xxxxxxxxxxxx"
+              className="w-full rounded-xl bg-slate-50 px-3 py-2.5 font-mono text-xs ring-1 ring-slate-200"
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <button
+              type="button"
+              disabled={checkingRzp}
+              onClick={checkRazorpayConnection}
+              className="rounded-xl bg-[#0F2942] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#193b5c] cursor-pointer"
+            >
+              {checkingRzp ? "Checking..." : "Check Razorpay Connection"}
+            </button>
+            {rzpStatus && (
+              <span
+                className={`rounded-full px-3 py-1 text-[10px] font-bold ${
+                  rzpStatus.configured
+                    ? "bg-emerald-100 text-[#16A34A]"
+                    : "bg-amber-100 text-amber-800"
+                }`}
+              >
+                {rzpStatus.configured
+                  ? `Connected (${rzpStatus.mode.toUpperCase()})`
+                  : "Secrets Pending — Use Direct Shop UPI QR"}
+              </span>
+            )}
+          </div>
+
+          {rzpStatus && (
+            <div className="rounded-xl bg-slate-50 p-3 ring-1 ring-slate-200 text-[11px] space-y-1">
+              <p>Key ID: {rzpStatus.hasKeyId ? "Configured ✓" : "Missing (Optional in Shop)"}</p>
+              <p>
+                Key Secret (Server Env):{" "}
+                {rzpStatus.hasKeySecret ? "Configured ✓" : "Missing (RAZORPAY_KEY_SECRET)"}
+              </p>
+              <p>
+                Webhook Secret:{" "}
+                {rzpStatus.hasWebhookSecret ? "Configured ✓" : "Missing (RAZORPAY_WEBHOOK_SECRET)"}
+              </p>
+              {!rzpStatus.configured && (
+                <p className="text-amber-800 font-semibold pt-1">
+                  Fallback active: Customers can pay seamlessly via your Direct Shop UPI ID &amp;
+                  Custom QR sticker while Razorpay secrets are added.
+                </p>
+              )}
+            </div>
+          )}
+
+          <div className="rounded-xl bg-blue-50 p-3 text-[11px] text-blue-900 ring-1 ring-blue-200">
+            <strong>Security note:</strong> Keep <code>RAZORPAY_KEY_SECRET</code> and{" "}
+            <code>RAZORPAY_WEBHOOK_SECRET</code> strictly inside server/Supabase Edge Function
+            secrets, never in browser code. Webhook URL:{" "}
+            <code>https://fishverse-aqua-marketplace.vercel.app/api/razorpay/webhook</code>
+          </div>
+        </div>
+
+        {/* 4. Cash on Delivery Settings */}
+        <div className="rounded-3xl bg-white p-6 ring-1 ring-slate-200 shadow-xs space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="font-display text-base font-bold text-[#0F2942] flex items-center gap-2">
+              <Banknote className="h-5 w-5 text-[#16A34A]" />
+              Cash on Delivery (COD)
+            </h2>
+            <label className="inline-flex items-center gap-2 text-xs font-bold text-[#16A34A] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={customDraft.codEnabled ?? true}
+                onChange={(e) => setCustomDraft((c) => ({ ...c, codEnabled: e.target.checked }))}
+                className="accent-[#16A34A]"
+              />
+              Allow COD
+            </label>
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-slate-600 mb-1">
+              Maximum COD Bill Limit (₹)
+            </label>
+            <input
+              type="number"
+              value={customDraft.codMaxLimit ?? 2500}
+              onChange={(e) =>
+                setCustomDraft((c) => ({
+                  ...c,
+                  codMaxLimit: Number(e.target.value) || 0,
+                }))
+              }
+              className="w-full rounded-xl bg-slate-50 px-3 py-2.5 font-mono text-xs ring-1 ring-slate-200"
+            />
+            <p className="mt-1.5 text-[11px] text-slate-500">
+              Orders above this cap prompt the customer to pay via Direct UPI / QR Code.
+            </p>
+          </div>
+
+          <button
+            type="submit"
+            className="w-full rounded-2xl bg-[#FC8019] py-3 text-sm font-extrabold text-white shadow hover:bg-[#e5700e] cursor-pointer"
+          >
+            Save Payment Settings Live
+          </button>
+        </div>
+      </div>
+    </form>
+  );
+}

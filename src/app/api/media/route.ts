@@ -3,6 +3,7 @@ import path from "node:path";
 import { NextResponse } from "next/server";
 import { getDataPath } from "@/lib/data-dir";
 import { readLiveStore, writeLiveStore } from "@/lib/store";
+import { StorageBucketName, uploadToSupabaseBucket } from "@/lib/supabase-storage";
 
 const ALLOWED_TYPES: Record<string, string> = {
   "image/jpeg": "jpg",
@@ -16,6 +17,14 @@ export async function POST(request: Request) {
   try {
     const formData = await request.formData();
     const file = formData.get("file");
+    const rawBucket = String(formData.get("bucket") || "shop-assets");
+    const bucket: StorageBucketName =
+      rawBucket === "payment-proofs" ||
+      rawBucket === "parcel-proofs" ||
+      rawBucket === "quality-claims"
+        ? rawBucket
+        : "shop-assets";
+    const scopeId = String(formData.get("shopId") || "public").replace(/[^a-zA-Z0-9_-]/g, "");
 
     if (!(file instanceof File)) {
       return NextResponse.json({ error: "No image file provided." }, { status: 400 });
@@ -36,30 +45,55 @@ export async function POST(request: Request) {
       );
     }
 
-    const baseName = path
-      .basename(file.name, path.extname(file.name))
-      .toLowerCase()
-      .replace(/[^a-z0-9_-]+/g, "-")
-      .slice(0, 32) || "catch-photo";
+    const baseName =
+      path
+        .basename(file.name, path.extname(file.name))
+        .toLowerCase()
+        .replace(/[^a-z0-9_-]+/g, "-")
+        .slice(0, 32) || "upload";
 
     const filename = `${Date.now()}-${baseName}.${ext}`;
-    const uploadDir = getDataPath("uploads");
-    await fs.mkdir(uploadDir, { recursive: true });
-
     const buffer = Buffer.from(await file.arrayBuffer());
-    await fs.writeFile(path.join(uploadDir, filename), buffer);
 
-    const url = `/api/media/${filename}`;
-    const store = await readLiveStore();
-    await writeLiveStore({
-      ...store,
-      mediaAssets: [
-        { filename, url, uploadedAt: new Date().toISOString() },
-        ...store.mediaAssets.slice(0, 29),
-      ],
+    // Prefer Supabase Storage bucket when configured
+    const supabaseUpload = await uploadToSupabaseBucket({
+      bucket,
+      objectPath: `${scopeId}/${filename}`,
+      buffer,
+      contentType: file.type,
     });
 
-    return NextResponse.json({ filename, url });
+    if (supabaseUpload) {
+      return NextResponse.json({
+        filename,
+        bucket,
+        storage: "supabase",
+        url: supabaseUpload.publicUrl,
+      });
+    }
+
+    // Serverless-safe /tmp or local .data fallback
+    const uploadDir = getDataPath("uploads", bucket);
+    await fs.mkdir(uploadDir, { recursive: true });
+    await fs.writeFile(path.join(uploadDir, filename), buffer);
+
+    const url = `/api/media/${filename}?bucket=${bucket}`;
+    if (bucket === "shop-assets") {
+      try {
+        const store = await readLiveStore();
+        await writeLiveStore({
+          ...store,
+          mediaAssets: [
+            { filename, url, uploadedAt: new Date().toISOString() },
+            ...store.mediaAssets.slice(0, 29),
+          ],
+        });
+      } catch {
+        // Non-blocking metadata log
+      }
+    }
+
+    return NextResponse.json({ filename, bucket, storage: "local", url });
   } catch {
     return NextResponse.json({ error: "Failed to store uploaded file." }, { status: 500 });
   }

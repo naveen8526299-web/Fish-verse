@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import {
   X,
@@ -8,25 +8,75 @@ import {
   Copy,
   CheckCircle2,
   Share2,
-  QrCode,
   Plus,
   Minus,
   Trash2,
   ArrowRight,
   Clock,
+  Upload,
+  Smartphone,
+  AlertTriangle,
+  MapPin,
+  ShieldCheck,
 } from "lucide-react";
 import type {
+  DeliverySettings,
   MarketplaceOffer,
   MarketplaceOrder,
   MarketplaceProduct,
   MarketplaceShop,
+  PaymentMethod,
 } from "@/lib/marketplace-types";
-import { calculateEtaAndFee } from "@/lib/marketplace-types";
+import {
+  calculateEtaAndFee,
+  CART_UPSELL_ADDONS,
+  estimateNetYield,
+  extractIndian10Digits,
+  recommendProviderForDistance,
+  toWaMeDigits,
+} from "@/lib/marketplace-types";
 import type { SelectedLocation } from "./LocationPickerModal";
+import { type AppLang, UI_TEXT } from "@/lib/i18n";
+import { UpiQrCodeImage } from "./UpiQrCodeImage";
+import { formatCustomerToShopWhatsAppUrl } from "./InvoiceAndBillsModal";
+
+interface RazorpayHandlerResponse {
+  razorpay_order_id: string;
+  razorpay_payment_id: string;
+  razorpay_signature: string;
+}
+
+declare global {
+  interface Window {
+    Razorpay?: new (options: Record<string, unknown>) => { open: () => void };
+  }
+}
+
+async function loadRazorpayCheckoutScript(): Promise<boolean> {
+  if (typeof window === "undefined") return false;
+  if (window.Razorpay) return true;
+  return new Promise((resolve) => {
+    const existing = document.querySelector<HTMLScriptElement>(
+      'script[src="https://checkout.razorpay.com/v1/checkout.js"]'
+    );
+    if (existing) {
+      existing.addEventListener("load", () => resolve(true));
+      existing.addEventListener("error", () => resolve(false));
+      return;
+    }
+    const script = document.createElement("script");
+    script.src = "https://checkout.razorpay.com/v1/checkout.js";
+    script.async = true;
+    script.onload = () => resolve(true);
+    script.onerror = () => resolve(false);
+    document.body.appendChild(script);
+  });
+}
 
 export interface CartEntry {
   product: MarketplaceProduct;
   cutStyle: string;
+  cleaningNote?: string;
   weightGrams: number;
 }
 
@@ -52,9 +102,12 @@ export function computeOfferDiscount(
 export function CartAndCheckoutDrawer({
   open,
   onClose,
+  lang = "en",
   cart,
   shop,
+  deliverySettings,
   location,
+  onOpenLocationPicker,
   offers,
   selectedCoupon,
   onSelectCoupon,
@@ -62,12 +115,17 @@ export function CartAndCheckoutDrawer({
   onRemoveItem,
   onClearCart,
   onOrderCreated,
+  resumePaymentOrder,
+  onClearResumePayment,
 }: {
   open: boolean;
   onClose: () => void;
+  lang?: AppLang;
   cart: CartEntry[];
   shop?: MarketplaceShop;
+  deliverySettings?: DeliverySettings;
   location: SelectedLocation;
+  onOpenLocationPicker?: () => void;
   offers: MarketplaceOffer[];
   selectedCoupon: string;
   onSelectCoupon: (code: string) => void;
@@ -75,13 +133,78 @@ export function CartAndCheckoutDrawer({
   onRemoveItem: (productId: string, cutStyle: string) => void;
   onClearCart: () => void;
   onOrderCreated: (order: MarketplaceOrder) => void;
+  resumePaymentOrder?: MarketplaceOrder | null;
+  onClearResumePayment?: () => void;
 }) {
   const [customerName, setCustomerName] = useState("Aravind Kumar");
-  const [customerPhone, setCustomerPhone] = useState("+91 98401 55214");
-  const [paymentMethod, setPaymentMethod] = useState<"PAYMENT_LINK" | "COD">("PAYMENT_LINK");
+  const [customerPhone, setCustomerPhone] = useState("9840155214");
+  const [useAltWhatsapp, setUseAltWhatsapp] = useState(false);
+  const [altWhatsapp, setAltWhatsapp] = useState("");
+  const [orderType, setOrderType] = useState<"Delivery" | "Pickup">("Delivery");
+  const [reviewStep, setReviewStep] = useState(false);
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("UPI_QR");
   const [showOffersModal, setShowOffersModal] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [paymentModalOrder, setPaymentModalOrder] = useState<MarketplaceOrder | null>(null);
+  const [selectedUpsells, setSelectedUpsells] = useState<string[]>([]);
+  const [deliveryTip, setDeliveryTip] = useState<number>(0);
+  const [referralInput, setReferralInput] = useState<string>("");
+  const [useWalletCoins, setUseWalletCoins] = useState(false);
+  const [preOrderTomorrow, setPreOrderTomorrow] = useState(false);
+  const [tomorrowSlot, setTomorrowSlot] = useState("Morning Catch (6:30 – 8:00 AM)");
+  const [subFrequency, setSubFrequency] = useState<"" | "weekly_sunday" | "twice_weekly">("");
+  const [tomorrowIso] = useState(() =>
+    new Date(Date.now() + 86400000).toISOString().slice(0, 10)
+  );
+  const [liveDistanceOverride, setLiveDistanceOverride] = useState<{
+    shopId: string;
+    lat: number;
+    lng: number;
+    distanceKm: number;
+    etaMins: number;
+    source: string;
+  } | null>(null);
+
+  const t = UI_TEXT[lang];
+  const isPickupOnlyShop = shop?.deliveryEnabled === false;
+  const effectiveOrderType: "Delivery" | "Pickup" = isPickupOnlyShop ? "Pickup" : orderType;
+
+  useEffect(() => {
+    if (!open || !shop || effectiveOrderType !== "Delivery") return;
+    let active = true;
+    fetch(
+      `/api/maps?action=distance_matrix&originLat=${shop.lat}&originLng=${shop.lng}&destLat=${location.lat}&destLng=${location.lng}`
+    )
+      .then((r) => r.json())
+      .then((d: { distanceKm?: number; etaMins?: number; source?: string }) => {
+        if (active && typeof d.distanceKm === "number" && typeof d.etaMins === "number") {
+          setLiveDistanceOverride({
+            shopId: shop.id,
+            lat: location.lat,
+            lng: location.lng,
+            distanceKm: d.distanceKm,
+            etaMins: d.etaMins,
+            source: d.source || "haversine_fallback",
+          });
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [open, shop, effectiveOrderType, location.lat, location.lng]);
+
+  // Payment Verification Modal state
+  const [localPaymentOrder, setLocalPaymentOrder] = useState<MarketplaceOrder | null>(null);
+  const [qrTab, setQrTab] = useState<"dynamic" | "custom">("dynamic");
+  const [utrInput, setUtrInput] = useState("");
+  const [paidAmountInput, setPaidAmountInput] = useState("");
+  const [proofUrl, setProofUrl] = useState("");
+  const [uploadingProof, setUploadingProof] = useState(false);
+  const [submittingProof, setSubmittingProof] = useState(false);
+
+  const paymentModalOrder = resumePaymentOrder || localPaymentOrder;
+  const activePaymentShop =
+    shop || undefined;
 
   if (!open && !paymentModalOrder) return null;
 
@@ -89,23 +212,93 @@ export function CartAndCheckoutDrawer({
     (sum, item) => sum + Math.round((item.product.pricePerKg * item.weightGrams) / 1000),
     0
   );
+  const upsellTotal = selectedUpsells.reduce((sum, id) => {
+    const found = CART_UPSELL_ADDONS.find((u) => u.id === id);
+    return sum + (found ? found.price : 0);
+  }, 0);
 
-  const etaInfo = shop
-    ? calculateEtaAndFee(shop, location.lat, location.lng)
-    : { distanceKm: 2.5, etaMins: 28, deliveryFee: 35 };
+  const baseEta =
+    effectiveOrderType === "Pickup"
+      ? { distanceKm: 0, etaMins: 15, deliveryFee: 0, outOfZone: false, freeDeliveryApplied: true, pickupOnly: isPickupOnlyShop }
+      : shop
+      ? calculateEtaAndFee(shop, location.lat, location.lng, subtotal)
+      : { distanceKm: 2.5, etaMins: 28, deliveryFee: 35, outOfZone: false, freeDeliveryApplied: false, pickupOnly: false };
+
+  const matchedOverride =
+    effectiveOrderType === "Delivery" &&
+    shop &&
+    liveDistanceOverride &&
+    liveDistanceOverride.shopId === shop.id &&
+    liveDistanceOverride.lat === location.lat &&
+    liveDistanceOverride.lng === location.lng &&
+    liveDistanceOverride.source === "google_distance_matrix"
+      ? liveDistanceOverride
+      : null;
+
+  const etaInfo = matchedOverride && shop
+    ? {
+        ...baseEta,
+        distanceKm: matchedOverride.distanceKm,
+        etaMins: matchedOverride.etaMins,
+        outOfZone: matchedOverride.distanceKm > (shop.maxDeliveryRadiusKm || 12),
+        deliveryFee: baseEta.freeDeliveryApplied
+          ? 0
+          : Math.round(
+              shop.deliveryBaseFee +
+                Math.max(0, matchedOverride.distanceKm - 1) * shop.deliveryPerKmFee
+            ),
+      }
+    : baseEta;
 
   const activeOffer = offers.find(
     (o) => o.active && o.couponCode.toUpperCase() === selectedCoupon.toUpperCase()
   );
-  const discountAmount = computeOfferDiscount(activeOffer, subtotal, etaInfo.deliveryFee);
+  const offerDiscount = computeOfferDiscount(activeOffer, subtotal, etaInfo.deliveryFee);
+  const referralDiscount =
+    /^FISH-[A-Z0-9]{4,}$/i.test(referralInput.trim()) && subtotal >= 499 ? 50 : 0;
+  const discountAmount = Math.min(subtotal, offerDiscount + referralDiscount);
+  const walletUsed = useWalletCoins ? Math.min(35, Math.round(subtotal * 0.25)) : 0;
   const effectiveDelivery =
     activeOffer?.discountType === "free_delivery" && subtotal >= activeOffer.minBillAmount
       ? 0
       : etaInfo.deliveryFee;
-  const grandTotal = Math.max(0, subtotal - discountAmount + effectiveDelivery);
+  const grandTotal = Math.max(
+    0,
+    subtotal + upsellTotal - discountAmount - walletUsed + effectiveDelivery + deliveryTip
+  );
+
+  const validName = customerName.trim().length >= 2;
+  const validPhoneDigits = extractIndian10Digits(customerPhone);
+  const validAltDigits = !useAltWhatsapp || Boolean(extractIndian10Digits(altWhatsapp));
+  const routing = recommendProviderForDistance(etaInfo.distanceKm, deliverySettings);
+  const codDisabledBy3pl =
+    effectiveOrderType === "Delivery" && routing.requiresPrepaid;
+  const codDisabledByLimit = Boolean(shop?.codMaxLimit && grandTotal > shop.codMaxLimit);
+  const codBlocked = codDisabledByLimit || codDisabledBy3pl;
+  const freeThreshold = shop?.freeDeliveryMinBill || 799;
+  const freeProgressPct = Math.min(100, Math.round((subtotal / freeThreshold) * 100));
 
   const handleCheckout = async () => {
     if (!shop || cart.length === 0) return;
+    if (!validName) {
+      toast.error("Please enter customer full name (min 2 characters).");
+      return;
+    }
+    if (!validPhoneDigits) {
+      toast.error("Please enter a valid 10-digit Indian mobile / WhatsApp number.");
+      return;
+    }
+    if (!validAltDigits) {
+      toast.error("Alternate WhatsApp number must be 10 valid digits.");
+      return;
+    }
+    if (effectiveOrderType === "Delivery" && etaInfo.outOfZone) {
+      toast.error(
+        `Your pin is ${etaInfo.distanceKm} km away (max ${shop.maxDeliveryRadiusKm} km). Update location or choose Pickup.`
+      );
+      return;
+    }
+
     setSubmitting(true);
     try {
       const res = await fetch("/api/marketplace", {
@@ -114,18 +307,37 @@ export function CartAndCheckoutDrawer({
         body: JSON.stringify({
           action: "create_order",
           shopId: shop.id,
-          customerName,
-          customerPhone,
+          orderType: effectiveOrderType,
+          customerName: customerName.trim(),
+          customerPhone: validPhoneDigits,
+          customerAltWhatsapp: useAltWhatsapp ? altWhatsapp : undefined,
           deliveryAddress: location.address,
+          customerHouseNo: location.houseNo,
+          customerStreet: location.street,
+          customerLandmark: location.landmark,
+          customerInstructions: location.instructions,
+          customerAddressLabel: location.addressLabel || "Home",
           userLat: location.lat,
           userLng: location.lng,
-          deliverySlot: location.slot,
+          customerMapsUrl: location.mapsUrl,
+          deliverySlot:
+            effectiveOrderType === "Pickup"
+              ? "Counter Pickup"
+              : preOrderTomorrow
+              ? tomorrowSlot
+              : location.slot,
+          preOrderDate: preOrderTomorrow ? tomorrowIso : undefined,
           couponCode: activeOffer ? activeOffer.couponCode : "",
+          referralCode: referralDiscount > 0 ? referralInput.trim().toUpperCase() : undefined,
+          walletUsed,
+          deliveryTip,
+          upsellAddonIds: selectedUpsells,
+          subscriptionFrequency: subFrequency || undefined,
           paymentMethod,
-          paymentConfirmed: false,
           items: cart.map((c) => ({
             productId: c.product.id,
             cutStyle: c.cutStyle,
+            cleaningNote: c.cleaningNote,
             weightGrams: c.weightGrams,
           })),
         }),
@@ -137,13 +349,93 @@ export function CartAndCheckoutDrawer({
       }
       const order = data.order as MarketplaceOrder;
       onClearCart();
-      if (paymentMethod === "PAYMENT_LINK") {
-        setPaymentModalOrder(order);
-        toast.success(`Payment link generated for ${order.invoiceNumber}`);
+      if (paymentMethod === "UPI_QR" || paymentMethod === "PAYMENT_LINK") {
+        setPaidAmountInput(String(order.grandTotal));
+        setUtrInput("");
+        setProofUrl("");
+        setQrTab(shop.customQrUrl ? "custom" : "dynamic");
+        setLocalPaymentOrder(order);
+        toast.success(`Invoice ${order.invoiceNumber} created — scan UPI QR & submit UTR.`);
+      } else if (paymentMethod === "RAZORPAY") {
+        const rzpInitRes = await fetch("/api/razorpay/create-order", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ order_id: order.id }),
+        });
+        const rzpData = await rzpInitRes.json();
+
+        if (!rzpInitRes.ok || !rzpData.razorpay_order_id) {
+          toast.info(
+            rzpData.error ||
+              "Razorpay secrets not configured yet — switched to Direct Shop UPI QR!"
+          );
+          setPaidAmountInput(String(order.grandTotal));
+          setUtrInput("");
+          setProofUrl("");
+          setQrTab(shop.customQrUrl ? "custom" : "dynamic");
+          setLocalPaymentOrder(order);
+          return;
+        }
+
+        const loaded = await loadRazorpayCheckoutScript();
+        if (!loaded || !window.Razorpay) {
+          toast.error("Could not load Razorpay Checkout JS — use UPI QR instead.");
+          setLocalPaymentOrder(order);
+          return;
+        }
+
+        const rzp = new window.Razorpay({
+          key: rzpData.key_id,
+          amount: rzpData.amount,
+          currency: rzpData.currency || "INR",
+          name: shop.name,
+          description: `FISHVERSE Invoice ${order.invoiceNumber}`,
+          order_id: rzpData.razorpay_order_id,
+          prefill: {
+            name: order.customerName,
+            contact: `+91${validPhoneDigits}`,
+          },
+          theme: { color: "#FC8019" },
+          modal: {
+            ondismiss: () => {
+              onOrderCreated(order);
+              onClose();
+              toast.info(`Order ${order.invoiceNumber} saved as UNPAID. Complete payment anytime from My Bills.`);
+            },
+          },
+          handler: async (response: RazorpayHandlerResponse) => {
+            try {
+              const verifyRes = await fetch("/api/razorpay/verify-payment", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  order_id: order.id,
+                  razorpay_order_id: response.razorpay_order_id,
+                  razorpay_payment_id: response.razorpay_payment_id,
+                  razorpay_signature: response.razorpay_signature,
+                }),
+              });
+              const verifyData = await verifyRes.json();
+              const finalOrder = (verifyData.order as MarketplaceOrder) || order;
+              onOrderCreated(finalOrder);
+              onClose();
+              if (verifyData.verified) {
+                toast.success(`Payment verified! Invoice ${finalOrder.invoiceNumber} is PAID.`);
+              } else {
+                toast.error(verifyData.error || "Payment mismatch flagged for owner review.");
+              }
+            } catch {
+              onOrderCreated(order);
+              onClose();
+              toast.info("Verification pending webhook sync.");
+            }
+          },
+        });
+        rzp.open();
       } else {
         onOrderCreated(order);
         onClose();
-        toast.success(`Order ${order.invoiceNumber} placed (Cash on Delivery)!`);
+        toast.success(`Order ${order.invoiceNumber} placed (COD — Collect ₹${order.grandTotal})!`);
       }
     } catch {
       toast.error("Network error placing order.");
@@ -152,27 +444,66 @@ export function CartAndCheckoutDrawer({
     }
   };
 
-  const confirmPaymentCompleted = async () => {
-    if (!paymentModalOrder) return;
+  const handleUploadProof = async (file: File) => {
+    setUploadingProof(true);
     try {
-      await fetch("/api/marketplace", {
+      const fd = new FormData();
+      fd.append("file", file);
+      fd.append("bucket", "payment-proofs");
+      fd.append("shopId", paymentModalOrder?.shopId || "public");
+      const res = await fetch("/api/media", { method: "POST", body: fd });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.error || "Could not upload screenshot.");
+        return;
+      }
+      setProofUrl(data.url);
+      toast.success("Payment screenshot attached!");
+    } catch {
+      toast.error("Failed to upload screenshot.");
+    } finally {
+      setUploadingProof(false);
+    }
+  };
+
+  const handleSubmitUtrVerification = async () => {
+    if (!paymentModalOrder) return;
+    const cleanUtr = utrInput.trim().toUpperCase();
+    if (cleanUtr.length < 8) {
+      toast.error("Enter a valid 12-digit UTR / Transaction Ref ID.");
+      return;
+    }
+    const amt = Math.max(1, Math.round(Number(paidAmountInput || paymentModalOrder.grandTotal)));
+    setSubmittingProof(true);
+    try {
+      const res = await fetch("/api/marketplace", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          action: "confirm_payment",
+          action: "submit_payment_proof",
           orderId: paymentModalOrder.id,
+          utrNumber: cleanUtr,
+          claimedPaidAmount: amt,
+          paymentProofUrl: proofUrl || undefined,
         }),
       });
-      const paidOrder: MarketplaceOrder = {
-        ...paymentModalOrder,
-        paymentStatus: "PAID",
-      };
-      setPaymentModalOrder(null);
-      onOrderCreated(paidOrder);
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.error || "Could not submit payment proof.");
+        return;
+      }
+      const updated = data.order as MarketplaceOrder;
+      setLocalPaymentOrder(null);
+      onClearResumePayment?.();
+      onOrderCreated(updated);
       onClose();
-      toast.success(`Payment confirmed! Invoice ${paidOrder.invoiceNumber} ready.`);
+      toast.success(
+        `Submitted UTR ${cleanUtr}! Status: PENDING VERIFICATION. Send on Shop WhatsApp for fastest dispatch.`
+      );
     } catch {
-      toast.error("Could not confirm payment.");
+      toast.error("Could not submit verification.");
+    } finally {
+      setSubmittingProof(false);
     }
   };
 
@@ -189,17 +520,24 @@ export function CartAndCheckoutDrawer({
             <div className="flex items-center justify-between bg-white border-b border-slate-200 px-5 py-4">
               <div>
                 <h2 className="font-display text-lg font-bold text-[#0F2942]">
-                  Your Catch Basket
+                  {reviewStep ? t.reviewOrderStep : t.cartTitle}
                 </h2>
                 <p className="text-xs text-slate-500">
-                  {shop ? `${shop.name} • ETA ${etaInfo.etaMins} mins` : "Select fresh fish"}
+                  {shop
+                    ? `${shop.name} • ${
+                        effectiveOrderType === "Pickup" ? t.selfPickup : `${t.expressDelivery} • ${etaInfo.etaMins} mins`
+                      }`
+                    : "Select fresh fish"}
                 </p>
               </div>
               <button
                 type="button"
                 aria-label="Close cart"
-                onClick={onClose}
-                className="rounded-full bg-slate-100 p-2 text-slate-600 cursor-pointer"
+                onClick={() => {
+                  setReviewStep(false);
+                  onClose();
+                }}
+                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full bg-slate-100 p-2 text-slate-600 cursor-pointer"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -217,22 +555,115 @@ export function CartAndCheckoutDrawer({
                 </div>
               ) : (
                 <>
-                  {/* Delivery Address & ETA Pill */}
-                  <div className="rounded-2xl bg-white p-3.5 ring-1 ring-slate-200/80 flex items-center justify-between gap-2 text-xs">
-                    <div className="min-w-0">
-                      <p className="font-bold text-[#0F2942] truncate">{location.label}</p>
-                      <p className="text-[11px] text-slate-500 truncate">{location.address}</p>
+                  {/* Live Free Delivery Progress Bar */}
+                  {shop && orderType === "Delivery" && (
+                    <div className="rounded-2xl bg-gradient-to-r from-emerald-50 to-teal-50 p-3.5 ring-1 ring-emerald-200/80 space-y-2">
+                      <div className="flex items-center justify-between text-xs font-bold text-emerald-900">
+                        <span>
+                          {subtotal >= freeThreshold
+                            ? "Free Express Delivery Unlocked!"
+                            : `Add ₹${freeThreshold - subtotal} more for FREE Express Delivery`}
+                        </span>
+                        <span className="font-mono text-[11px]">{freeProgressPct}%</span>
+                      </div>
+                      <div className="h-2 w-full rounded-full bg-white/90 overflow-hidden ring-1 ring-emerald-200/60">
+                        <div
+                          className="h-full rounded-full bg-emerald-500 transition-all duration-500"
+                          style={{ width: `${freeProgressPct}%` }}
+                        />
+                      </div>
                     </div>
-                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-[#16A34A] shrink-0">
-                      <Clock className="h-3 w-3" /> {etaInfo.etaMins}m
-                    </span>
+                  )}
+
+                  {/* Fulfillment Toggle & Address Card */}
+                  <div className="rounded-2xl bg-white p-3.5 ring-1 ring-slate-200/80 space-y-2.5 text-xs">
+                    {isPickupOnlyShop && (
+                      <p className="rounded-xl bg-amber-50 px-3 py-1.5 text-[11px] font-bold text-amber-900">
+                        {shop?.name} is {t.pickupOnly} — Collect freshly cut seafood directly at the counter.
+                      </p>
+                    )}
+                    <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-slate-100 p-1">
+                      {(["Delivery", "Pickup"] as const).map((mode) => (
+                        <button
+                          key={mode}
+                          type="button"
+                          disabled={mode === "Delivery" && isPickupOnlyShop}
+                          onClick={() => setOrderType(mode)}
+                          className={`min-h-[44px] rounded-lg py-2 text-xs font-bold transition-colors cursor-pointer disabled:opacity-40 ${
+                            effectiveOrderType === mode
+                              ? "bg-[#0F2942] text-white"
+                              : "text-slate-600 hover:text-[#0F2942]"
+                          }`}
+                        >
+                          {mode === "Delivery" ? t.doorstepDelivery : t.selfPickup}
+                        </button>
+                      ))}
+                    </div>
+
+                    {effectiveOrderType === "Delivery" ? (
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="font-bold text-[#0F2942] flex items-center gap-1">
+                            <MapPin className="h-3.5 w-3.5 text-[#FC8019] shrink-0" />
+                            <span className="truncate">{location.label}</span>
+                          </p>
+                          <p className="text-[11px] text-slate-500 line-clamp-2 mt-0.5">
+                            {location.address}
+                          </p>
+                          {(!location.houseNo || !location.landmark) && (
+                            <p className="text-[10px] font-semibold text-[#FC8019] mt-0.5">
+                              Add flat/landmark for faster rider drop
+                            </p>
+                          )}
+                        </div>
+                        <div className="flex flex-col items-end gap-1 shrink-0">
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
+                              etaInfo.outOfZone
+                                ? "bg-rose-100 text-rose-700"
+                                : "bg-emerald-50 text-[#16A34A]"
+                            }`}
+                          >
+                            <Clock className="h-3 w-3" />
+                            {etaInfo.outOfZone ? "Out of Zone" : `${etaInfo.etaMins}m`}
+                          </span>
+                          {onOpenLocationPicker && (
+                            <button
+                              type="button"
+                              onClick={onOpenLocationPicker}
+                              className="text-[11px] font-bold text-[#FC8019] hover:underline cursor-pointer"
+                            >
+                              Change Pin
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ) : (
+                      <p className="text-[11px] text-slate-600">
+                        Pickup directly from <strong>{shop?.name}</strong> ({shop?.address})
+                      </p>
+                    )}
+
+                    {orderType === "Delivery" && etaInfo.outOfZone && shop && (
+                      <div className="rounded-xl bg-rose-50 p-2.5 text-[11px] font-semibold text-rose-700 flex items-center gap-2">
+                        <AlertTriangle className="h-4 w-4 shrink-0" />
+                        <span>
+                          {etaInfo.distanceKm} km away exceeds {shop.name}&apos;s{" "}
+                          {shop.maxDeliveryRadiusKm} km radius. Choose Self Pickup or another shop.
+                        </span>
+                      </div>
+                    )}
                   </div>
 
-                  {/* Line Items */}
+                  {/* Line Items with Gross & Net Yield Clarity */}
                   <div className="rounded-2xl bg-white p-4 ring-1 ring-slate-200/80 space-y-3">
                     {cart.map((item) => {
                       const lineTotal = Math.round(
                         (item.product.pricePerKg * item.weightGrams) / 1000
+                      );
+                      const { netGrams, yieldPercent } = estimateNetYield(
+                        item.cutStyle,
+                        item.weightGrams
                       );
                       return (
                         <div
@@ -253,7 +684,13 @@ export function CartAndCheckoutDrawer({
                               {item.product.name}
                             </p>
                             <p className="text-[11px] text-slate-500">
-                              {item.cutStyle} • ₹{item.product.pricePerKg}/kg
+                              {item.cutStyle}
+                              {item.cleaningNote ? ` (${item.cleaningNote})` : ""} • ₹
+                              {item.product.pricePerKg}/kg
+                            </p>
+                            <p className="text-[10px] font-semibold text-teal-700">
+                              Gross {item.weightGrams}g → Est. cleaned yield ~{netGrams}g (
+                              {yieldPercent}%)
                             </p>
                           </div>
 
@@ -312,6 +749,150 @@ export function CartAndCheckoutDrawer({
                         </div>
                       );
                     })}
+                  </div>
+
+                  {/* Value-Added Frequently Paired With Add-ons */}
+                  <div className="rounded-2xl bg-white p-4 ring-1 ring-slate-200/80 space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <p className="text-xs font-bold text-[#0F2942]">
+                        Frequently Paired With Your Catch
+                      </p>
+                      <span className="text-[10px] font-bold text-[#FC8019]">1-Tap Add</span>
+                    </div>
+                    <div className="flex gap-2 overflow-x-auto pb-1">
+                      {CART_UPSELL_ADDONS.map((addon) => {
+                        const added = selectedUpsells.includes(addon.id);
+                        return (
+                          <button
+                            key={addon.id}
+                            type="button"
+                            onClick={() =>
+                              setSelectedUpsells((prev) =>
+                                prev.includes(addon.id)
+                                  ? prev.filter((x) => x !== addon.id)
+                                  : [...prev, addon.id]
+                              )
+                            }
+                            className={`shrink-0 rounded-xl px-3 py-2 text-left text-[11px] ring-1 transition cursor-pointer ${
+                              added
+                                ? "bg-orange-50 ring-[#FC8019] text-[#0F2942]"
+                                : "bg-slate-50 ring-slate-200 text-slate-700 hover:bg-slate-100"
+                            }`}
+                          >
+                            <p className="font-bold">{addon.name}</p>
+                            <p className="text-[10px] font-semibold text-[#FC8019]">
+                              ₹{addon.price} • {added ? "Added ✓" : "+ Add"}
+                            </p>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Pre-Order Tomorrow's Catch & Sunday Subscription */}
+                  <div className="rounded-2xl bg-white p-4 ring-1 ring-slate-200/80 space-y-3 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <p className="font-bold text-[#0F2942]">Reserve Morning Catch Slot</p>
+                        <p className="text-[10px] text-slate-500">
+                          Deliver right after 5:30 AM harbour unloading
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setPreOrderTomorrow((v) => !v)}
+                        className={`rounded-full px-3 py-1 text-[11px] font-bold cursor-pointer ${
+                          preOrderTomorrow
+                            ? "bg-[#0F2942] text-white"
+                            : "bg-slate-100 text-slate-700"
+                        }`}
+                      >
+                        {preOrderTomorrow ? "Tomorrow Active" : "Pre-Order"}
+                      </button>
+                    </div>
+                    {preOrderTomorrow && (
+                      <select
+                        value={tomorrowSlot}
+                        onChange={(e) => setTomorrowSlot(e.target.value)}
+                        className="w-full rounded-xl bg-slate-50 px-3 py-2 text-xs font-semibold text-[#0F2942] ring-1 ring-slate-200"
+                      >
+                        <option value="Morning Catch (6:30 – 8:00 AM)">Tomorrow 6:30 – 8:00 AM</option>
+                        <option value="Morning Catch (8:00 – 10:00 AM)">Tomorrow 8:00 – 10:00 AM</option>
+                        <option value="Morning Catch (10:00 – 12:00 PM)">Tomorrow 10:00 – 12:00 PM</option>
+                      </select>
+                    )}
+
+                    <div className="border-t border-slate-100 pt-2.5">
+                      <p className="font-bold text-[#0F2942] mb-1.5">
+                        Weekly Family Catch Subscription (Optional 5% OFF Future Orders)
+                      </p>
+                      <div className="grid grid-cols-3 gap-1.5 text-[10px]">
+                        {[
+                          { id: "", label: "One-Time" },
+                          { id: "weekly_sunday", label: "Every Sunday" },
+                          { id: "twice_weekly", label: "Twice a Week" },
+                        ].map((opt) => (
+                          <button
+                            key={opt.label}
+                            type="button"
+                            onClick={() =>
+                              setSubFrequency(opt.id as "" | "weekly_sunday" | "twice_weekly")
+                            }
+                            className={`rounded-lg py-1.5 font-bold cursor-pointer ${
+                              subFrequency === opt.id
+                                ? "bg-teal-700 text-white"
+                                : "bg-slate-100 text-slate-600"
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Rider Tip & Referral / Wallet */}
+                  <div className="rounded-2xl bg-white p-4 ring-1 ring-slate-200/80 space-y-3 text-xs">
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-[#0F2942]">Tip Your Delivery Partner</span>
+                      <span className="text-[10px] text-slate-500">100% goes to rider</span>
+                    </div>
+                    <div className="flex gap-1.5">
+                      {[0, 10, 20, 30, 50].map((tip) => (
+                        <button
+                          key={tip}
+                          type="button"
+                          onClick={() => setDeliveryTip(tip)}
+                          className={`flex-1 rounded-xl py-1.5 text-xs font-bold ring-1 cursor-pointer ${
+                            deliveryTip === tip
+                              ? "bg-[#FC8019] text-white ring-[#FC8019]"
+                              : "bg-slate-50 text-slate-700 ring-slate-200"
+                          }`}
+                        >
+                          {tip === 0 ? "None" : `₹${tip}`}
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                      <input
+                        value={referralInput}
+                        onChange={(e) => setReferralInput(e.target.value)}
+                        placeholder="Referral code (e.g. FISH-9840)"
+                        className="rounded-xl bg-slate-50 px-3 py-2 text-xs font-mono text-[#0F2942] ring-1 ring-slate-200"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setUseWalletCoins((v) => !v)}
+                        className={`rounded-xl px-3 py-2 text-xs font-bold ring-1 cursor-pointer ${
+                          useWalletCoins
+                            ? "bg-emerald-50 text-emerald-800 ring-emerald-400"
+                            : "bg-slate-50 text-slate-700 ring-slate-200"
+                        }`}
+                      >
+                        {useWalletCoins ? "Wallet Applied (-₹35 Max)" : "Use ₹35 Wallet Coins"}
+                      </button>
+                    </div>
                   </div>
 
                   {/* Apply Offer / Coupon Card */}
@@ -377,49 +958,151 @@ export function CartAndCheckoutDrawer({
                     )}
                   </div>
 
-                  {/* Customer Details & Payment Method */}
+                  {/* Mandatory Customer Details & Payment Method */}
                   <div className="rounded-2xl bg-white p-4 ring-1 ring-slate-200/80 space-y-3">
-                    <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                      Buyer &amp; Payment
+                    <p className="text-xs font-bold uppercase tracking-wider text-[#0F2942]">
+                      Mandatory Buyer &amp; WhatsApp Bill Details
                     </p>
-                    <div className="grid grid-cols-2 gap-2.5">
-                      <input
-                        value={customerName}
-                        onChange={(e) => setCustomerName(e.target.value)}
-                        placeholder="Your Name"
-                        className="rounded-xl bg-slate-50 px-3 py-2 text-xs text-[#0F2942] ring-1 ring-slate-200"
-                      />
-                      <input
-                        value={customerPhone}
-                        onChange={(e) => setCustomerPhone(e.target.value)}
-                        placeholder="Phone / WhatsApp"
-                        className="rounded-xl bg-slate-50 px-3 py-2 text-xs text-[#0F2942] ring-1 ring-slate-200"
-                      />
+                    <div className="space-y-2">
+                      <div>
+                        <label className="text-[10px] font-bold text-slate-500">
+                          Customer Full Name *
+                        </label>
+                        <input
+                          value={customerName}
+                          onChange={(e) => setCustomerName(e.target.value)}
+                          placeholder="Full Name (min 2 chars)"
+                          className={`mt-1 w-full rounded-xl bg-slate-50 px-3 py-2 text-xs text-[#0F2942] ring-1 ${
+                            validName ? "ring-slate-200" : "ring-rose-400"
+                          }`}
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[10px] font-bold text-slate-500">
+                          10-Digit Mobile / WhatsApp (+91) *
+                        </label>
+                        <div className="mt-1 flex items-center rounded-xl bg-slate-50 ring-1 ring-slate-200 overflow-hidden">
+                          <span className="px-2.5 py-2 text-xs font-bold text-slate-500 bg-slate-100 border-r border-slate-200">
+                            +91
+                          </span>
+                          <input
+                            value={customerPhone}
+                            onChange={(e) => setCustomerPhone(e.target.value)}
+                            placeholder="98401 55214"
+                            className="flex-1 bg-transparent px-3 py-2 text-xs text-[#0F2942] focus:outline-none"
+                          />
+                        </div>
+                        {!validPhoneDigits && (
+                          <p className="mt-1 text-[10px] font-semibold text-rose-600">
+                            Enter a valid 10-digit Indian mobile number starting with 6–9
+                          </p>
+                        )}
+                      </div>
+
+                      <label className="flex items-center gap-2 text-[11px] text-slate-600 cursor-pointer pt-0.5">
+                        <input
+                          type="checkbox"
+                          checked={useAltWhatsapp}
+                          onChange={(e) => setUseAltWhatsapp(e.target.checked)}
+                          className="accent-[#FC8019]"
+                        />
+                        Send bill &amp; order updates on a different WhatsApp number
+                      </label>
+
+                      {useAltWhatsapp && (
+                        <input
+                          value={altWhatsapp}
+                          onChange={(e) => setAltWhatsapp(e.target.value)}
+                          placeholder="Alternate 10-digit WhatsApp number"
+                          className="w-full rounded-xl bg-slate-50 px-3 py-2 text-xs text-[#0F2942] ring-1 ring-slate-200"
+                        />
+                      )}
                     </div>
 
-                    <div className="grid grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setPaymentMethod("PAYMENT_LINK")}
-                        className={`rounded-xl p-2.5 text-left text-xs font-bold ring-1 cursor-pointer ${
-                          paymentMethod === "PAYMENT_LINK"
-                            ? "bg-orange-50 ring-[#FC8019] text-[#0F2942]"
-                            : "bg-slate-50 ring-slate-200 text-slate-600"
-                        }`}
-                      >
-                        Pay via Instant Payment Link
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setPaymentMethod("COD")}
-                        className={`rounded-xl p-2.5 text-left text-xs font-bold ring-1 cursor-pointer ${
-                          paymentMethod === "COD"
-                            ? "bg-emerald-50 ring-[#16A34A] text-[#0F2942]"
-                            : "bg-slate-50 ring-slate-200 text-slate-600"
-                        }`}
-                      >
-                        Cash on Delivery (COD)
-                      </button>
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 pt-1">
+                      Select Payment Method
+                    </p>
+                    <div className="space-y-2">
+                      {(shop?.upiEnabled ?? true) && (
+                        <button
+                          type="button"
+                          onClick={() => setPaymentMethod("UPI_QR")}
+                          className={`w-full rounded-xl p-3 text-left text-xs ring-1 cursor-pointer ${
+                            paymentMethod === "UPI_QR"
+                              ? "bg-orange-50 ring-[#FC8019]"
+                              : "bg-slate-50 ring-slate-200"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between font-bold text-[#0F2942]">
+                            <span>Pay via Shop UPI / QR Code</span>
+                            <span className="rounded bg-[#FC8019]/15 px-1.5 py-0.5 text-[10px] text-[#FC8019]">
+                              GPay / PhonePe
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-slate-500 mt-0.5">
+                            Pay ₹{grandTotal} directly to {shop?.upiPayeeName || shop?.name} (
+                            {shop?.upiId}) &amp; submit 12-digit UTR
+                          </p>
+                        </button>
+                      )}
+
+                      {shop?.razorpayEnabled && (
+                        <button
+                          type="button"
+                          onClick={() => setPaymentMethod("RAZORPAY")}
+                          className={`w-full rounded-xl p-3 text-left text-xs ring-1 cursor-pointer ${
+                            paymentMethod === "RAZORPAY"
+                              ? "bg-blue-50 ring-blue-500"
+                              : "bg-slate-50 ring-slate-200"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between font-bold text-[#0F2942]">
+                            <span>Pay Online with Razorpay</span>
+                            <span className="rounded bg-blue-100 px-1.5 py-0.5 text-[10px] text-blue-700">
+                              Cards / UPI / Wallets
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-slate-500 mt-0.5">
+                            Instant server-verified Razorpay Checkout ({shop.razorpayMode.toUpperCase()})
+                            • Falls back cleanly to Shop UPI if keys not set
+                          </p>
+                        </button>
+                      )}
+
+                      {(shop?.codEnabled ?? true) && (
+                        <button
+                          type="button"
+                          disabled={codBlocked}
+                          onClick={() => setPaymentMethod("COD")}
+                          className={`w-full rounded-xl p-3 text-left text-xs ring-1 cursor-pointer disabled:opacity-50 ${
+                            paymentMethod === "COD"
+                              ? "bg-emerald-50 ring-[#16A34A]"
+                              : "bg-slate-50 ring-slate-200"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between font-bold text-[#0F2942]">
+                            <span>Cash on Delivery (COD)</span>
+                            {codDisabledBy3pl ? (
+                              <span className="text-[10px] text-amber-700 font-bold">
+                                3PL Prepaid Only
+                              </span>
+                            ) : (
+                              shop?.codMaxLimit && (
+                                <span className="text-[10px] text-slate-500">
+                                  Max ₹{shop.codMaxLimit}
+                                </span>
+                              )
+                            )}
+                          </div>
+                          <p className="text-[11px] text-slate-500 mt-0.5">
+                            {codDisabledBy3pl
+                              ? `${etaInfo.distanceKm} km orders route via 3PL bike parcel (${routing.provider}), requiring prepaid UPI or Razorpay.`
+                              : codDisabledByLimit
+                              ? `Exceeds ₹${shop?.codMaxLimit} COD cap — pay via UPI QR`
+                              : `Pay cash/UPI to rider upon delivery (₹${grandTotal})`}
+                          </p>
+                        </button>
+                      )}
                     </div>
                   </div>
 
@@ -429,69 +1112,151 @@ export function CartAndCheckoutDrawer({
                       <span>Item Total</span>
                       <span className="font-mono">₹{subtotal}</span>
                     </div>
+                    {upsellTotal > 0 && (
+                      <div className="flex justify-between text-slate-600">
+                        <span>Cooking Add-ons ({selectedUpsells.length})</span>
+                        <span className="font-mono">₹{upsellTotal}</span>
+                      </div>
+                    )}
                     {discountAmount > 0 && (
                       <div className="flex justify-between text-[#16A34A] font-semibold">
-                        <span>Early-Bird / Offer Savings</span>
+                        <span>Offers &amp; Referral Savings</span>
                         <span className="font-mono">-₹{discountAmount}</span>
                       </div>
                     )}
+                    {walletUsed > 0 && (
+                      <div className="flex justify-between text-emerald-700 font-semibold">
+                        <span>Fishverse Wallet Coins</span>
+                        <span className="font-mono">-₹{walletUsed}</span>
+                      </div>
+                    )}
+                    {deliveryTip > 0 && (
+                      <div className="flex justify-between text-slate-600">
+                        <span>Delivery Partner Tip</span>
+                        <span className="font-mono">₹{deliveryTip}</span>
+                      </div>
+                    )}
                     <div className="flex justify-between text-slate-600">
-                      <span>Delivery Fee ({etaInfo.distanceKm} km)</span>
-                      <span className="font-mono">
+                      <span>
+                        Delivery Fee (
+                        {effectiveOrderType === "Pickup" ? "Pickup" : `${etaInfo.distanceKm} km`})
+                      </span>
+                      <span className="font-mono text-[#16A34A] font-semibold">
                         {effectiveDelivery === 0 ? "FREE" : `₹${effectiveDelivery}`}
                       </span>
                     </div>
+                    <p className="rounded-xl bg-amber-50 px-3 py-1.5 text-[11px] font-semibold text-amber-900">
+                      {t.estimatedWeightNote}
+                    </p>
+                    {shop &&
+                      effectiveOrderType === "Delivery" &&
+                      !etaInfo.freeDeliveryApplied &&
+                      shop.freeDeliveryMinBill > subtotal && (
+                        <p className="text-[10px] text-[#FC8019] font-semibold">
+                          Add ₹{shop.freeDeliveryMinBill - subtotal} more for FREE delivery!
+                        </p>
+                      )}
                     <div className="flex justify-between border-t border-slate-100 pt-2 text-base font-extrabold text-[#0F2942]">
-                      <span>To Pay</span>
+                      <span>Estimated Total</span>
                       <span className="font-mono">₹{grandTotal}</span>
                     </div>
                   </div>
+
+                  {/* Review Step Confirmation Panel */}
+                  {reviewStep && (
+                    <div className="rounded-2xl bg-slate-900 text-white p-4 space-y-2.5 text-xs">
+                      <p className="font-display text-sm font-extrabold text-[#FC8019]">
+                        {t.reviewOrderStep}
+                      </p>
+                      <p>
+                        <strong>Shop:</strong> {shop?.name} ({effectiveOrderType})
+                      </p>
+                      <p>
+                        <strong>Buyer:</strong> {customerName} (+91 {validPhoneDigits || customerPhone})
+                      </p>
+                      <p>
+                        <strong>Items:</strong>{" "}
+                        {cart.map((c) => `${c.product.name} ${(c.weightGrams / 1000).toFixed(2)}kg`).join(", ")}
+                      </p>
+                      <p>
+                        <strong>Payment:</strong> {paymentMethod} • <strong>Est. Total: ₹{grandTotal}</strong>
+                      </p>
+                      <p className="text-[11px] text-amber-300 font-semibold">
+                        {t.estimatedWeightNote}
+                      </p>
+                    </div>
+                  )}
                 </>
               )}
             </div>
 
             {cart.length > 0 && (
-              <div className="bg-white border-t border-slate-200 p-4">
-                <button
-                  type="button"
-                  disabled={submitting}
-                  onClick={handleCheckout}
-                  className="w-full flex items-center justify-center gap-2 rounded-2xl bg-[#FC8019] hover:bg-[#e5700e] py-3.5 text-sm font-extrabold text-white shadow-lg transition-colors cursor-pointer"
-                >
-                  <span>
-                    {submitting
-                      ? "Generating Bill..."
-                      : paymentMethod === "PAYMENT_LINK"
-                      ? `Generate Payment Link • ₹${grandTotal}`
-                      : `Place COD Order & Bill • ₹${grandTotal}`}
-                  </span>
-                  <ArrowRight className="h-4 w-4" />
-                </button>
+              <div className="bg-white border-t border-slate-200 p-4 space-y-2 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+                {reviewStep ? (
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setReviewStep(false)}
+                      className="min-h-[44px] rounded-2xl bg-slate-100 px-4 py-3 text-xs font-bold text-[#0F2942] cursor-pointer"
+                    >
+                      {t.backToEdit}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={submitting || (effectiveOrderType === "Delivery" && etaInfo.outOfZone)}
+                      onClick={() => {
+                        setReviewStep(false);
+                        void handleCheckout();
+                      }}
+                      className="flex-1 min-h-[44px] flex items-center justify-center gap-2 rounded-2xl bg-[#16A34A] hover:bg-emerald-700 disabled:opacity-50 py-3 text-sm font-extrabold text-white shadow-lg cursor-pointer"
+                    >
+                      <span>{submitting ? "Saving Order..." : `${t.confirmPlaceOrder} • ₹${grandTotal}`}</span>
+                      <ArrowRight className="h-4 w-4" />
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={submitting || (effectiveOrderType === "Delivery" && etaInfo.outOfZone)}
+                    onClick={() => {
+                      if (!validName || !validPhoneDigits || !validAltDigits) {
+                        void handleCheckout();
+                        return;
+                      }
+                      setReviewStep(true);
+                    }}
+                    className="w-full min-h-[44px] flex items-center justify-center gap-2 rounded-2xl bg-[#FC8019] hover:bg-[#e5700e] disabled:opacity-50 py-3.5 text-sm font-extrabold text-white shadow-lg transition-colors cursor-pointer"
+                  >
+                    <span>{t.proceedToReview} (₹{grandTotal})</span>
+                    <ArrowRight className="h-4 w-4" />
+                  </button>
+                )}
               </div>
             )}
           </div>
         </div>
       )}
 
-      {/* Instant Payment Link & UPI QR Modal */}
+      {/* Direct Shop UPI / QR Code & UTR Verification Modal */}
       {paymentModalOrder && (
         <div
           role="dialog"
           aria-modal="true"
-          aria-label="Instant Payment Link"
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-[#0F2942]/70 p-4 backdrop-blur-sm"
+          aria-label="Shop UPI QR Payment & Verification"
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-[#0F2942]/75 p-4 backdrop-blur-sm"
         >
-          <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl space-y-5 text-center">
+          <div className="w-full max-w-md max-h-[92dvh] overflow-y-auto rounded-3xl bg-white p-6 shadow-2xl space-y-4">
             <div className="flex items-center justify-between">
               <span className="font-mono text-xs font-bold text-[#FC8019]">
-                {paymentModalOrder.invoiceNumber}
+                {paymentModalOrder.invoiceNumber} • {paymentModalOrder.shopName}
               </span>
               <button
                 type="button"
-                aria-label="Close payment link modal"
+                aria-label="Close payment modal"
                 onClick={() => {
                   const ord = paymentModalOrder;
-                  setPaymentModalOrder(null);
+                  setLocalPaymentOrder(null);
+                  onClearResumePayment?.();
                   onOrderCreated(ord);
                   onClose();
                 }}
@@ -501,55 +1266,160 @@ export function CartAndCheckoutDrawer({
               </button>
             </div>
 
-            <div>
+            <div className="text-center space-y-1">
+              <span className="inline-flex items-center gap-1 rounded-full bg-orange-100 px-3 py-1 text-[11px] font-bold text-[#FC8019]">
+                Exact Amount Due: ₹{paymentModalOrder.grandTotal}
+              </span>
               <h3 className="font-display text-xl font-bold text-[#0F2942]">
-                Instant Payment Link Ready
+                Scan &amp; Pay via Shop UPI
               </h3>
-              <p className="text-xs text-slate-500 mt-1">
-                Scan UPI QR or share link to pay{" "}
-                <strong className="text-[#0F2942]">₹{paymentModalOrder.grandTotal}</strong> to{" "}
-                {paymentModalOrder.shopName}
+              <p className="text-xs text-slate-500">
+                Pay directly to{" "}
+                <strong className="text-[#0F2942]">
+                  {activePaymentShop?.upiPayeeName || paymentModalOrder.shopName}
+                </strong>{" "}
+                ({activePaymentShop?.upiId || "Shop UPI"})
               </p>
             </div>
 
-            <div className="mx-auto flex h-44 w-44 items-center justify-center rounded-2xl bg-[#F8FAFC] ring-1 ring-slate-200 p-4">
-              <QrCode className="h-36 w-36 text-[#0F2942]" />
+            {activePaymentShop?.customQrUrl && (
+              <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-slate-100 p-1 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setQrTab("dynamic")}
+                  className={`rounded-lg py-1.5 font-bold cursor-pointer ${
+                    qrTab === "dynamic" ? "bg-[#0F2942] text-white" : "text-slate-600"
+                  }`}
+                >
+                  Dynamic Amount QR
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setQrTab("custom")}
+                  className={`rounded-lg py-1.5 font-bold cursor-pointer ${
+                    qrTab === "custom" ? "bg-[#0F2942] text-white" : "text-slate-600"
+                  }`}
+                >
+                  Shop&apos;s Official QR
+                </button>
+              </div>
+            )}
+
+            <div className="flex flex-col items-center justify-center rounded-2xl bg-[#F8FAFC] p-4 ring-1 ring-slate-200">
+              {qrTab === "custom" && activePaymentShop?.customQrUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={activePaymentShop.customQrUrl}
+                  alt="Shop Official UPI QR Sticker"
+                  className="max-h-52 w-auto rounded-xl object-contain"
+                />
+              ) : (
+                <UpiQrCodeImage value={paymentModalOrder.paymentLinkUrl} size={184} />
+              )}
             </div>
 
-            <div className="rounded-xl bg-slate-50 p-2.5 text-[11px] font-mono text-slate-600 truncate ring-1 ring-slate-200">
-              {paymentModalOrder.paymentLinkUrl}
-            </div>
-
-            <div className="grid grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
                 onClick={() => {
-                  navigator.clipboard?.writeText(paymentModalOrder.paymentLinkUrl);
-                  toast.success("Payment link copied!");
+                  navigator.clipboard?.writeText(
+                    activePaymentShop?.upiId || paymentModalOrder.paymentLinkUrl
+                  );
+                  toast.success("UPI ID copied!");
                 }}
                 className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-slate-100 py-2.5 text-xs font-bold text-[#0F2942] hover:bg-slate-200 cursor-pointer"
               >
-                <Copy className="h-3.5 w-3.5" /> Copy Payment Link
+                <Copy className="h-3.5 w-3.5" /> Copy UPI ID
               </button>
               <a
-                href={`https://wa.me/?text=${encodeURIComponent(
-                  `Pay ₹${paymentModalOrder.grandTotal} for ${paymentModalOrder.shopName} Invoice ${paymentModalOrder.invoiceNumber}: ${paymentModalOrder.paymentLinkUrl}`
-                )}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 py-2.5 text-xs font-bold text-white hover:bg-emerald-700"
+                href={paymentModalOrder.paymentLinkUrl}
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0F2942] py-2.5 text-xs font-bold text-white hover:bg-[#193b5c]"
               >
-                <Share2 className="h-3.5 w-3.5" /> WhatsApp Link
+                <Smartphone className="h-3.5 w-3.5" /> Open GPay / PhonePe
               </a>
             </div>
 
-            <button
-              type="button"
-              onClick={confirmPaymentCompleted}
-              className="w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-[#16A34A] py-3 text-sm font-bold text-white hover:bg-emerald-700 cursor-pointer"
-            >
-              <CheckCircle2 className="h-4 w-4" /> Confirm Payment Completed &amp; Get Bill
-            </button>
+            {/* UTR + Screenshot Verification Submission */}
+            <div className="rounded-2xl bg-amber-50/70 p-4 ring-1 ring-amber-200 space-y-3 text-left">
+              <p className="text-xs font-bold text-[#0F2942] flex items-center gap-1.5">
+                <ShieldCheck className="h-4 w-4 text-[#FC8019]" />
+                Submit Payment Proof (Owner Verified)
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="text-[10px] font-bold text-slate-600">
+                    12-Digit UTR / Ref No. *
+                  </label>
+                  <input
+                    value={utrInput}
+                    onChange={(e) => setUtrInput(e.target.value)}
+                    placeholder="e.g. 435198204112"
+                    className="mt-1 w-full rounded-xl bg-white px-3 py-2 text-xs font-mono text-[#0F2942] ring-1 ring-slate-200"
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] font-bold text-slate-600">
+                    Amount Paid (₹) *
+                  </label>
+                  <input
+                    type="number"
+                    value={paidAmountInput || paymentModalOrder.grandTotal}
+                    onChange={(e) => setPaidAmountInput(e.target.value)}
+                    className="mt-1 w-full rounded-xl bg-white px-3 py-2 text-xs font-mono text-[#0F2942] ring-1 ring-slate-200"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="inline-flex items-center gap-2 rounded-xl bg-white px-3 py-2 text-xs font-semibold text-[#0F2942] ring-1 ring-slate-200 cursor-pointer hover:bg-slate-50 w-full justify-center">
+                  <Upload className="h-3.5 w-3.5 text-[#FC8019]" />
+                  {uploadingProof
+                    ? "Uploading screenshot..."
+                    : proofUrl
+                    ? "Payment screenshot uploaded ✓"
+                    : "Optional: Upload GPay / PhonePe Screenshot"}
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) handleUploadProof(f);
+                    }}
+                  />
+                </label>
+              </div>
+
+              <button
+                type="button"
+                disabled={submittingProof}
+                onClick={handleSubmitUtrVerification}
+                className="w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-[#16A34A] py-3 text-xs font-extrabold text-white hover:bg-emerald-700 cursor-pointer"
+              >
+                <CheckCircle2 className="h-4 w-4" />
+                {submittingProof
+                  ? "Submitting for Verification..."
+                  : "I Have Paid — Submit for Verification"}
+              </button>
+            </div>
+
+            {activePaymentShop && (
+              <a
+                href={formatCustomerToShopWhatsAppUrl(
+                  {
+                    ...paymentModalOrder,
+                    utrNumber: utrInput || paymentModalOrder.utrNumber,
+                  },
+                  activePaymentShop
+                )}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-emerald-600/10 py-2.5 text-xs font-bold text-emerald-700 hover:bg-emerald-600/20"
+              >
+                <Share2 className="h-3.5 w-3.5" />
+                Send Order &amp; Bill to {toWaMeDigits(activePaymentShop.whatsapp)} (Shop WhatsApp)
+              </a>
+            )}
           </div>
         </div>
       )}

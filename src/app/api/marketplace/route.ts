@@ -1,7 +1,18 @@
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import {
+  BulkInquiry,
   calculateEtaAndFee,
+  CART_UPSELL_ADDONS,
+  CatchSubscription,
+  CustomerSavedAddress,
+  DeliveryBooking,
+  DeliveryProvider,
+  DeliverySettings,
+  estimateNetYield,
+  extractIndian10Digits,
+  formatIndianPhone,
+  FreshnessClaim,
   isUuid,
   MarketplaceOffer,
   MarketplaceOrder,
@@ -9,13 +20,74 @@ import {
   MarketplaceReview,
   OrderLineItem,
   OrderStatus,
+  PaymentMethod,
   readMarketplace,
+  recommendProviderForDistance,
+  StockAlertRequest,
+  WholesaleProfitBatch,
   writeMarketplace,
 } from "@/lib/marketplace";
+import { executeProviderBooking } from "@/lib/delivery-server";
+import { getRoadDistanceWithFallback } from "@/lib/google-maps-server";
+import { requireOwnerForShop } from "@/lib/owner-auth";
+import { makePaymentEvent } from "@/lib/razorpay-server";
 
-export async function GET() {
+export async function GET(request: Request) {
   const state = await readMarketplace();
-  // Never expose owner password hashes publicly
+  const { searchParams } = new URL(request.url);
+  const scope = searchParams.get("scope");
+  const lookupInvoice = searchParams.get("invoice")?.trim().toUpperCase();
+  const lookupPhone = searchParams.get("phone")
+    ? extractIndian10Digits(searchParams.get("phone") || "")
+    : null;
+
+  if (scope === "owner") {
+    const auth = await requireOwnerForShop(state);
+    if (!auth.ok) return auth.response;
+    const sid = auth.owner.shopId;
+    return NextResponse.json(
+      {
+        updatedAt: state.updatedAt,
+        shops: state.shops,
+        products: state.products.filter((p) => p.shopId === sid),
+        offers: state.offers.filter((o) => o.shopId === sid),
+        orders: state.orders.filter((o) => o.shopId === sid),
+        reviews: state.reviews.filter((r) => r.shopId === sid),
+        addresses: [],
+        paymentEvents: state.paymentEvents.filter((e) => e.shopId === sid),
+        deliverySettings: state.deliverySettings.filter((d) => d.shopId === sid),
+        deliveryBookings: state.deliveryBookings.filter((b) => b.shopId === sid),
+        deliveryEvents: state.deliveryEvents.filter((e) => e.shopId === sid),
+        wholesaleBatches: state.wholesaleBatches.filter((w) => w.shopId === sid),
+        freshnessClaims: state.freshnessClaims.filter((c) => c.shopId === sid),
+        bulkInquiries: state.bulkInquiries.filter((q) => q.shopId === sid),
+        subscriptions: state.subscriptions.filter((s) => s.shopId === sid),
+        stockAlerts: state.stockAlerts.filter((a) => a.shopId === sid),
+      },
+      { headers: { "Cache-Control": "no-store" } }
+    );
+  }
+
+  let lookupOrders: MarketplaceOrder[] | undefined;
+  if (lookupInvoice || lookupPhone) {
+    lookupOrders = state.orders.filter((o) => {
+      const phoneMatch = lookupPhone
+        ? extractIndian10Digits(o.customerPhone) === lookupPhone
+        : true;
+      const invMatch = lookupInvoice
+        ? o.invoiceNumber.toUpperCase() === lookupInvoice
+        : true;
+      return phoneMatch && invMatch;
+    });
+  }
+
+  const trackingOrder = lookupInvoice
+    ? state.orders.find((o) => o.invoiceNumber.toUpperCase() === lookupInvoice)
+    : undefined;
+  const trackingBooking = trackingOrder
+    ? state.deliveryBookings.find((b) => b.orderId === trackingOrder.id)
+    : undefined;
+
   return NextResponse.json(
     {
       updatedAt: state.updatedAt,
@@ -24,6 +96,18 @@ export async function GET() {
       offers: state.offers,
       orders: state.orders,
       reviews: state.reviews,
+      addresses: state.addresses,
+      paymentEvents: state.paymentEvents,
+      deliverySettings: state.deliverySettings,
+      deliveryBookings: state.deliveryBookings,
+      deliveryEvents: state.deliveryEvents,
+      wholesaleBatches: state.wholesaleBatches,
+      freshnessClaims: state.freshnessClaims,
+      bulkInquiries: state.bulkInquiries,
+      subscriptions: state.subscriptions,
+      stockAlerts: state.stockAlerts,
+      ...(lookupOrders ? { lookupOrders } : {}),
+      ...(trackingOrder ? { trackingOrder, trackingBooking: trackingBooking || null } : {}),
     },
     { headers: { "Cache-Control": "no-store" } }
   );
@@ -39,6 +123,35 @@ export async function POST(request: Request) {
       const shop = state.shops.find((s) => s.id === shopId);
       if (!shop) {
         return NextResponse.json({ error: "Shop not found." }, { status: 404 });
+      }
+
+      const customerName = String(body.customerName || "").trim();
+      if (customerName.length < 2) {
+        return NextResponse.json(
+          { error: "Please enter customer full name (at least 2 characters)." },
+          { status: 400 }
+        );
+      }
+
+      const digits = extractIndian10Digits(String(body.customerPhone || ""));
+      if (!digits) {
+        return NextResponse.json(
+          { error: "Please enter a valid 10-digit Indian mobile / WhatsApp number." },
+          { status: 400 }
+        );
+      }
+      const customerPhone = formatIndianPhone(digits);
+
+      let customerAltWhatsapp: string | undefined;
+      if (typeof body.customerAltWhatsapp === "string" && body.customerAltWhatsapp.trim()) {
+        const altDigits = extractIndian10Digits(body.customerAltWhatsapp);
+        if (!altDigits) {
+          return NextResponse.json(
+            { error: "Alternate WhatsApp number must be a valid 10-digit mobile number." },
+            { status: 400 }
+          );
+        }
+        customerAltWhatsapp = formatIndianPhone(altDigits);
       }
 
       const rawItems = Array.isArray(body.items) ? body.items : [];
@@ -61,32 +174,116 @@ export async function POST(request: Request) {
           100,
           Math.min(50000, Math.round(Number(entry.weightGrams || 500)))
         );
+        const cutStyle = String(entry.cutStyle || product.cutOptions[0] || "Curry Cut");
+        const { netGrams, yieldPercent } = estimateNetYield(cutStyle, weightGrams);
         const lineTotal = Math.round((product.pricePerKg * weightGrams) / 1000);
         subtotal += lineTotal;
         verifiedItems.push({
           productId: product.id,
           name: product.name,
           waterType: product.waterType,
-          cutStyle: String(entry.cutStyle || product.cutOptions[0] || "Curry Cut"),
+          cutStyle,
+          cleaningNote:
+            typeof entry.cleaningNote === "string" && entry.cleaningNote.trim()
+              ? entry.cleaningNote.trim()
+              : undefined,
           weightGrams,
+          estimatedNetGrams: netGrams,
+          netYieldPercent: yieldPercent,
           ratePerKg: product.pricePerKg,
           lineTotal,
         });
       }
 
       const isWalkIn = Boolean(body.isWalkIn);
+      if (isWalkIn) {
+        const auth = await requireOwnerForShop(state, shop.id);
+        if (!auth.ok) return auth.response;
+      }
+      if (!isWalkIn && shop.rushModeUntil) {
+        const untilMs = new Date(shop.rushModeUntil).getTime();
+        if (Number.isFinite(untilMs) && untilMs > Date.now()) {
+          const minsLeft = Math.max(1, Math.ceil((untilMs - Date.now()) / 60000));
+          return NextResponse.json(
+            {
+              error: `${shop.name} is temporarily in Rush Mode to finish morning cutting orders. Back in ~${minsLeft} mins — try Pre-Ordering Tomorrow's Morning Catch or another nearby shop.`,
+            },
+            { status: 400 }
+          );
+        }
+      }
+
+      const upsellIds = Array.isArray(body.upsellAddonIds)
+        ? body.upsellAddonIds.map(String)
+        : [];
+      const upsellAddons: Array<{ id: string; name: string; price: number }> = [];
+      let upsellTotal = 0;
+      for (const uid of upsellIds) {
+        const found = CART_UPSELL_ADDONS.find((u) => u.id === uid);
+        if (found) {
+          upsellAddons.push({ id: found.id, name: found.name, price: found.price });
+          upsellTotal += found.price;
+        }
+      }
+
+      const orderType: MarketplaceOrder["orderType"] = isWalkIn
+        ? "Walk-In"
+        : body.orderType === "Pickup"
+        ? "Pickup"
+        : "Delivery";
+
+      if (orderType === "Delivery" && shop.deliveryEnabled === false) {
+        return NextResponse.json(
+          { error: `${shop.name} offers Self Pickup only.` },
+          { status: 400 }
+        );
+      }
+
       const userLat = typeof body.userLat === "number" ? body.userLat : shop.lat;
       const userLng = typeof body.userLng === "number" ? body.userLng : shop.lng;
-      const {
-        distanceKm,
-        etaMins,
-        deliveryFee: rawDeliveryFee,
-      } = isWalkIn
-        ? { distanceKm: 0, etaMins: 0, deliveryFee: 0 }
-        : calculateEtaAndFee(shop, userLat, userLng);
+      let etaCalc =
+        orderType !== "Delivery"
+          ? {
+              distanceKm: 0,
+              etaMins: 0,
+              deliveryFee: 0,
+              outOfZone: false,
+              freeDeliveryApplied: true,
+              pickupOnly: shop.deliveryEnabled === false,
+            }
+          : calculateEtaAndFee(shop, userLat, userLng, subtotal);
+
+      if (orderType === "Delivery") {
+        const road = await getRoadDistanceWithFallback(shop.lat, shop.lng, userLat, userLng);
+        if (road.source === "google_distance_matrix") {
+          const outOfZone = road.distanceKm > (shop.maxDeliveryRadiusKm || 12);
+          const freeDeliveryApplied =
+            (shop.freeDeliveryMinBill || 0) > 0 && subtotal >= shop.freeDeliveryMinBill;
+          const deliveryFee = freeDeliveryApplied
+            ? 0
+            : Math.round(shop.deliveryBaseFee + Math.max(0, road.distanceKm - 1) * shop.deliveryPerKmFee);
+          etaCalc = {
+            distanceKm: road.distanceKm,
+            etaMins: road.etaMins,
+            deliveryFee,
+            outOfZone,
+            freeDeliveryApplied,
+            pickupOnly: false,
+          };
+        }
+      }
+
+      if (orderType === "Delivery" && etaCalc.outOfZone) {
+        return NextResponse.json(
+          {
+            error: `Address is ${etaCalc.distanceKm} km away — outside ${shop.name}'s ${shop.maxDeliveryRadiusKm} km delivery zone.`,
+          },
+          { status: 400 }
+        );
+      }
 
       let discountAmount = 0;
-      let deliveryFee = rawDeliveryFee;
+      let deliveryFee = etaCalc.deliveryFee;
       let appliedOfferCode: string | undefined;
 
       if (typeof body.couponCode === "string" && body.couponCode.trim()) {
@@ -107,53 +304,441 @@ export async function POST(request: Request) {
         }
       }
 
-      const taxable = Math.max(0, subtotal - discountAmount);
+      const referralDiscount =
+        typeof body.referralCode === "string" &&
+        /^FISH-[A-Z0-9]{4,}$/i.test(body.referralCode.trim()) &&
+        subtotal >= 499
+          ? 50
+          : 0;
+      if (referralDiscount > 0) {
+        discountAmount = Math.min(subtotal, discountAmount + referralDiscount);
+      }
+
+      const walletUsed =
+        typeof body.walletUsed === "number" && body.walletUsed > 0
+          ? Math.min(Math.round(body.walletUsed), Math.round(subtotal * 0.25))
+          : 0;
+      const deliveryTip =
+        typeof body.deliveryTip === "number" && body.deliveryTip > 0
+          ? Math.min(200, Math.round(body.deliveryTip))
+          : 0;
+
+      const taxable = Math.max(0, subtotal + upsellTotal - discountAmount - walletUsed);
       const gstAmount = 0;
-      const grandTotal = Math.max(0, taxable + deliveryFee + gstAmount);
+      const grandTotal = Math.max(0, taxable + deliveryFee + deliveryTip + gstAmount);
+
+      const requestedMethod = String(body.paymentMethod || "UPI_QR");
+      const paymentMethod: PaymentMethod =
+        requestedMethod === "COD"
+          ? "COD"
+          : requestedMethod === "RAZORPAY"
+          ? "RAZORPAY"
+          : requestedMethod === "PAYMENT_LINK"
+          ? "PAYMENT_LINK"
+          : "UPI_QR";
+
+      const shopDeliverySettings = state.deliverySettings.find((d) => d.shopId === shop.id);
+      const routing = recommendProviderForDistance(
+        etaCalc.distanceKm,
+        shopDeliverySettings
+      );
+      if (
+        orderType === "Delivery" &&
+        paymentMethod === "COD" &&
+        routing.requiresPrepaid
+      ) {
+        return NextResponse.json(
+          {
+            error: `Orders at ${etaCalc.distanceKm} km are dispatched via 3PL bike parcel (${routing.provider}), which requires prepaid UPI or Razorpay.`,
+          },
+          { status: 400 }
+        );
+      }
+
+      if (paymentMethod === "COD") {
+        if (!shop.codEnabled) {
+          return NextResponse.json(
+            { error: "Cash on Delivery is disabled for this shop." },
+            { status: 400 }
+          );
+        }
+        if (shop.codMaxLimit && grandTotal > shop.codMaxLimit) {
+          return NextResponse.json(
+            { error: `COD limit for ${shop.name} is ₹${shop.codMaxLimit}. Please pay via UPI QR.` },
+            { status: 400 }
+          );
+        }
+      }
+
+      const utrNumber =
+        typeof body.utrNumber === "string" && body.utrNumber.trim()
+          ? body.utrNumber.trim().toUpperCase()
+          : undefined;
+      const claimedPaidAmount =
+        typeof body.claimedPaidAmount === "number" && body.claimedPaidAmount > 0
+          ? Math.round(body.claimedPaidAmount)
+          : undefined;
+      const paymentProofUrl =
+        typeof body.paymentProofUrl === "string" && body.paymentProofUrl.trim()
+          ? body.paymentProofUrl.trim()
+          : undefined;
+
+      // Never auto-mark online/UPI payments as PAID without verified confirmation
+      const paymentStatus: MarketplaceOrder["paymentStatus"] =
+        paymentMethod === "COD"
+          ? "COD"
+          : utrNumber || paymentProofUrl
+          ? "PENDING_VERIFICATION"
+          : "UNPAID";
+
+      const expectedAmountPaise = Math.round(grandTotal * 100);
 
       const invoiceNumber = `FV-INV-${Math.floor(2100 + Math.random() * 7800)}`;
-      const paymentMethod = body.paymentMethod === "COD" ? "COD" : "PAYMENT_LINK";
-      const paymentStatus =
-        paymentMethod === "COD" ? "COD" : body.paymentConfirmed === true ? "PAID" : "PENDING";
+      const upiDeepLink = `upi://pay?pa=${encodeURIComponent(shop.upiId)}&pn=${encodeURIComponent(
+        shop.upiPayeeName || shop.name
+      )}&am=${grandTotal}&cu=INR&tn=${encodeURIComponent(invoiceNumber)}`;
+
+      const customerHouseNo =
+        typeof body.customerHouseNo === "string" ? body.customerHouseNo.trim() : undefined;
+      const customerStreet =
+        typeof body.customerStreet === "string" ? body.customerStreet.trim() : undefined;
+      const customerLandmark =
+        typeof body.customerLandmark === "string" ? body.customerLandmark.trim() : undefined;
+      const customerInstructions =
+        typeof body.customerInstructions === "string"
+          ? body.customerInstructions.trim()
+          : undefined;
+      const customerAddressLabel =
+        body.customerAddressLabel === "Work" || body.customerAddressLabel === "Other"
+          ? body.customerAddressLabel
+          : "Home";
+
+      const fallbackAddress = [customerHouseNo, customerStreet, customerLandmark]
+        .filter(Boolean)
+        .join(", ");
+      const deliveryAddress =
+        orderType === "Walk-In"
+          ? "Walk-in Counter Billing"
+          : orderType === "Pickup"
+          ? `Shop Pickup — ${shop.address}`
+          : String(body.deliveryAddress || fallbackAddress || "Chennai").trim();
+
+      const customerMapsUrl =
+        typeof body.customerMapsUrl === "string" && body.customerMapsUrl.trim()
+          ? body.customerMapsUrl.trim()
+          : `https://maps.google.com/?q=${userLat.toFixed(6)},${userLng.toFixed(6)}`;
 
       const order: MarketplaceOrder = {
         id: crypto.randomUUID(),
         invoiceNumber,
+        orderType,
         shopId: shop.id,
         shopName: shop.name,
-        customerName: String(body.customerName || "Customer").trim() || "Customer",
-        customerPhone: String(body.customerPhone || "+91 98400 00000").trim(),
-        deliveryAddress: isWalkIn
-          ? "Walk-in Counter Billing"
-          : String(body.deliveryAddress || "Chennai").trim(),
-        distanceKm,
-        detectedEtaMins: etaMins,
+        customerName,
+        customerPhone,
+        customerAltWhatsapp,
+        deliveryAddress,
+        customerHouseNo,
+        customerStreet,
+        customerLandmark,
+        customerInstructions,
+        customerAddressLabel,
+        customerLat: userLat,
+        customerLng: userLng,
+        customerMapsUrl,
+        distanceKm: etaCalc.distanceKm,
+        detectedEtaMins: etaCalc.etaMins,
         deliverySlot: String(
           body.deliverySlot || (isWalkIn ? "Counter Pickup" : "Express Delivery")
-        ),
+        ) + (typeof body.preOrderDate === "string" && body.preOrderDate.trim() ? ` (${body.preOrderDate.trim()})` : ""),
         items: verifiedItems,
+        upsellAddons: upsellAddons.length > 0 ? upsellAddons : undefined,
         subtotal,
         discountAmount,
+        referralDiscount: referralDiscount > 0 ? referralDiscount : undefined,
         appliedOfferCode,
+        walletUsed: walletUsed > 0 ? walletUsed : undefined,
         deliveryFee,
+        deliveryTip: deliveryTip > 0 ? deliveryTip : undefined,
         gstAmount,
         grandTotal,
         paymentMethod,
         paymentStatus,
-        paymentLinkUrl: `upi://pay?pa=${encodeURIComponent(shop.upiId)}&pn=${encodeURIComponent(
-          shop.name
-        )}&am=${grandTotal}&cu=INR&tn=${encodeURIComponent(invoiceNumber)}`,
+        paymentLinkUrl: upiDeepLink,
+        expectedAmountPaise,
+        paidAmountPaise: 0,
+        utrNumber,
+        claimedPaidAmount,
+        amountPaid: 0,
+        paymentProofUrl,
         orderStatus: isWalkIn ? "Delivered" : "Order Received",
         isWalkIn,
         createdAt: new Date().toISOString(),
       };
 
-      await writeMarketplace({
-        ...state,
-        orders: [order, ...state.orders].slice(0, 80),
+      let nextSubscriptions = state.subscriptions;
+      if (
+        (body.subscriptionFrequency === "weekly_sunday" ||
+          body.subscriptionFrequency === "twice_weekly") &&
+        verifiedItems.length > 0
+      ) {
+        const sub: CatchSubscription = {
+          id: crypto.randomUUID(),
+          shopId: shop.id,
+          customerName,
+          customerPhone,
+          productId: verifiedItems[0].productId,
+          productName: verifiedItems[0].name,
+          cutStyle: verifiedItems[0].cutStyle,
+          weightGrams: verifiedItems[0].weightGrams,
+          frequency:
+            body.subscriptionFrequency === "twice_weekly"
+              ? "Twice a Week"
+              : "Every Sunday",
+          discountPercent: 5,
+          status: "ACTIVE",
+          nextDeliveryDate: new Date(Date.now() + 3 * 24 * 3600 * 1000)
+            .toISOString()
+            .slice(0, 10),
+          createdAt: new Date().toISOString(),
+        };
+        nextSubscriptions = [sub, ...state.subscriptions].slice(0, 100);
+      }
+
+      const orderEvent = makePaymentEvent({
+        orderId: order.id,
+        shopId: shop.id,
+        invoiceNumber: order.invoiceNumber,
+        eventType: "order_created",
+        paymentMethod,
+        status: paymentStatus,
+        expectedAmountPaise,
+        receivedAmountPaise: 0,
+        mismatchFlag: false,
+        actor: customerName,
+        notes: `${orderType} bill ₹${grandTotal} initialized (${paymentMethod}).`,
       });
 
-      return NextResponse.json({ order });
+      await writeMarketplace({
+        ...state,
+        orders: [order, ...state.orders].slice(0, 120),
+        paymentEvents: [orderEvent, ...state.paymentEvents].slice(0, 200),
+        subscriptions: nextSubscriptions,
+      });
+
+      return NextResponse.json({ order, subscriptions: nextSubscriptions });
+    }
+
+    if (body.action === "submit_payment_proof") {
+      const orderId = String(body.orderId || "");
+      const utr = String(body.utrNumber || "")
+        .trim()
+        .toUpperCase();
+      if (utr.length < 8) {
+        return NextResponse.json(
+          { error: "Please enter a valid 12-digit UTR / Transaction Reference ID." },
+          { status: 400 }
+        );
+      }
+
+      const claimedAmount = Math.max(1, Math.round(Number(body.claimedPaidAmount || 0)));
+      const proofUrl =
+        typeof body.paymentProofUrl === "string" && body.paymentProofUrl.trim()
+          ? body.paymentProofUrl.trim()
+          : undefined;
+
+      const existing = state.orders.find((o) => o.id === orderId);
+      if (!existing) {
+        return NextResponse.json({ error: "Order not found." }, { status: 404 });
+      }
+      if (existing.paymentStatus === "PAID") {
+        return NextResponse.json({ error: "Order is already verified & paid." }, { status: 400 });
+      }
+
+      const updatedOrder: MarketplaceOrder = {
+        ...existing,
+        paymentMethod: "UPI_QR",
+        paymentStatus: "PENDING_VERIFICATION",
+        utrNumber: utr,
+        claimedPaidAmount: claimedAmount,
+        paymentProofUrl: proofUrl || existing.paymentProofUrl,
+        rejectionReason: undefined,
+      };
+
+      const expectedPaise = existing.expectedAmountPaise || Math.round(existing.grandTotal * 100);
+      const claimedPaise = claimedAmount * 100;
+      const proofEvent = makePaymentEvent({
+        orderId: existing.id,
+        shopId: existing.shopId,
+        invoiceNumber: existing.invoiceNumber,
+        eventType: "manual_upi_submitted",
+        paymentMethod: "UPI_QR",
+        status: "PENDING_VERIFICATION",
+        expectedAmountPaise: expectedPaise,
+        receivedAmountPaise: claimedPaise,
+        mismatchFlag: claimedAmount !== existing.grandTotal,
+        providerRef: utr,
+        actor: existing.customerName,
+        notes: `Customer submitted UTR ${utr} (claimed ₹${claimedAmount} vs ₹${existing.grandTotal}).`,
+      });
+
+      const saved = await writeMarketplace({
+        ...state,
+        orders: state.orders.map((o) => (o.id === orderId ? updatedOrder : o)),
+        paymentEvents: [proofEvent, ...state.paymentEvents].slice(0, 200),
+      });
+
+      return NextResponse.json({
+        order: updatedOrder,
+        orders: saved.orders,
+        paymentEvents: saved.paymentEvents,
+      });
+    }
+
+    if (body.action === "verify_payment") {
+      const orderId = String(body.orderId || "");
+      const decision = body.decision === "reject" ? "reject" : "confirm";
+      const existing = state.orders.find((o) => o.id === orderId);
+      if (!existing) {
+        return NextResponse.json({ error: "Order not found." }, { status: 404 });
+      }
+
+      const auth = await requireOwnerForShop(state, existing.shopId);
+      if (!auth.ok) return auth.response;
+
+      const verifiedBy = auth.owner.name;
+      const verifiedAt = new Date().toISOString();
+
+      const expectedPaise = existing.expectedAmountPaise || Math.round(existing.grandTotal * 100);
+      let updatedOrder: MarketplaceOrder;
+      let verifyEvent;
+
+      if (decision === "confirm") {
+        const received = Math.max(
+          0,
+          Math.round(
+            Number(body.amountPaid ?? existing.claimedPaidAmount ?? existing.grandTotal)
+          )
+        );
+        const receivedPaise = received * 100;
+        const partial = receivedPaise < expectedPaise;
+        updatedOrder = {
+          ...existing,
+          paymentStatus: partial ? "PARTIAL" : "PAID",
+          amountPaid: received,
+          paidAmountPaise: receivedPaise,
+          verifiedBy,
+          verifiedAt,
+          rejectionReason: partial
+            ? `Partial payment ₹${received} verified against ₹${existing.grandTotal}`
+            : undefined,
+        };
+        verifyEvent = makePaymentEvent({
+          orderId: existing.id,
+          shopId: existing.shopId,
+          invoiceNumber: existing.invoiceNumber,
+          eventType: partial ? "amount_mismatch" : "manual_upi_verified",
+          paymentMethod: existing.paymentMethod,
+          status: updatedOrder.paymentStatus,
+          expectedAmountPaise: expectedPaise,
+          receivedAmountPaise: receivedPaise,
+          mismatchFlag: receivedPaise !== expectedPaise,
+          providerRef: existing.utrNumber || existing.razorpayPaymentId,
+          actor: verifiedBy,
+          notes: `Owner confirmed ₹${received} received.`,
+        });
+      } else {
+        const reason = String(body.reason || "UTR / Amount mismatch").trim();
+        updatedOrder = {
+          ...existing,
+          paymentStatus: "FAILED",
+          rejectionReason: reason,
+          verifiedBy,
+          verifiedAt,
+        };
+        verifyEvent = makePaymentEvent({
+          orderId: existing.id,
+          shopId: existing.shopId,
+          invoiceNumber: existing.invoiceNumber,
+          eventType: "manual_upi_rejected",
+          paymentMethod: existing.paymentMethod,
+          status: "FAILED",
+          expectedAmountPaise: expectedPaise,
+          receivedAmountPaise: 0,
+          mismatchFlag: true,
+          providerRef: existing.utrNumber || existing.razorpayPaymentId,
+          actor: verifiedBy,
+          notes: reason,
+        });
+      }
+
+      const saved = await writeMarketplace({
+        ...state,
+        orders: state.orders.map((o) => (o.id === orderId ? updatedOrder : o)),
+        paymentEvents: [verifyEvent, ...state.paymentEvents].slice(0, 200),
+      });
+      return NextResponse.json({
+        order: updatedOrder,
+        orders: saved.orders,
+        paymentEvents: saved.paymentEvents,
+      });
+    }
+
+    if (body.action === "save_address") {
+      const digits = extractIndian10Digits(String(body.customerPhone || ""));
+      const customerPhone = digits ? formatIndianPhone(digits) : "+91 98401 55214";
+      const houseNo = String(body.houseNo || "").trim();
+      const street = String(body.street || "").trim();
+      const landmark = String(body.landmark || "").trim();
+      if (!houseNo || !street || !landmark) {
+        return NextResponse.json(
+          { error: "House No., Street/Area, and Landmark are required." },
+          { status: 400 }
+        );
+      }
+      const lat = Number(body.lat ?? 13.0012);
+      const lng = Number(body.lng ?? 80.2681);
+      const label =
+        body.label === "Work" || body.label === "Other" ? body.label : "Home";
+      const id =
+        typeof body.id === "string" && isUuid(body.id) ? body.id : crypto.randomUUID();
+
+      const addr: CustomerSavedAddress = {
+        id,
+        customerPhone,
+        label,
+        houseNo,
+        street,
+        landmark,
+        instructions:
+          typeof body.instructions === "string" && body.instructions.trim()
+            ? body.instructions.trim()
+            : undefined,
+        fullAddress: `${houseNo}, ${street} (Near ${landmark})`,
+        lat,
+        lng,
+        mapsUrl:
+          typeof body.mapsUrl === "string" && body.mapsUrl.trim()
+            ? body.mapsUrl.trim()
+            : `https://maps.google.com/?q=${lat.toFixed(6)},${lng.toFixed(6)}`,
+        isDefault: Boolean(body.isDefault),
+        createdAt: new Date().toISOString(),
+      };
+
+      const filtered = state.addresses.filter((a) => a.id !== addr.id);
+      const saved = await writeMarketplace({
+        ...state,
+        addresses: [addr, ...filtered].slice(0, 40),
+      });
+      return NextResponse.json({ address: addr, addresses: saved.addresses });
+    }
+
+    if (body.action === "delete_address" && typeof body.addressId === "string") {
+      const saved = await writeMarketplace({
+        ...state,
+        addresses: state.addresses.filter((a) => a.id !== body.addressId),
+      });
+      return NextResponse.json({ addresses: saved.addresses });
     }
 
     if (body.action === "create_review") {
@@ -168,16 +753,26 @@ export async function POST(request: Request) {
           ? state.products.find((p) => p.id === body.productId)
           : undefined;
 
+      const hasPaidOrderForShop =
+        typeof body.invoiceNumber === "string" &&
+        state.orders.some(
+          (o) =>
+            o.shopId === shop.id &&
+            o.invoiceNumber.toUpperCase() === body.invoiceNumber?.toString().trim().toUpperCase() &&
+            o.paymentStatus === "PAID"
+        );
+
       const review: MarketplaceReview = {
         id: crypto.randomUUID(),
         shopId: shop.id,
         productId: product?.id,
         productName: product?.name,
-        customerName: String(body.customerName || "Verified Buyer").trim() || "Verified Buyer",
+        customerName: String(body.customerName || "Customer").trim() || "Customer",
         rating,
         tags: Array.isArray(body.tags) ? body.tags.map(String).slice(0, 4) : ["Super Fresh"],
         comment: String(body.comment || "Fresh catch and clean cut.").trim(),
-        verifiedBuyer: true,
+        verifiedBuyer: hasPaidOrderForShop,
+        isSample: false,
         createdAt: "Just now",
       };
 
@@ -197,14 +792,148 @@ export async function POST(request: Request) {
       return NextResponse.json({ review, shops: saved.shops, reviews: saved.reviews });
     }
 
-    if (body.action === "confirm_payment" && typeof body.orderId === "string") {
+    if (body.action === "submit_split_rating" && typeof body.orderId === "string") {
+      const clamp = (v: unknown) => Math.min(5, Math.max(1, Math.round(Number(v || 5))));
       const saved = await writeMarketplace({
         ...state,
         orders: state.orders.map((o) =>
-          o.id === body.orderId ? { ...o, paymentStatus: "PAID" } : o
+          o.id === body.orderId
+            ? {
+                ...o,
+                freshnessRating: clamp(body.freshnessRating),
+                cuttingRating: clamp(body.cuttingRating),
+                speedRating: clamp(body.speedRating ?? body.deliveryRating),
+              }
+            : o
         ),
       });
       return NextResponse.json({ orders: saved.orders });
+    }
+
+    if (body.action === "create_quality_claim") {
+      const orderId = String(body.orderId || "");
+      const order = state.orders.find((o) => o.id === orderId);
+      if (!order) {
+        return NextResponse.json({ error: "Order not found." }, { status: 404 });
+      }
+      const claim: FreshnessClaim = {
+        id: crypto.randomUUID(),
+        orderId: order.id,
+        invoiceNumber: order.invoiceNumber,
+        shopId: order.shopId,
+        customerName: order.customerName,
+        customerPhone: order.customerPhone,
+        issueType:
+          body.issueType === "Weight Shortage" ||
+          body.issueType === "Spillage / Packing" ||
+          body.issueType === "Wrong Cut" ||
+          body.issueType === "Late Delivery"
+            ? body.issueType
+            : "Freshness Concern",
+        notes: String(
+          body.notes || body.description || "Requested 2-hour freshness guarantee check"
+        ).trim(),
+        photoUrl: typeof body.photoUrl === "string" && body.photoUrl.trim() ? body.photoUrl.trim() : undefined,
+        status: "OPEN",
+        creditAmount: 0,
+        createdAt: new Date().toISOString(),
+      };
+      const saved = await writeMarketplace({
+        ...state,
+        freshnessClaims: [claim, ...state.freshnessClaims].slice(0, 100),
+      });
+      return NextResponse.json({ claim, freshnessClaims: saved.freshnessClaims });
+    }
+
+    if (body.action === "create_bulk_inquiry") {
+      const shopId = String(body.shopId || state.shops[0]?.id || "");
+      const shop = state.shops.find((s) => s.id === shopId) || state.shops[0];
+      const digits = extractIndian10Digits(String(body.contactPhone || ""));
+      if (!digits || String(body.contactName || "").trim().length < 2) {
+        return NextResponse.json(
+          { error: "Please enter contact name and valid 10-digit WhatsApp number." },
+          { status: 400 }
+        );
+      }
+      const inquiry: BulkInquiry = {
+        id: crypto.randomUUID(),
+        shopId: shop.id,
+        businessName: String(
+          body.businessName || body.businessOrEventName || "Event / Hotel Kitchen"
+        ).trim(),
+        contactName: String(body.contactName || "").trim(),
+        contactPhone: formatIndianPhone(digits),
+        estimatedKg: Math.max(5, Math.round(Number(body.estimatedKg || 10))),
+        fishRequirements: String(
+          body.fishRequirements || body.preferredFish || "Vanjaram / Rohu / Prawns"
+        ).trim(),
+        eventDate: String(body.eventDate || new Date().toISOString().slice(0, 10)),
+        status: "NEW",
+        createdAt: new Date().toISOString(),
+      };
+      const saved = await writeMarketplace({
+        ...state,
+        bulkInquiries: [inquiry, ...state.bulkInquiries].slice(0, 100),
+      });
+      return NextResponse.json({ inquiry, bulkInquiries: saved.bulkInquiries });
+    }
+
+    if (body.action === "create_subscription") {
+      const shopId = String(body.shopId || state.shops[0]?.id || "");
+      const shop = state.shops.find((s) => s.id === shopId);
+      const product = state.products.find((p) => p.id === String(body.productId || ""));
+      const digits = extractIndian10Digits(String(body.customerPhone || ""));
+      if (!shop || !product || !digits) {
+        return NextResponse.json(
+          { error: "Shop, fish item, and valid 10-digit phone are required for subscription." },
+          { status: 400 }
+        );
+      }
+      const sub: CatchSubscription = {
+        id: crypto.randomUUID(),
+        shopId: shop.id,
+        customerName: String(body.customerName || "Fishverse Member").trim(),
+        customerPhone: formatIndianPhone(digits),
+        productId: product.id,
+        productName: product.name,
+        cutStyle: String(body.cutStyle || product.cutOptions[0] || "Curry Cut"),
+        weightGrams: Math.max(250, Math.round(Number(body.weightGrams || 1000))),
+        frequency: body.frequency === "twice_weekly" ? "Twice a Week" : "Every Sunday",
+        discountPercent: 5,
+        status: "ACTIVE",
+        nextDeliveryDate: new Date(Date.now() + 3 * 24 * 3600 * 1000)
+          .toISOString()
+          .slice(0, 10),
+        createdAt: new Date().toISOString(),
+      };
+      const saved = await writeMarketplace({
+        ...state,
+        subscriptions: [sub, ...state.subscriptions].slice(0, 100),
+      });
+      return NextResponse.json({ subscription: sub, subscriptions: saved.subscriptions });
+    }
+
+    if (body.action === "request_stock_alert") {
+      const digits = extractIndian10Digits(String(body.customerPhone || ""));
+      if (!digits) {
+        return NextResponse.json(
+          { error: "Enter a valid 10-digit WhatsApp number." },
+          { status: 400 }
+        );
+      }
+      const alertReq: StockAlertRequest = {
+        id: crypto.randomUUID(),
+        shopId: String(body.shopId || ""),
+        productId: String(body.productId || ""),
+        productName: String(body.productName || "Fresh Catch"),
+        customerPhone: formatIndianPhone(digits),
+        createdAt: new Date().toISOString(),
+      };
+      const saved = await writeMarketplace({
+        ...state,
+        stockAlerts: [alertReq, ...state.stockAlerts].slice(0, 100),
+      });
+      return NextResponse.json({ alert: alertReq, stockAlerts: saved.stockAlerts });
     }
 
     return NextResponse.json({ error: "Unknown marketplace action." }, { status: 400 });
@@ -219,9 +948,17 @@ export async function PATCH(request: Request) {
     const state = await readMarketplace();
 
     if (body.action === "update_order_status" && typeof body.orderId === "string") {
+      const targetOrder = state.orders.find((o) => o.id === body.orderId);
+      if (!targetOrder) {
+        return NextResponse.json({ error: "Order not found." }, { status: 404 });
+      }
+      const auth = await requireOwnerForShop(state, targetOrder.shopId);
+      if (!auth.ok) return auth.response;
+
       const allowed: OrderStatus[] = [
         "Order Received",
         "Cleaning & Cutting",
+        "Sealed & Ready",
         "Out for Delivery",
         "Delivered",
       ];
@@ -229,13 +966,309 @@ export async function PATCH(request: Request) {
         ? (body.orderStatus as OrderStatus)
         : "Cleaning & Cutting";
 
+      let nextBookings = state.deliveryBookings;
+      let nextEvents = state.deliveryEvents;
+      let autoBookedBooking: DeliveryBooking | undefined;
+
+      if (targetOrder && targetOrder.orderType === "Delivery") {
+        const shop = state.shops.find((s) => s.id === targetOrder.shopId);
+        const settings = state.deliverySettings.find((d) => d.shopId === targetOrder.shopId);
+        const hasBooking = state.deliveryBookings.some(
+          (b) => b.orderId === targetOrder.id && b.bookingStatus !== "CANCELLED"
+        );
+        const shouldAutoBook =
+          !hasBooking &&
+          ((settings?.autoBookTrigger === "ON_ACCEPT" && nextStatus === "Cleaning & Cutting") ||
+            (settings?.autoBookTrigger === "ON_PACKED" && nextStatus === "Sealed & Ready"));
+
+        if (shouldAutoBook && shop) {
+          const routing = recommendProviderForDistance(targetOrder.distanceKm, settings);
+          const result = await executeProviderBooking({
+            order: targetOrder,
+            shop,
+            provider: routing.provider,
+            settings,
+          });
+          autoBookedBooking = result.booking;
+          nextBookings = [result.booking, ...state.deliveryBookings].slice(0, 120);
+          nextEvents = [result.event, ...state.deliveryEvents].slice(0, 200);
+        }
+      }
+
+      const saved = await writeMarketplace({
+        ...state,
+        orders: state.orders.map((o) => {
+          if (o.id !== body.orderId) return o;
+          return {
+            ...o,
+            orderStatus: nextStatus,
+          };
+        }),
+        deliveryBookings: nextBookings,
+        deliveryEvents: nextEvents,
+      });
+      return NextResponse.json({
+        orders: saved.orders.filter((o) => o.shopId === auth.owner.shopId),
+        deliveryBookings: saved.deliveryBookings.filter((b) => b.shopId === auth.owner.shopId),
+        deliveryEvents: saved.deliveryEvents.filter((e) => e.shopId === auth.owner.shopId),
+        autoBookedBooking: autoBookedBooking || null,
+      });
+    }
+
+    if (body.action === "save_sealed_parcel" && typeof body.orderId === "string") {
+      const target = state.orders.find((o) => o.id === body.orderId);
+      if (!target) {
+        return NextResponse.json({ error: "Order not found." }, { status: 404 });
+      }
+      const auth = await requireOwnerForShop(state, target.shopId);
+      if (!auth.ok) return auth.response;
+      const checklist = body.parcelChecklist as Record<string, unknown> | undefined;
+      if (
+        !checklist ||
+        !checklist.doubleSealedPouch ||
+        !(checklist.iceGelPack || checklist.iceGelPackAdded) ||
+        !(checklist.weightStickerAndBill || checklist.weightStickerAttached)
+      ) {
+        return NextResponse.json(
+          { error: "All 3 Leak-Proof Fish Parcel safety ticks are required." },
+          { status: 400 }
+        );
+      }
+      const parcelPhotoUrl =
+        typeof body.parcelPhotoUrl === "string" && body.parcelPhotoUrl.trim()
+          ? body.parcelPhotoUrl.trim()
+          : target.sealedParcelPhotoUrl;
+
       const saved = await writeMarketplace({
         ...state,
         orders: state.orders.map((o) =>
-          o.id === body.orderId ? { ...o, orderStatus: nextStatus } : o
+          o.id === body.orderId
+            ? {
+                ...o,
+                orderStatus:
+                  o.orderStatus === "Order Received" || o.orderStatus === "Cleaning & Cutting"
+                    ? "Sealed & Ready"
+                    : o.orderStatus,
+                sealedParcelPhotoUrl: parcelPhotoUrl,
+                parcelChecklist: {
+                  doubleSealedPouch: true,
+                  iceGelPack: true,
+                  weightStickerAndBill: true,
+                },
+              }
+            : o
+        ),
+        deliveryBookings: state.deliveryBookings.map((b) =>
+          b.orderId === body.orderId && parcelPhotoUrl
+            ? { ...b, sealedParcelPhotoUrl: parcelPhotoUrl }
+            : b
         ),
       });
-      return NextResponse.json({ orders: saved.orders });
+      return NextResponse.json({
+        orders: saved.orders,
+        deliveryBookings: saved.deliveryBookings,
+      });
+    }
+
+    if (body.action === "save_delivery_settings" && typeof body.shopId === "string") {
+      const shopId = String(body.shopId);
+      const auth = await requireOwnerForShop(state, shopId);
+      if (!auth.ok) return auth.response;
+      const existing = state.deliverySettings.find((d) => d.shopId === shopId);
+      const allowedProviders: DeliveryProvider[] = [
+        "OWN_RIDER",
+        "RAPIDO_PARCEL",
+        "PORTER_2W",
+        "SHIPROCKET_QUICK",
+      ];
+      const waterfall = Array.isArray(body.band2Waterfall || body.preferred3plWaterfall)
+        ? ((body.band2Waterfall || body.preferred3plWaterfall) as unknown[])
+            .map(String)
+            .filter((p): p is DeliveryProvider => allowedProviders.includes(p as DeliveryProvider))
+        : existing?.band2Waterfall || ["RAPIDO_PARCEL", "PORTER_2W", "SHIPROCKET_QUICK"];
+
+      const updated: DeliverySettings = {
+        shopId,
+        band1MaxKm: Math.max(0.5, Number(body.band1MaxKm ?? existing?.band1MaxKm ?? 2)),
+        band1Provider: "OWN_RIDER",
+        band2MaxKm: Math.max(2, Number(body.band2MaxKm ?? existing?.band2MaxKm ?? 8)),
+        band2Waterfall: waterfall.length > 0 ? waterfall : ["RAPIDO_PARCEL", "PORTER_2W"],
+        band2FallbackSeconds: Math.max(
+          30,
+          Math.round(Number(body.band2FallbackSeconds ?? body.fallbackWaitSeconds ?? existing?.band2FallbackSeconds ?? 90))
+        ),
+        band3MaxKm: Math.max(5, Number(body.band3MaxKm ?? existing?.band3MaxKm ?? 15)),
+        band3Mode: body.band3Mode === "PICKUP_ONLY" ? "PICKUP_ONLY" : existing?.band3Mode || "SCHEDULED_BATCH",
+        providerMode:
+          body.providerMode === "LIVE_API" ? "LIVE_API" : body.providerMode === "MANUAL_SMART" ? "MANUAL_SMART" : existing?.providerMode || "MANUAL_SMART",
+        feeMode:
+          body.feeMode === "LIVE_QUOTE" || body.feeMode === "FREE_DELIVERY"
+            ? body.feeMode
+            : body.feeMode === "SHOP_RATE"
+            ? "SHOP_RATE"
+            : existing?.feeMode || "SHOP_RATE",
+        disableCodFor3pl:
+          typeof body.disableCodFor3pl === "boolean"
+            ? body.disableCodFor3pl
+            : existing?.disableCodFor3pl ?? true,
+        autoBookTrigger:
+          body.autoBookTrigger === "ON_ACCEPT" || body.autoBookTrigger === "ON_PACKED"
+            ? body.autoBookTrigger
+            : body.autoBookTrigger === "MANUAL"
+            ? "MANUAL"
+            : existing?.autoBookTrigger || "MANUAL",
+        prepaidWalletBalance: Math.max(
+          0,
+          Math.round(Number(body.prepaidWalletBalance ?? body.walletBalance ?? existing?.prepaidWalletBalance ?? 2500))
+        ),
+      };
+
+      const nextList = existing
+        ? state.deliverySettings.map((d) => (d.shopId === shopId ? updated : d))
+        : [...state.deliverySettings, updated];
+
+      const saved = await writeMarketplace({
+        ...state,
+        deliverySettings: nextList,
+      });
+      return NextResponse.json({
+        settings: updated,
+        deliverySettings: saved.deliverySettings,
+      });
+    }
+
+    if (body.action === "toggle_rush_mode" && typeof body.shopId === "string") {
+      const auth = await requireOwnerForShop(state, String(body.shopId));
+      if (!auth.ok) return auth.response;
+      const pause = Boolean(body.pause);
+      const mins = Math.max(10, Math.min(120, Math.round(Number(body.minutes || 30))));
+      const rushUntil = pause ? new Date(Date.now() + mins * 60000).toISOString() : undefined;
+      const saved = await writeMarketplace({
+        ...state,
+        shops: state.shops.map((s) =>
+          s.id === body.shopId
+            ? {
+                ...s,
+                rushModeUntil: rushUntil,
+                hourlySlotCap:
+                  typeof body.hourlySlotCap === "number" && body.hourlySlotCap > 0
+                    ? Math.round(body.hourlySlotCap)
+                    : s.hourlySlotCap,
+              }
+            : s
+        ),
+      });
+      return NextResponse.json({ shops: saved.shops });
+    }
+
+    if (body.action === "resolve_quality_claim" && typeof body.claimId === "string") {
+      const existingClaim = state.freshnessClaims.find((c) => c.id === body.claimId);
+      if (!existingClaim) {
+        return NextResponse.json({ error: "Claim not found." }, { status: 404 });
+      }
+      const auth = await requireOwnerForShop(state, existingClaim.shopId);
+      if (!auth.ok) return auth.response;
+      const nextStatus: FreshnessClaim["status"] =
+        body.status === "REPLACED" || body.status === "APPROVED_REPLACEMENT"
+          ? "REPLACED"
+          : body.status === "WALLET_CREDITED" || body.status === "APPROVED_WALLET"
+          ? "WALLET_CREDITED"
+          : "CLOSED";
+      const saved = await writeMarketplace({
+        ...state,
+        freshnessClaims: state.freshnessClaims.map((c) =>
+          c.id === body.claimId
+            ? {
+                ...c,
+                status: nextStatus,
+                creditAmount: nextStatus === "WALLET_CREDITED" ? Math.max(50, Number(body.creditAmount || 100)) : c.creditAmount,
+              }
+            : c
+        ),
+      });
+      return NextResponse.json({ freshnessClaims: saved.freshnessClaims });
+    }
+
+    if (body.action === "quote_bulk_inquiry" && typeof body.inquiryId === "string") {
+      const existingInq = state.bulkInquiries.find((q) => q.id === body.inquiryId);
+      if (!existingInq) {
+        return NextResponse.json({ error: "Inquiry not found." }, { status: 404 });
+      }
+      const auth = await requireOwnerForShop(state, existingInq.shopId);
+      if (!auth.ok) return auth.response;
+      const saved = await writeMarketplace({
+        ...state,
+        bulkInquiries: state.bulkInquiries.map((q) =>
+          q.id === body.inquiryId
+            ? {
+                ...q,
+                status: body.status === "CONVERTED" || body.status === "CONFIRMED" ? "CONVERTED" : "QUOTED",
+                quotedTotal:
+                  typeof body.quotedPrice === "number" && body.quotedPrice > 0
+                    ? Math.round(body.quotedPrice)
+                    : typeof body.quotedTotal === "number" && body.quotedTotal > 0
+                    ? Math.round(body.quotedTotal)
+                    : q.quotedTotal,
+              }
+            : q
+        ),
+      });
+      return NextResponse.json({ bulkInquiries: saved.bulkInquiries });
+    }
+
+    if (body.action === "toggle_subscription" && typeof body.subscriptionId === "string") {
+      const nextStatus: CatchSubscription["status"] =
+        body.status === "ACTIVE" ? "ACTIVE" : "PAUSED";
+      const saved = await writeMarketplace({
+        ...state,
+        subscriptions: state.subscriptions.map((s) =>
+          s.id === body.subscriptionId ? { ...s, status: nextStatus } : s
+        ),
+      });
+      return NextResponse.json({ subscriptions: saved.subscriptions });
+    }
+
+    if (body.action === "add_wholesale_batch") {
+      const shopId = String(body.shopId || "");
+      const auth = await requireOwnerForShop(state, shopId);
+      if (!auth.ok) return auth.response;
+      const boughtKg = Math.max(1, Number(body.boughtKg ?? body.purchasedKg ?? 10));
+      const costPerKg = Math.max(50, Math.round(Number(body.wholesaleCostPerKg || 350)));
+      const iceCost = Math.max(0, Math.round(Number(body.icePackagingCost ?? body.iceAndPackagingCost ?? 120)));
+      const wastageKg = Math.max(0, Number(body.wastageKg || 0));
+
+      const batch: WholesaleProfitBatch = {
+        id: crypto.randomUUID(),
+        shopId,
+        batchDate: String(body.batchDate || new Date().toISOString().slice(0, 10)),
+        fishName: String(body.fishName || "Daily Catch Batch").trim(),
+        boughtKg,
+        wholesaleCostPerKg: costPerKg,
+        icePackagingCost: iceCost,
+        wastageKg,
+        createdAt: new Date().toISOString(),
+      };
+      const saved = await writeMarketplace({
+        ...state,
+        wholesaleBatches: [batch, ...state.wholesaleBatches].slice(0, 100),
+      });
+      return NextResponse.json({ batch, wholesaleBatches: saved.wholesaleBatches });
+    }
+
+    if (body.action === "delete_wholesale_batch" && typeof body.batchId === "string") {
+      const targetBatch = state.wholesaleBatches.find((b) => b.id === body.batchId);
+      if (!targetBatch) {
+        return NextResponse.json({ error: "Batch not found." }, { status: 404 });
+      }
+      const auth = await requireOwnerForShop(state, targetBatch.shopId);
+      if (!auth.ok) return auth.response;
+      const saved = await writeMarketplace({
+        ...state,
+        wholesaleBatches: state.wholesaleBatches.filter((b) => b.id !== body.batchId),
+      });
+      return NextResponse.json({
+        wholesaleBatches: saved.wholesaleBatches.filter((b) => b.shopId === auth.owner.shopId),
+      });
     }
 
     if (body.action === "update_product") {
@@ -243,12 +1276,19 @@ export async function PATCH(request: Request) {
       if (!isUuid(pid)) {
         return NextResponse.json({ error: "Invalid productId UUID." }, { status: 400 });
       }
+      const targetProd = state.products.find((p) => p.id === pid);
+      if (!targetProd) {
+        return NextResponse.json({ error: "Product not found." }, { status: 404 });
+      }
+      const auth = await requireOwnerForShop(state, targetProd.shopId);
+      if (!auth.ok) return auth.response;
       const saved = await writeMarketplace({
         ...state,
         products: state.products.map((p) => {
           if (p.id !== pid) return p;
           return {
             ...p,
+            isSample: false,
             pricePerKg:
               typeof body.pricePerKg === "number" && body.pricePerKg >= 0
                 ? Math.round(body.pricePerKg)
@@ -262,11 +1302,15 @@ export async function PATCH(request: Request) {
           };
         }),
       });
-      return NextResponse.json({ products: saved.products });
+      return NextResponse.json({
+        products: saved.products.filter((p) => p.shopId === auth.owner.shopId),
+      });
     }
 
     if (body.action === "add_product") {
       const shopId = String(body.shopId || "");
+      const auth = await requireOwnerForShop(state, shopId);
+      if (!auth.ok) return auth.response;
       if (!state.shops.some((s) => s.id === shopId)) {
         return NextResponse.json({ error: "Invalid shopId." }, { status: 400 });
       }
@@ -288,6 +1332,7 @@ export async function PATCH(request: Request) {
         stockGrams: Math.max(0, Math.round(Number(body.stockGrams || 10000))),
         inStock: true,
         caughtToday: true,
+        isSample: false,
         rating: 4.8,
         ratingCount: 1,
         description: String(
@@ -301,13 +1346,19 @@ export async function PATCH(request: Request) {
         ...state,
         products: [newProduct, ...state.products],
       });
-      return NextResponse.json({ product: newProduct, products: saved.products });
+      return NextResponse.json({
+        product: newProduct,
+        products: saved.products.filter((p) => p.shopId === auth.owner.shopId),
+      });
     }
 
     if (body.action === "create_offer") {
+      const shopId = String(body.shopId || "");
+      const auth = await requireOwnerForShop(state, shopId);
+      if (!auth.ok) return auth.response;
       const offer: MarketplaceOffer = {
         id: crypto.randomUUID(),
-        shopId: String(body.shopId || state.shops[0].id),
+        shopId,
         title: String(body.title || "Special Catch Offer").trim(),
         subtitle: String(body.subtitle || "Fresh catch savings").trim(),
         couponCode: String(body.couponCode || "FRESH10").trim().toUpperCase(),
@@ -326,75 +1377,111 @@ export async function PATCH(request: Request) {
         ...state,
         offers: [offer, ...state.offers],
       });
-      return NextResponse.json({ offer, offers: saved.offers });
+      return NextResponse.json({
+        offer,
+        offers: saved.offers.filter((o) => o.shopId === auth.owner.shopId),
+      });
     }
 
     if (body.action === "toggle_offer" && typeof body.offerId === "string") {
+      const targetOffer = state.offers.find((o) => o.id === body.offerId);
+      if (!targetOffer) {
+        return NextResponse.json({ error: "Offer not found." }, { status: 404 });
+      }
+      const auth = await requireOwnerForShop(state, targetOffer.shopId);
+      if (!auth.ok) return auth.response;
       const saved = await writeMarketplace({
         ...state,
         offers: state.offers.map((o) =>
           o.id === body.offerId ? { ...o, active: !o.active } : o
         ),
       });
-      return NextResponse.json({ offers: saved.offers });
+      return NextResponse.json({
+        offers: saved.offers.filter((o) => o.shopId === auth.owner.shopId),
+      });
     }
 
     if (body.action === "delete_offer" && typeof body.offerId === "string") {
+      const targetOffer = state.offers.find((o) => o.id === body.offerId);
+      if (!targetOffer) {
+        return NextResponse.json({ error: "Offer not found." }, { status: 404 });
+      }
+      const auth = await requireOwnerForShop(state, targetOffer.shopId);
+      if (!auth.ok) return auth.response;
       const saved = await writeMarketplace({
         ...state,
         offers: state.offers.filter((o) => o.id !== body.offerId),
       });
-      return NextResponse.json({ offers: saved.offers });
+      return NextResponse.json({
+        offers: saved.offers.filter((o) => o.shopId === auth.owner.shopId),
+      });
     }
 
     if (body.action === "update_shop" && typeof body.shopId === "string") {
+      const auth = await requireOwnerForShop(state, String(body.shopId));
+      if (!auth.ok) return auth.response;
+      const str = (key: string, fallback: string) =>
+        typeof body[key] === "string" && (body[key] as string).trim()
+          ? (body[key] as string).trim()
+          : fallback;
+      const optStr = (key: string, fallback?: string) =>
+        typeof body[key] === "string" ? (body[key] as string).trim() : fallback;
+      const num = (key: string, fallback: number, min = 0) =>
+        typeof body[key] === "number" && Number.isFinite(body[key]) && (body[key] as number) >= min
+          ? (body[key] as number)
+          : fallback;
+
       const saved = await writeMarketplace({
         ...state,
         shops: state.shops.map((s) => {
           if (s.id !== body.shopId) return s;
           return {
             ...s,
-            name: typeof body.name === "string" && body.name.trim() ? body.name.trim() : s.name,
-            tagline:
-              typeof body.tagline === "string" && body.tagline.trim()
-                ? body.tagline.trim()
-                : s.tagline,
-            coverImage:
-              typeof body.coverImage === "string" && body.coverImage.trim()
-                ? body.coverImage.trim()
-                : s.coverImage,
-            address:
-              typeof body.address === "string" && body.address.trim()
-                ? body.address.trim()
-                : s.address,
-            mapsUrl:
-              typeof body.mapsUrl === "string" && body.mapsUrl.trim()
-                ? body.mapsUrl.trim()
-                : s.mapsUrl,
-            phone:
-              typeof body.phone === "string" && body.phone.trim() ? body.phone.trim() : s.phone,
-            whatsapp:
-              typeof body.whatsapp === "string" && body.whatsapp.trim()
-                ? body.whatsapp.trim()
-                : s.whatsapp,
-            fssaiNumber:
-              typeof body.fssaiNumber === "string" && body.fssaiNumber.trim()
-                ? body.fssaiNumber.trim()
-                : s.fssaiNumber,
-            upiId:
-              typeof body.upiId === "string" && body.upiId.trim() ? body.upiId.trim() : s.upiId,
-            accentColor:
-              typeof body.accentColor === "string" && body.accentColor.trim()
-                ? body.accentColor.trim()
-                : s.accentColor,
-            deliveryBaseFee:
-              typeof body.deliveryBaseFee === "number" && body.deliveryBaseFee >= 0
-                ? Math.round(body.deliveryBaseFee)
-                : s.deliveryBaseFee,
-            deliveryPerKmFee:
-              typeof body.deliveryPerKmFee === "number" && body.deliveryPerKmFee >= 0
-                ? Math.round(body.deliveryPerKmFee)
-                : s.deliveryPerKmFee,
+            name: str("name", s.name),
+            tagline: str("tagline", s.tagline),
+            coverImage: str("coverImage", s.coverImage),
+            address: str("address", s.address),
+            landmark: str("landmark", s.landmark),
+            city: str("city", s.city),
+            pincode: str("pincode", s.pincode),
+            lat: typeof body.lat === "number" && Number.isFinite(body.lat) ? body.lat : s.lat,
+            lng: typeof body.lng === "number" && Number.isFinite(body.lng) ? body.lng : s.lng,
+            mapsUrl: str("mapsUrl", s.mapsUrl),
+            phone: str("phone", s.phone),
+            whatsapp: str("whatsapp", s.whatsapp),
+            hours: str("hours", s.hours),
+            isOpen: typeof body.isOpen === "boolean" ? body.isOpen : s.isOpen,
+            deliveryEnabled:
+              typeof body.deliveryEnabled === "boolean"
+                ? body.deliveryEnabled
+                : s.deliveryEnabled,
+            hourlySlotCap:
+              typeof body.hourlySlotCap === "number" && body.hourlySlotCap >= 1
+                ? Math.round(body.hourlySlotCap)
+                : s.hourlySlotCap,
+            isSample: false,
+            fssaiNumber: str("fssaiNumber", s.fssaiNumber),
+            gstNumber: optStr("gstNumber", s.gstNumber),
+            upiId: str("upiId", s.upiId),
+            upiPayeeName: str("upiPayeeName", s.upiPayeeName),
+            upiBankNote: optStr("upiBankNote", s.upiBankNote),
+            upiEnabled: typeof body.upiEnabled === "boolean" ? body.upiEnabled : s.upiEnabled,
+            customQrUrl: optStr("customQrUrl", s.customQrUrl),
+            razorpayEnabled:
+              typeof body.razorpayEnabled === "boolean"
+                ? body.razorpayEnabled
+                : s.razorpayEnabled,
+            razorpayMode: body.razorpayMode === "live" ? "live" : body.razorpayMode === "test" ? "test" : s.razorpayMode,
+            razorpayKeyId: optStr("razorpayKeyId", s.razorpayKeyId),
+            codEnabled: typeof body.codEnabled === "boolean" ? body.codEnabled : s.codEnabled,
+            codMaxLimit: Math.round(num("codMaxLimit", s.codMaxLimit ?? 2500, 0)),
+            accentColor: str("accentColor", s.accentColor),
+            maxDeliveryRadiusKm: num("maxDeliveryRadiusKm", s.maxDeliveryRadiusKm, 1),
+            deliveryBaseFee: Math.round(num("deliveryBaseFee", s.deliveryBaseFee, 0)),
+            deliveryPerKmFee: Math.round(num("deliveryPerKmFee", s.deliveryPerKmFee, 0)),
+            freeDeliveryMinBill: Math.round(num("freeDeliveryMinBill", s.freeDeliveryMinBill, 0)),
+            expressEtaNote: str("expressEtaNote", s.expressEtaNote),
+            slotTimings: str("slotTimings", s.slotTimings),
           };
         }),
       });

@@ -1,4 +1,7 @@
 import { MarketplaceApp } from "@/components/marketplace/MarketplaceApp";
+import { readPublicMarketplaceSnapshot } from "@/lib/marketplace";
+
+export const dynamic = "force-dynamic";
 
 export default async function ShopStorefrontPage({
   params,
@@ -6,5 +9,6 @@ export default async function ShopStorefrontPage({
   params: Promise<{ shop: string }>;
 }) {
   const { shop } = await params;
-  return <MarketplaceApp initialShopSlug={shop} />;
+  const initialData = await readPublicMarketplaceSnapshot();
+  return <MarketplaceApp initialShopSlug={shop} initialData={initialData} />;
 }

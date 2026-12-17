@@ -11,7 +11,7 @@ const MIME_BY_EXT: Record<string, string> = {
 };
 
 export async function GET(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ filename: string }> }
 ) {
   const { filename } = await context.params;
@@ -25,17 +25,36 @@ export async function GET(
     return NextResponse.json({ error: "Unsupported file type." }, { status: 400 });
   }
 
-  const filePath = getDataPath("uploads", filename);
-  try {
-    const data = await fs.readFile(filePath);
-    return new NextResponse(data, {
-      status: 200,
-      headers: {
-        "Content-Type": mime,
-        "Cache-Control": "public, max-age=31536000, immutable",
-      },
-    });
-  } catch {
-    return NextResponse.json({ error: "Media file not found." }, { status: 404 });
+  const url = new URL(request.url);
+  const bucket = url.searchParams.get("bucket");
+  const candidatePaths = [
+    ...(bucket === "shop-assets" ||
+    bucket === "payment-proofs" ||
+    bucket === "parcel-proofs" ||
+    bucket === "quality-claims"
+      ? [getDataPath("uploads", bucket, filename)]
+      : []),
+    getDataPath("uploads", "shop-assets", filename),
+    getDataPath("uploads", "payment-proofs", filename),
+    getDataPath("uploads", "parcel-proofs", filename),
+    getDataPath("uploads", "quality-claims", filename),
+    getDataPath("uploads", filename),
+  ];
+
+  for (const filePath of candidatePaths) {
+    try {
+      const data = await fs.readFile(filePath);
+      return new NextResponse(data, {
+        status: 200,
+        headers: {
+          "Content-Type": mime,
+          "Cache-Control": "public, max-age=31536000, immutable",
+        },
+      });
+    } catch {
+      // Try next bucket path
+    }
   }
+
+  return NextResponse.json({ error: "Media file not found." }, { status: 404 });
 }

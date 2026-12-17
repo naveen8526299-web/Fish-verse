@@ -1,11 +1,102 @@
 "use client";
 
+import { useState } from "react";
 import Image from "next/image";
-import { Printer, Download, Share2, X, FileText, CheckCircle2 } from "lucide-react";
-import type { MarketplaceOrder, MarketplaceShop } from "@/lib/marketplace-types";
+import Link from "next/link";
+import {
+  Printer,
+  Download,
+  Share2,
+  X,
+  FileText,
+  CheckCircle2,
+  MapPin,
+  Search,
+  AlertTriangle,
+  QrCode,
+  Navigation,
+  ShieldAlert,
+  CalendarClock,
+  RotateCcw,
+} from "lucide-react";
+import type {
+  CatchSubscription,
+  MarketplaceOrder,
+  MarketplaceShop,
+} from "@/lib/marketplace-types";
+import { toWaMeDigits } from "@/lib/marketplace-types";
+import { type AppLang, getLocalizedOrderStatus, UI_TEXT } from "@/lib/i18n";
+
+export function paymentBadgeClasses(status: MarketplaceOrder["paymentStatus"]): string {
+  switch (status) {
+    case "PAID":
+      return "bg-emerald-100 text-[#16A34A]";
+    case "PENDING_VERIFICATION":
+    case "PENDING VERIFICATION":
+      return "bg-amber-100 text-amber-800";
+    case "PARTIAL":
+      return "bg-orange-100 text-orange-800";
+    case "FAILED":
+    case "PAYMENT FAILED / RECHECK":
+      return "bg-rose-100 text-rose-700";
+    case "REFUNDED":
+      return "bg-slate-200 text-slate-700";
+    case "COD":
+      return "bg-sky-100 text-sky-800";
+    default:
+      return "bg-orange-100 text-[#FC8019]";
+  }
+}
+
+export function formatCustomerToShopWhatsAppUrl(
+  order: MarketplaceOrder,
+  shop?: MarketplaceShop
+): string {
+  const lines = order.items
+    .map(
+      (i) =>
+        `• ${i.name} (${i.cutStyle}${i.cleaningNote ? `, ${i.cleaningNote}` : ""}) - ${(
+          i.weightGrams / 1000
+        ).toFixed(2)}kg gross (~${i.estimatedNetGrams}g net) = ₹${i.lineTotal}`
+    )
+    .join("\n");
+
+  const target = shop?.whatsapp ? toWaMeDigits(shop.whatsapp) : "";
+  const pinLine = order.customerMapsUrl ? `\nGoogle Maps Pin: ${order.customerMapsUrl}` : "";
+  const utrLine = order.utrNumber ? `\nUTR / Ref: ${order.utrNumber}` : "";
+  const msg = `*NEW FISHVERSE ORDER — ${order.invoiceNumber}*\nShop: ${order.shopName}\nOrder Type: ${order.orderType}\nCustomer: ${order.customerName} (${order.customerPhone})\nAddress: ${order.deliveryAddress}${
+    order.customerLandmark ? `\nLandmark: ${order.customerLandmark}` : ""
+  }${pinLine}\n\n*Items:*\n${lines}\n\nSubtotal: ₹${order.subtotal}${
+    order.discountAmount > 0 ? `\nOffer (${order.appliedOfferCode}): -₹${order.discountAmount}` : ""
+  }\nDelivery: ₹${order.deliveryFee}\n*Grand Total: ₹${order.grandTotal}*\nPayment Method: ${
+    order.paymentMethod
+  }\nPayment Status: ${order.paymentStatus}${utrLine}`;
+
+  return target
+    ? `https://wa.me/${target}?text=${encodeURIComponent(msg)}`
+    : `https://wa.me/?text=${encodeURIComponent(msg)}`;
+}
+
+export function formatWhatsAppBillUrl(order: MarketplaceOrder, toCustomer = false): string {
+  const lines = order.items
+    .map(
+      (i) =>
+        `• ${i.name} (${i.waterType}, ${i.cutStyle}) - ${(i.weightGrams / 1000).toFixed(
+          2
+        )}kg (~${i.estimatedNetGrams}g net) @ ₹${i.ratePerKg}/kg = ₹${i.lineTotal}`
+    )
+    .join("\n");
+  const target = toCustomer ? toWaMeDigits(order.customerAltWhatsapp || order.customerPhone) : "";
+  const msg = `*${order.shopName} — Invoice ${order.invoiceNumber}*\nOrder Type: ${order.orderType}\nCustomer: ${order.customerName} (${order.customerPhone})\nAddress: ${order.deliveryAddress}\n\n${lines}\n\nSubtotal: ₹${order.subtotal}\nDiscount: -₹${order.discountAmount}\nDelivery: ₹${order.deliveryFee}\n*Grand Total: ₹${order.grandTotal}*\nPayment: ${order.paymentMethod} (${order.paymentStatus})${
+    order.utrNumber ? `\nUTR: ${order.utrNumber}` : ""
+  }\n\nThank you for ordering fresh with FISHVERSE!`;
+  return target
+    ? `https://wa.me/${target}?text=${encodeURIComponent(msg)}`
+    : `https://wa.me/?text=${encodeURIComponent(msg)}`;
+}
 
 export function printOrDownloadBill(order: MarketplaceOrder, shop?: MarketplaceShop) {
-  const win = window.open("", "_blank", "width=820,height=920");
+  const win = window.open("", "_blank", "width=860,height=960");
   if (!win) {
     window.print();
     return;
@@ -17,11 +108,14 @@ export function printOrDownloadBill(order: MarketplaceOrder, shop?: MarketplaceS
       <tr>
         <td style="padding:10px 8px;border-bottom:1px solid #e2e8f0;">
           <strong>${item.name}</strong><br/>
-          <span style="font-size:11px;color:#0f766e;">${item.waterType} • ${item.cutStyle}</span>
+          <span style="font-size:11px;color:#0f766e;">${item.waterType} • ${item.cutStyle}${
+        item.cleaningNote ? ` (${item.cleaningNote})` : ""
+      }</span>
         </td>
-        <td style="padding:10px 8px;border-bottom:1px solid #e2e8f0;text-align:right;">${(
-          item.weightGrams / 1000
-        ).toFixed(2)} kg</td>
+        <td style="padding:10px 8px;border-bottom:1px solid #e2e8f0;text-align:right;">
+          ${(item.weightGrams / 1000).toFixed(2)} kg gross<br/>
+          <span style="font-size:10px;color:#64748b;">~${item.estimatedNetGrams}g net</span>
+        </td>
         <td style="padding:10px 8px;border-bottom:1px solid #e2e8f0;text-align:right;">₹${
           item.ratePerKg
         }</td>
@@ -32,19 +126,23 @@ export function printOrDownloadBill(order: MarketplaceOrder, shop?: MarketplaceS
     )
     .join("");
 
+  const balanceDue = Math.max(0, order.grandTotal - (order.amountPaid || 0));
+
   win.document.write(`<!doctype html>
   <html>
     <head>
       <title>Invoice ${order.invoiceNumber} — ${order.shopName}</title>
       <style>
-        body { font-family: -apple-system, BlinkMacSystemFont, sans-serif; color: #0F2942; padding: 32px; max-width: 720px; margin: 0 auto; }
+        body { font-family: -apple-system, BlinkMacSystemFont, sans-serif; color: #0F2942; padding: 32px; max-width: 760px; margin: 0 auto; }
         .top { display:flex; justify-content:space-between; border-bottom:2px solid #0F2942; padding-bottom:16px; }
         .badge { display:inline-block; padding:4px 10px; border-radius:999px; font-size:11px; font-weight:700; background:${
           order.paymentStatus === "PAID" ? "#dcfce7" : "#ffedd5"
         }; color:${order.paymentStatus === "PAID" ? "#166534" : "#9a3412"}; }
         table { width:100%; border-collapse:collapse; margin-top:20px; font-size:13px; }
         th { background:#f8fafc; text-align:left; padding:10px 8px; border-bottom:1px solid #cbd5e1; font-size:11px; text-transform:uppercase; }
-        .totals { margin-top:18px; width:280px; margin-left:auto; font-size:13px; }
+        .grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:16px; font-size:12px; }
+        .box { background:#f8fafc; padding:12px; border-radius:10px; border:1px solid #e2e8f0; }
+        .totals { margin-top:18px; width:300px; margin-left:auto; font-size:13px; }
         .totals div { display:flex; justify-content:space-between; padding:5px 0; }
         .grand { border-top:2px solid #0F2942; font-size:16px; font-weight:800; margin-top:6px; padding-top:8px !important; }
       </style>
@@ -58,11 +156,13 @@ export function printOrDownloadBill(order: MarketplaceOrder, shop?: MarketplaceS
           }</p>
           <p style="margin:2px 0;font-size:12px;color:#475569;">Phone: ${
             shop?.phone ?? "+91 98400 00000"
-          } • FSSAI: ${shop?.fssaiNumber ?? "12426008001942"}</p>
+          } • FSSAI: ${shop?.fssaiNumber ?? "12426008001942"}${
+    shop?.gstNumber ? ` • GST: ${shop.gstNumber}` : ""
+  }</p>
         </div>
         <div style="text-align:right;">
           <div style="font-size:18px;font-weight:800;">TAX INVOICE</div>
-          <div style="font-size:12px;margin:4px 0;">${order.invoiceNumber}</div>
+          <div style="font-size:12px;margin:4px 0;">${order.invoiceNumber} (${order.orderType})</div>
           <div style="font-size:11px;color:#64748b;">${new Date(order.createdAt).toLocaleString(
             "en-IN"
           )}</div>
@@ -70,19 +170,40 @@ export function printOrDownloadBill(order: MarketplaceOrder, shop?: MarketplaceS
         </div>
       </div>
 
-      <div style="margin-top:16px;font-size:12px;background:#f8fafc;padding:12px;border-radius:10px;">
-        <strong>Billed To:</strong> ${order.customerName} (${order.customerPhone})<br/>
-        <strong>Address:</strong> ${order.deliveryAddress}<br/>
-        <strong>Delivery Slot &amp; ETA:</strong> ${order.deliverySlot} (${
-    order.isWalkIn ? "Counter Pickup" : `${order.detectedEtaMins} mins • ${order.distanceKm} km`
+      <div class="grid">
+        <div class="box">
+          <strong>Billed To:</strong> ${order.customerName}<br/>
+          <strong>Mobile:</strong> ${order.customerPhone}<br/>
+          <strong>Address:</strong> ${order.deliveryAddress}<br/>
+          ${order.customerLandmark ? `<strong>Landmark:</strong> ${order.customerLandmark}<br/>` : ""}
+          ${order.customerMapsUrl ? `<strong>Map Pin:</strong> ${order.customerMapsUrl}<br/>` : ""}
+          <strong>Slot &amp; ETA:</strong> ${order.deliverySlot} (${
+    order.isWalkIn ? "Walk-In" : `${order.detectedEtaMins} mins • ${order.distanceKm} km`
   })
+        </div>
+        <div class="box">
+          <strong>Payment Method:</strong> ${order.paymentMethod}<br/>
+          <strong>Status:</strong> ${order.paymentStatus}<br/>
+          <strong>Paid Amount:</strong> ₹${order.amountPaid || 0}<br/>
+          <strong>Balance Due:</strong> ₹${balanceDue}<br/>
+          ${order.utrNumber ? `<strong>UTR / Ref ID:</strong> ${order.utrNumber}<br/>` : ""}
+          ${order.razorpayPaymentId ? `<strong>Razorpay Payment ID:</strong> ${order.razorpayPaymentId}<br/>` : ""}
+          ${order.razorpayOrderId ? `<strong>Razorpay Order ID:</strong> ${order.razorpayOrderId}<br/>` : ""}
+          ${
+            order.verifiedAt
+              ? `<strong>Verified:</strong> ${new Date(order.verifiedAt).toLocaleString("en-IN")} (${
+                  order.verifiedBy || "Owner"
+                })`
+              : ""
+          }
+        </div>
       </div>
 
       <table>
         <thead>
           <tr>
-            <th>Fish &amp; Cut Style</th>
-            <th style="text-align:right;">Weight</th>
+            <th>Fish &amp; Cut Preference</th>
+            <th style="text-align:right;">Gross / Est. Net</th>
             <th style="text-align:right;">Rate/kg</th>
             <th style="text-align:right;">Total</th>
           </tr>
@@ -100,12 +221,12 @@ export function printOrDownloadBill(order: MarketplaceOrder, shop?: MarketplaceS
             : ""
         }
         <div><span>Delivery Fee</span><span>₹${order.deliveryFee}</span></div>
-        <div><span>GST (Raw Fish 0%)</span><span>₹${order.gstAmount}</span></div>
+        <div><span>GST (Fresh Seafood 0%)</span><span>₹${order.gstAmount}</span></div>
         <div class="grand"><span>Grand Total</span><span>₹${order.grandTotal}</span></div>
       </div>
 
       <p style="margin-top:28px;font-size:11px;color:#64748b;text-align:center;">
-        Powered by FISHVERSE Aqua Marketplace • Freshness Guaranteed
+        Powered by FISHVERSE Aqua Marketplace • fishverse-aqua-marketplace.vercel.app
       </p>
       <script>window.onload = function(){ window.print(); };</script>
     </body>
@@ -113,29 +234,20 @@ export function printOrDownloadBill(order: MarketplaceOrder, shop?: MarketplaceS
   win.document.close();
 }
 
-export function formatWhatsAppBillUrl(order: MarketplaceOrder): string {
-  const lines = order.items
-    .map(
-      (i) =>
-        `• ${i.name} (${i.waterType}, ${i.cutStyle}) - ${(i.weightGrams / 1000).toFixed(
-          2
-        )}kg @ ₹${i.ratePerKg}/kg = ₹${i.lineTotal}`
-    )
-    .join("\n");
-  const msg = `*${order.shopName} — Bill ${order.invoiceNumber}*\nStatus: ${order.paymentStatus}\nCustomer: ${order.customerName}\n\n${lines}\n\nSubtotal: ₹${order.subtotal}\nDiscount: -₹${order.discountAmount}\nDelivery: ₹${order.deliveryFee}\n*Grand Total: ₹${order.grandTotal}*\n\nThank you for ordering with FISHVERSE!`;
-  return `https://wa.me/?text=${encodeURIComponent(msg)}`;
-}
-
 export function InvoiceModal({
   order,
   shop,
   onClose,
+  onPayOrSubmitUtr,
 }: {
   order: MarketplaceOrder | null;
   shop?: MarketplaceShop;
   onClose: () => void;
+  onPayOrSubmitUtr?: (order: MarketplaceOrder) => void;
 }) {
   if (!order) return null;
+
+  const balanceDue = Math.max(0, order.grandTotal - (order.amountPaid || 0));
 
   return (
     <div
@@ -144,14 +256,21 @@ export function InvoiceModal({
       aria-label={`Invoice ${order.invoiceNumber}`}
       className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F2942]/65 p-4 backdrop-blur-sm"
     >
-      <div className="w-full max-w-xl overflow-hidden rounded-3xl bg-white shadow-2xl ring-1 ring-slate-200 max-h-[92dvh] flex flex-col">
+      <div className="w-full max-w-2xl overflow-hidden rounded-3xl bg-white shadow-2xl ring-1 ring-slate-200 max-h-[92dvh] flex flex-col">
         <div className="flex items-center justify-between border-b border-slate-100 bg-[#0F2942] px-6 py-4 text-white">
           <div className="flex items-center gap-3">
             <div className="relative h-9 w-9 overflow-hidden rounded-xl ring-1 ring-white/25">
-              <Image src="/images/fishverse-logo.jpg" alt="FISHVERSE" fill className="object-cover" />
+              <Image
+                src={shop?.coverImage || "/images/fishverse-logo.jpg"}
+                alt={order.shopName}
+                fill
+                className="object-cover"
+              />
             </div>
             <div>
-              <h2 className="font-display text-base font-bold">Invoice {order.invoiceNumber}</h2>
+              <h2 className="font-display text-base font-bold">
+                Invoice {order.invoiceNumber} • {order.orderType}
+              </h2>
               <p className="text-[11px] text-slate-300">{order.shopName}</p>
             </div>
           </div>
@@ -172,15 +291,14 @@ export function InvoiceModal({
               <p className="text-xs text-slate-500">{shop?.address ?? "Chennai, Tamil Nadu"}</p>
               <p className="text-xs text-slate-500">
                 FSSAI: {shop?.fssaiNumber ?? "12426008001942"} • {shop?.phone}
+                {shop?.gstNumber ? ` • GST: ${shop.gstNumber}` : ""}
               </p>
             </div>
             <div className="text-right">
               <span
-                className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-bold ${
-                  order.paymentStatus === "PAID"
-                    ? "bg-emerald-100 text-[#16A34A]"
-                    : "bg-orange-100 text-[#FC8019]"
-                }`}
+                className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-bold ${paymentBadgeClasses(
+                  order.paymentStatus
+                )}`}
               >
                 <CheckCircle2 className="h-3.5 w-3.5" />
                 {order.paymentStatus}
@@ -191,27 +309,102 @@ export function InvoiceModal({
             </div>
           </div>
 
-          <div className="rounded-2xl bg-[#F8FAFC] p-4 ring-1 ring-slate-200/70 text-xs space-y-1">
-            <p>
-              <strong className="text-[#0F2942]">Customer:</strong> {order.customerName} (
-              {order.customerPhone})
-            </p>
-            <p>
-              <strong className="text-[#0F2942]">Delivery Address:</strong> {order.deliveryAddress}
-            </p>
-            <p className="text-[#16A34A] font-semibold">
-              {order.isWalkIn
-                ? "Counter Walk-in Purchase"
-                : `Detected Google Maps ETA: ${order.detectedEtaMins} mins (${order.distanceKm} km) • ${order.deliverySlot}`}
-            </p>
+          {order.rejectionReason && (
+            <div className="rounded-2xl bg-rose-50 p-3.5 ring-1 ring-rose-200 text-xs text-rose-700 flex items-start gap-2">
+              <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+              <div>
+                <p className="font-bold">Payment Verification Note:</p>
+                <p>{order.rejectionReason}</p>
+              </div>
+            </div>
+          )}
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="rounded-2xl bg-[#F8FAFC] p-4 ring-1 ring-slate-200/70 text-xs space-y-1">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                Customer &amp; Delivery
+              </p>
+              <p>
+                <strong className="text-[#0F2942]">Name:</strong> {order.customerName}
+              </p>
+              <p>
+                <strong className="text-[#0F2942]">Phone:</strong> {order.customerPhone}
+              </p>
+              <p>
+                <strong className="text-[#0F2942]">Address:</strong> {order.deliveryAddress}
+              </p>
+              {order.customerLandmark && (
+                <p>
+                  <strong className="text-[#0F2942]">Landmark:</strong> {order.customerLandmark}
+                </p>
+              )}
+              {order.customerMapsUrl && (
+                <a
+                  href={order.customerMapsUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 font-bold text-[#FC8019] hover:underline pt-0.5"
+                >
+                  <MapPin className="h-3 w-3" /> Open Google Maps Pin
+                </a>
+              )}
+              <p className="text-[#16A34A] font-semibold">
+                {order.isWalkIn
+                  ? "Counter Walk-in Purchase"
+                  : `ETA: ${order.detectedEtaMins} mins (${order.distanceKm} km) • ${order.deliverySlot}`}
+              </p>
+            </div>
+
+            <div className="rounded-2xl bg-[#F8FAFC] p-4 ring-1 ring-slate-200/70 text-xs space-y-1">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                Payment Summary
+              </p>
+              <p>
+                <strong className="text-[#0F2942]">Method:</strong> {order.paymentMethod}
+              </p>
+              <p>
+                <strong className="text-[#0F2942]">Paid Amount:</strong> ₹{order.amountPaid || 0}
+              </p>
+              <p>
+                <strong className="text-[#0F2942]">Balance Due:</strong> ₹{balanceDue}
+              </p>
+              {order.utrNumber && (
+                <p className="font-mono">
+                  <strong className="text-[#0F2942] font-sans">UTR / Ref:</strong>{" "}
+                  {order.utrNumber}
+                </p>
+              )}
+              {order.razorpayPaymentId && (
+                <p className="font-mono text-[11px]">
+                  <strong className="text-[#0F2942] font-sans">Razorpay ID:</strong>{" "}
+                  {order.razorpayPaymentId}
+                </p>
+              )}
+              {order.razorpayShortUrl && order.paymentStatus !== "PAID" && (
+                <a
+                  href={order.razorpayShortUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-block font-bold text-blue-600 hover:underline"
+                >
+                  Open Razorpay Payment Link ↗
+                </a>
+              )}
+              {order.verifiedAt && (
+                <p className="text-[11px] text-[#16A34A] font-semibold">
+                  Verified: {new Date(order.verifiedAt).toLocaleString("en-IN")} (
+                  {order.verifiedBy || "Owner"})
+                </p>
+              )}
+            </div>
           </div>
 
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead>
                 <tr className="border-b border-slate-200 text-[10px] uppercase tracking-wider text-slate-500">
-                  <th className="py-2">Fish Item</th>
-                  <th className="py-2 text-right">Weight</th>
+                  <th className="py-2">Fish &amp; Cut Preference</th>
+                  <th className="py-2 text-right">Gross / Net Yield</th>
                   <th className="py-2 text-right">Rate/kg</th>
                   <th className="py-2 text-right">Total</th>
                 </tr>
@@ -223,10 +416,14 @@ export function InvoiceModal({
                       <p className="font-bold text-[#0F2942]">{item.name}</p>
                       <p className="text-[11px] text-slate-500">
                         {item.waterType} • {item.cutStyle}
+                        {item.cleaningNote ? ` (${item.cleaningNote})` : ""}
                       </p>
                     </td>
                     <td className="py-3 text-right font-mono">
-                      {(item.weightGrams / 1000).toFixed(2)} kg
+                      <div>{(item.weightGrams / 1000).toFixed(2)} kg</div>
+                      <div className="text-[10px] text-teal-700">
+                        ~{item.estimatedNetGrams}g net
+                      </div>
                     </td>
                     <td className="py-3 text-right font-mono">₹{item.ratePerKg}</td>
                     <td className="py-3 text-right font-mono font-bold text-[#0F2942]">
@@ -243,16 +440,40 @@ export function InvoiceModal({
               <span>Item Subtotal</span>
               <span className="font-mono">₹{order.subtotal}</span>
             </div>
+            {order.upsellAddons && order.upsellAddons.length > 0 ? (
+              <div className="flex justify-between text-slate-600">
+                <span>Cooking Add-ons ({order.upsellAddons.length})</span>
+                <span className="font-mono">
+                  ₹{order.upsellAddons.reduce((s, a) => s + a.price, 0)}
+                </span>
+              </div>
+            ) : null}
             {order.discountAmount > 0 && (
               <div className="flex justify-between text-[#16A34A] font-semibold">
-                <span>Offer ({order.appliedOfferCode})</span>
+                <span>
+                  Offer / Referral ({order.appliedOfferCode || (order.referralDiscount ? "REFERRAL" : "SAVINGS")})
+                </span>
                 <span className="font-mono">-₹{order.discountAmount}</span>
               </div>
             )}
+            {order.walletUsed ? (
+              <div className="flex justify-between text-emerald-700 font-semibold">
+                <span>Fishverse Wallet Coins</span>
+                <span className="font-mono">-₹{order.walletUsed}</span>
+              </div>
+            ) : null}
             <div className="flex justify-between text-slate-600">
               <span>Delivery Fee</span>
-              <span className="font-mono">₹{order.deliveryFee}</span>
+              <span className="font-mono">
+                {order.deliveryFee === 0 ? "FREE" : `₹${order.deliveryFee}`}
+              </span>
             </div>
+            {order.deliveryTip ? (
+              <div className="flex justify-between text-slate-600">
+                <span>Rider Delivery Tip</span>
+                <span className="font-mono">₹{order.deliveryTip}</span>
+              </div>
+            ) : null}
             <div className="flex justify-between text-slate-600">
               <span>GST (Fresh Seafood 0%)</span>
               <span className="font-mono">₹{order.gstAmount}</span>
@@ -261,17 +482,40 @@ export function InvoiceModal({
               <span>Grand Total</span>
               <span className="font-mono">₹{order.grandTotal}</span>
             </div>
+            <p className="text-[11px] font-semibold text-amber-800 pt-1">
+              Weight-based seafood note: Estimated price, final amount confirmed after weighing.
+            </p>
           </div>
         </div>
 
         <div className="border-t border-slate-100 bg-slate-50 px-6 py-4 flex flex-wrap gap-2 justify-end">
+          {onPayOrSubmitUtr &&
+            (order.paymentStatus === "UNPAID" ||
+              order.paymentStatus === "PENDING" ||
+              order.paymentStatus === "FAILED" ||
+              order.paymentStatus === "PARTIAL" ||
+              order.paymentStatus === "PAYMENT FAILED / RECHECK") && (
+              <button
+                type="button"
+                onClick={() => onPayOrSubmitUtr(order)}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#0F2942] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#193b5c] cursor-pointer"
+              >
+                <QrCode className="h-3.5 w-3.5" /> Pay / Submit UTR
+              </button>
+            )}
+          <Link
+            href={`/track/${encodeURIComponent(order.invoiceNumber)}`}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-teal-700 px-4 py-2.5 text-xs font-bold text-white hover:bg-teal-800"
+          >
+            <Navigation className="h-3.5 w-3.5" /> Track Live Order
+          </Link>
           <a
-            href={formatWhatsAppBillUrl(order)}
+            href={formatCustomerToShopWhatsAppUrl(order, shop)}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-emerald-700"
           >
-            <Share2 className="h-3.5 w-3.5" /> Share Bill on WhatsApp
+            <Share2 className="h-3.5 w-3.5" /> Send Order on Shop WhatsApp
           </a>
           <button
             type="button"
@@ -296,17 +540,54 @@ export function InvoiceModal({
 export function MyBillsModal({
   open,
   onClose,
+  lang = "en",
   orders,
   shops,
+  subscriptions = [],
+  onToggleSubscription,
+  onCreateClaim,
   onOpenInvoice,
+  onPayOrder,
+  onReorder,
 }: {
   open: boolean;
   onClose: () => void;
+  lang?: AppLang;
   orders: MarketplaceOrder[];
   shops: MarketplaceShop[];
+  subscriptions?: CatchSubscription[];
+  onToggleSubscription?: (id: string, status: CatchSubscription["status"]) => Promise<void>;
+  onCreateClaim?: (payload: {
+    orderId: string;
+    issueType: string;
+    description: string;
+    photoUrl?: string;
+  }) => Promise<void>;
   onOpenInvoice: (order: MarketplaceOrder) => void;
+  onPayOrder?: (order: MarketplaceOrder) => void;
+  onReorder?: (order: MarketplaceOrder) => void;
 }) {
+  const t = UI_TEXT[lang];
+  const [lookupInvoice, setLookupInvoice] = useState("");
+  const [lookupPhone, setLookupPhone] = useState("");
+  const [claimOrderId, setClaimOrderId] = useState<string | null>(null);
+  const [claimIssue, setClaimIssue] = useState("Freshness Concern");
+  const [claimDesc, setClaimDesc] = useState("");
+  const [claimPhotoUrl, setClaimPhotoUrl] = useState("");
+  const [claimBusy, setClaimBusy] = useState(false);
+
   if (!open) return null;
+
+  const qInv = lookupInvoice.trim().toUpperCase();
+  const qPhoneDigits = lookupPhone.replace(/\D/g, "").slice(-10);
+
+  const visibleOrders = orders.filter((ord) => {
+    const invOk = qInv ? ord.invoiceNumber.toUpperCase().includes(qInv) : true;
+    const phoneOk = qPhoneDigits
+      ? ord.customerPhone.replace(/\D/g, "").includes(qPhoneDigits)
+      : true;
+    return invOk && phoneOk;
+  });
 
   return (
     <div
@@ -320,7 +601,7 @@ export function MyBillsModal({
           <div className="flex items-center gap-2">
             <FileText className="h-5 w-5 text-[#FC8019]" />
             <h2 className="font-display text-lg font-bold text-[#0F2942]">
-              My Bills &amp; Orders ({orders.length})
+              My Bills &amp; Orders ({visibleOrders.length})
             </h2>
           </div>
           <button
@@ -333,54 +614,194 @@ export function MyBillsModal({
           </button>
         </div>
 
+        {/* Invoice + Phone Verification Filter */}
+        <div className="border-b border-slate-100 bg-slate-50 px-5 py-3 space-y-2">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1">
+            <Search className="h-3 w-3 text-[#FC8019]" /> Find Bill by Invoice No. &amp; Phone
+          </p>
+          <div className="grid grid-cols-2 gap-2">
+            <input
+              value={lookupInvoice}
+              onChange={(e) => setLookupInvoice(e.target.value)}
+              placeholder="Invoice (e.g. FV-INV-2042)"
+              className="rounded-xl bg-white px-3 py-1.5 text-xs text-[#0F2942] ring-1 ring-slate-200"
+            />
+            <input
+              value={lookupPhone}
+              onChange={(e) => setLookupPhone(e.target.value)}
+              placeholder="10-digit Mobile"
+              className="rounded-xl bg-white px-3 py-1.5 text-xs text-[#0F2942] ring-1 ring-slate-200"
+            />
+          </div>
+        </div>
+
         <div className="flex-1 overflow-y-auto p-5 space-y-3 bg-[#F8FAFC]">
-          {orders.length === 0 ? (
+          {visibleOrders.length === 0 ? (
             <p className="py-12 text-center text-sm text-slate-500">
-              No orders placed yet. Add fresh fish to your cart to generate your first bill!
+              No matching bills found. Place an order or adjust Invoice No. / Phone lookup.
             </p>
           ) : (
-            orders.map((ord) => {
+            visibleOrders.map((ord) => {
               const shop = shops.find((s) => s.id === ord.shopId);
+              const needsPayment =
+                ord.paymentStatus === "UNPAID" ||
+                ord.paymentStatus === "PENDING" ||
+                ord.paymentStatus === "FAILED" ||
+                ord.paymentStatus === "PARTIAL" ||
+                ord.paymentStatus === "PAYMENT FAILED / RECHECK";
               return (
                 <div
                   key={ord.id}
                   className="rounded-2xl bg-white p-4 ring-1 ring-slate-200/80 shadow-sm space-y-2.5"
                 >
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-2">
                     <span className="font-mono text-xs font-bold text-[#FC8019]">
                       {ord.invoiceNumber}
                     </span>
                     <span
-                      className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
-                        ord.paymentStatus === "PAID"
-                          ? "bg-emerald-100 text-[#16A34A]"
-                          : "bg-orange-100 text-[#FC8019]"
-                      }`}
+                      className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${paymentBadgeClasses(
+                        ord.paymentStatus
+                      )}`}
                     >
                       {ord.paymentStatus}
                     </span>
                   </div>
-                  <p className="font-display text-sm font-bold text-[#0F2942]">{ord.shopName}</p>
+                  <p className="font-display text-sm font-bold text-[#0F2942]">
+                    {ord.shopName} • {ord.customerName}
+                  </p>
                   <p className="text-xs text-slate-600">
                     {ord.items.map((i) => `${i.name} (${i.weightGrams}g)`).join(", ")}
                   </p>
-                  <div className="flex items-center justify-between pt-2 border-t border-slate-100">
+                  {ord.utrNumber && (
+                    <p className="font-mono text-[10px] text-slate-500">UTR: {ord.utrNumber}</p>
+                  )}
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
                     <div>
                       <span className="font-mono text-sm font-extrabold text-[#0F2942]">
                         ₹{ord.grandTotal}
                       </span>
-                      <span className="ml-2 text-[11px] font-semibold text-[#16A34A]">
-                        {ord.orderStatus}
+                      <span className="ml-2 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-[#16A34A] ring-1 ring-emerald-200">
+                        {getLocalizedOrderStatus(ord.orderStatus, lang)}
                       </span>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => onOpenInvoice(ord)}
-                      className="rounded-xl bg-[#0F2942] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#193b5c] cursor-pointer"
-                    >
-                      View &amp; PDF Bill
-                    </button>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {needsPayment && onPayOrder && (
+                        <button
+                          type="button"
+                          onClick={() => onPayOrder(ord)}
+                          className="min-h-[44px] rounded-xl bg-[#FC8019] px-3 py-1.5 text-[11px] font-bold text-white hover:bg-[#e5700e] cursor-pointer"
+                        >
+                          Pay / UTR
+                        </button>
+                      )}
+                      {onReorder && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onReorder(ord);
+                            onClose();
+                          }}
+                          className="inline-flex min-h-[44px] items-center gap-1 rounded-xl bg-orange-50 px-3 py-1.5 text-[11px] font-bold text-[#FC8019] ring-1 ring-[#FC8019]/25 hover:bg-orange-100 cursor-pointer"
+                        >
+                          <RotateCcw className="h-3 w-3" /> {t.reorder}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => printOrDownloadBill(ord, shop)}
+                        className="inline-flex min-h-[44px] items-center gap-1 rounded-xl bg-slate-100 px-3 py-1.5 text-[11px] font-bold text-[#0F2942] hover:bg-slate-200 cursor-pointer"
+                      >
+                        <Download className="h-3 w-3" /> {t.downloadBill}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onOpenInvoice(ord)}
+                        className="min-h-[44px] rounded-xl bg-[#0F2942] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#193b5c] cursor-pointer"
+                      >
+                        {t.viewPdfBill}
+                      </button>
+                      <Link
+                        href={`/track/${encodeURIComponent(ord.invoiceNumber)}`}
+                        onClick={onClose}
+                        className="inline-flex min-h-[44px] items-center gap-1 rounded-xl bg-teal-50 px-3 py-1.5 text-[11px] font-bold text-teal-800 hover:bg-teal-100"
+                      >
+                        <Navigation className="h-3 w-3" /> {t.trackOrder}
+                      </Link>
+                      {onCreateClaim && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setClaimOrderId(claimOrderId === ord.id ? null : ord.id);
+                            setClaimDesc("");
+                            setClaimPhotoUrl("");
+                          }}
+                          className="inline-flex items-center gap-1 rounded-xl bg-rose-50 px-2.5 py-1.5 text-[11px] font-bold text-rose-700 hover:bg-rose-100 cursor-pointer"
+                        >
+                          <ShieldAlert className="h-3 w-3" /> Quality Guarantee
+                        </button>
+                      )}
+                    </div>
                   </div>
+                  {claimOrderId === ord.id && onCreateClaim && (
+                    <div className="mt-2 rounded-xl bg-rose-50/70 p-3 ring-1 ring-rose-200 space-y-2 text-xs">
+                      <p className="font-bold text-rose-900">
+                        2-Hour Freshness Guarantee Claim
+                      </p>
+                      <select
+                        value={claimIssue}
+                        onChange={(e) => setClaimIssue(e.target.value)}
+                        className="w-full rounded-lg bg-white px-2.5 py-1.5 text-xs ring-1 ring-slate-200"
+                      >
+                        <option value="Freshness Concern">Freshness Concern</option>
+                        <option value="Wrong Cut">Wrong Cut</option>
+                        <option value="Weight Shortage">Weight Shortage</option>
+                        <option value="Spillage / Packing">Spillage / Packing</option>
+                      </select>
+                      <textarea
+                        rows={2}
+                        placeholder="Describe issue for instant replacement or wallet credit..."
+                        value={claimDesc}
+                        onChange={(e) => setClaimDesc(e.target.value)}
+                        className="w-full rounded-lg bg-white px-2.5 py-1.5 text-xs ring-1 ring-slate-200"
+                      />
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={async (e) => {
+                          const file = e.target.files?.[0];
+                          if (!file) return;
+                          const fd = new FormData();
+                          fd.append("file", file);
+                          fd.append("bucket", "quality-claims");
+                          const r = await fetch("/api/media", { method: "POST", body: fd });
+                          const d = await r.json();
+                          if (d.url) setClaimPhotoUrl(d.url);
+                        }}
+                        className="w-full text-[11px] text-slate-600"
+                      />
+                      <button
+                        type="button"
+                        disabled={claimBusy || !claimDesc.trim()}
+                        onClick={async () => {
+                          setClaimBusy(true);
+                          try {
+                            await onCreateClaim({
+                              orderId: ord.id,
+                              issueType: claimIssue,
+                              description: claimDesc,
+                              photoUrl: claimPhotoUrl || undefined,
+                            });
+                            setClaimOrderId(null);
+                          } finally {
+                            setClaimBusy(false);
+                          }
+                        }}
+                        className="w-full rounded-lg bg-rose-600 py-1.5 text-xs font-bold text-white disabled:opacity-50 cursor-pointer"
+                      >
+                        {claimBusy ? "Submitting..." : "Submit Claim to Shop Owner"}
+                      </button>
+                    </div>
+                  )}
                   {shop && (
                     <p className="text-[10px] text-slate-400">
                       ETA: {ord.detectedEtaMins} mins • {ord.deliverySlot}
@@ -389,6 +810,61 @@ export function MyBillsModal({
                 </div>
               );
             })
+          )}
+
+          {subscriptions.length > 0 && (
+            <div className="pt-2 space-y-2">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                <CalendarClock className="h-3.5 w-3.5 text-teal-700" />
+                My Sunday &amp; Weekly Catch Subscriptions
+              </p>
+              {subscriptions.map((sub) => (
+                <div
+                  key={sub.id}
+                  className="rounded-2xl bg-white p-3.5 ring-1 ring-slate-200/80 space-y-2 text-xs"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-bold text-[#0F2942]">{sub.productName}</span>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                        sub.status === "ACTIVE"
+                          ? "bg-emerald-100 text-emerald-800"
+                          : "bg-amber-100 text-amber-800"
+                      }`}
+                    >
+                      {sub.status.replace("_", " ")}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-500">
+                    {(sub.weightGrams / 1000).toFixed(2)}kg {sub.cutStyle} • {sub.frequency} (
+                    {sub.discountPercent}% OFF)
+                  </p>
+                  {onToggleSubscription && (
+                    <div className="flex gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void onToggleSubscription(
+                            sub.id,
+                            sub.status === "ACTIVE" ? "PAUSED" : "ACTIVE"
+                          )
+                        }
+                        className="rounded-lg bg-slate-100 px-2.5 py-1 text-[10px] font-bold text-[#0F2942] cursor-pointer"
+                      >
+                        {sub.status === "ACTIVE" ? "Pause" : "Resume"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void onToggleSubscription(sub.id, "PAUSED")}
+                        className="rounded-lg bg-amber-50 px-2.5 py-1 text-[10px] font-bold text-amber-800 cursor-pointer"
+                      >
+                        Skip Next Delivery
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
           )}
         </div>
       </div>

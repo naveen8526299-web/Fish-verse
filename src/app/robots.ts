@@ -1,0 +1,27 @@
+import type { MetadataRoute } from "next";
+import { LIVE_SITE_URL } from "@/lib/marketplace-types";
+
+export default function robots(): MetadataRoute.Robots {
+  return {
+    rules: [
+      {
+        userAgent: "*",
+        allow: [
+          "/",
+          "/s/",
+          "/shop/",
+          "/platform",
+          "/solutions",
+          "/pricing",
+          "/about",
+          "/contact",
+          "/seafood-intelligence",
+          "/ai-advertising",
+        ],
+        disallow: ["/api/", "/admin", "/dashboard", "/shop-admin", "/track/"],
+      },
+    ],
+    sitemap: `${LIVE_SITE_URL}/sitemap.xml`,
+    host: LIVE_SITE_URL,
+  };
+}

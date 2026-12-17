@@ -1,0 +1,137 @@
+import { NextResponse } from "next/server";
+import { readMarketplace, writeMarketplace } from "@/lib/marketplace";
+import {
+  getRazorpayServerSecrets,
+  makePaymentEvent,
+  proxySupabaseEdgeFunction,
+  razorpayApiRequest,
+} from "@/lib/razorpay-server";
+
+export async function POST(request: Request) {
+  try {
+    const body = (await request.json()) as { order_id?: string; orderId?: string };
+    const orderId = String(body.order_id || body.orderId || "").trim();
+    if (!orderId) {
+      return NextResponse.json({ error: "order_id is required." }, { status: 400 });
+    }
+
+    // Optional proxy to deployed Supabase Edge Function when explicitly enabled
+    const edge = await proxySupabaseEdgeFunction("create-razorpay-order", { order_id: orderId });
+    if (edge.used && edge.status) {
+      return NextResponse.json(edge.data, { status: edge.status });
+    }
+
+    const { keyId, keySecret } = getRazorpayServerSecrets();
+    if (!keyId || !keySecret) {
+      return NextResponse.json(
+        {
+          configured: false,
+          error:
+            "Razorpay server secrets (RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET) are not configured yet. Please pay via Direct Shop UPI / Custom QR.",
+        },
+        { status: 503 }
+      );
+    }
+
+    const state = await readMarketplace();
+    const order = state.orders.find((o) => o.id === orderId);
+    if (!order) {
+      return NextResponse.json({ error: "Order not found." }, { status: 404 });
+    }
+    if (order.paymentStatus === "PAID") {
+      return NextResponse.json({ error: "Order is already PAID." }, { status: 400 });
+    }
+
+    // Authoritative server-side paise calculation (never trust browser amount)
+    const expectedAmountPaise = Math.round(Number(order.grandTotal) * 100);
+    if (expectedAmountPaise < 100) {
+      return NextResponse.json({ error: "Order total must be at least ₹1." }, { status: 400 });
+    }
+
+    const rzpRes = await razorpayApiRequest<{
+      id: string;
+      amount: number;
+      currency: string;
+      error?: { description?: string };
+    }>("/orders", {
+      method: "POST",
+      keyId,
+      keySecret,
+      body: {
+        amount: expectedAmountPaise,
+        currency: "INR",
+        receipt: order.invoiceNumber,
+        notes: {
+          order_id: order.id,
+          shop_id: order.shopId,
+          customer_phone: order.customerPhone,
+        },
+      },
+    });
+
+    if (!rzpRes.ok || !rzpRes.data?.id) {
+      const failEv = makePaymentEvent({
+        orderId: order.id,
+        shopId: order.shopId,
+        invoiceNumber: order.invoiceNumber,
+        eventType: "razorpay_order_create_failed",
+        paymentMethod: "RAZORPAY",
+        status: "FAILED",
+        expectedAmountPaise,
+        receivedAmountPaise: 0,
+        mismatchFlag: false,
+        actor: "create-razorpay-order",
+        notes: rzpRes.data?.error?.description || "Razorpay API rejected order creation.",
+      });
+      await writeMarketplace({
+        ...state,
+        paymentEvents: [failEv, ...state.paymentEvents].slice(0, 200),
+      });
+      return NextResponse.json(
+        { error: rzpRes.data?.error?.description || "Could not create Razorpay order." },
+        { status: 502 }
+      );
+    }
+
+    const updatedOrder = {
+      ...order,
+      paymentMethod: "RAZORPAY" as const,
+      paymentStatus: "UNPAID" as const,
+      expectedAmountPaise,
+      razorpayOrderId: rzpRes.data.id,
+    };
+    const ev = makePaymentEvent({
+      orderId: order.id,
+      shopId: order.shopId,
+      invoiceNumber: order.invoiceNumber,
+      eventType: "razorpay_order_created",
+      paymentMethod: "RAZORPAY",
+      status: "UNPAID",
+      expectedAmountPaise,
+      receivedAmountPaise: 0,
+      mismatchFlag: false,
+      providerRef: rzpRes.data.id,
+      actor: "create-razorpay-order",
+      notes: `Created Razorpay order ${rzpRes.data.id} for ₹${order.grandTotal}`,
+    });
+
+    await writeMarketplace({
+      ...state,
+      orders: state.orders.map((o) => (o.id === order.id ? updatedOrder : o)),
+      paymentEvents: [ev, ...state.paymentEvents].slice(0, 200),
+    });
+
+    return NextResponse.json({
+      configured: true,
+      key_id: keyId,
+      razorpay_order_id: rzpRes.data.id,
+      amount: expectedAmountPaise,
+      currency: "INR",
+      customer_name: order.customerName,
+      customer_phone: order.customerPhone,
+      invoice_number: order.invoiceNumber,
+    });
+  } catch {
+    return NextResponse.json({ error: "Invalid request payload." }, { status: 400 });
+  }
+}

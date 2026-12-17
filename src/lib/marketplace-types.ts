@@ -4,8 +4,167 @@ export type DiscountType = "percent" | "flat" | "free_delivery";
 export type OrderStatus =
   | "Order Received"
   | "Cleaning & Cutting"
+  | "Sealed & Ready"
   | "Out for Delivery"
   | "Delivered";
+
+export type PaymentMethod = "UPI_QR" | "RAZORPAY" | "RAZORPAY_LINK" | "COD" | "PAYMENT_LINK";
+export type PaymentStatus =
+  | "UNPAID"
+  | "PENDING_VERIFICATION"
+  | "PAID"
+  | "FAILED"
+  | "PARTIAL"
+  | "REFUNDED"
+  | "COD"
+  | "PENDING VERIFICATION"
+  | "PAYMENT FAILED / RECHECK"
+  | "PENDING";
+
+export type DeliveryProvider =
+  | "OWN_RIDER"
+  | "RAPIDO_PARCEL"
+  | "PORTER_2W"
+  | "SHIPROCKET_QUICK";
+
+export type DeliveryBookingStatus =
+  | "PENDING"
+  | "SEARCHING_RIDER"
+  | "RIDER_ASSIGNED"
+  | "PICKED_UP"
+  | "IN_TRANSIT"
+  | "DELIVERED"
+  | "CANCELLED"
+  | "FAILED_NO_RIDER";
+
+export interface DeliverySettings {
+  shopId: string;
+  band1MaxKm: number;
+  band1Provider: DeliveryProvider;
+  band2MaxKm: number;
+  band2Waterfall: DeliveryProvider[];
+  band2FallbackSeconds: number;
+  band3MaxKm: number;
+  band3Mode: "SCHEDULED_BATCH" | "PICKUP_ONLY";
+  providerMode: "LIVE_API" | "MANUAL_SMART";
+  feeMode: "LIVE_QUOTE" | "SHOP_RATE" | "FREE_DELIVERY";
+  disableCodFor3pl: boolean;
+  autoBookTrigger: "MANUAL" | "ON_ACCEPT" | "ON_PACKED";
+  prepaidWalletBalance: number;
+}
+
+export interface DeliveryBooking {
+  id: string;
+  orderId: string;
+  invoiceNumber: string;
+  shopId: string;
+  provider: DeliveryProvider;
+  bookingStatus: DeliveryBookingStatus;
+  quotedFare: number;
+  finalFare: number;
+  pickupLat: number;
+  pickupLng: number;
+  pickupAddress: string;
+  dropLat: number;
+  dropLng: number;
+  dropAddress: string;
+  riderName?: string;
+  riderPhone?: string;
+  vehicleNumber?: string;
+  pickupOtp: string;
+  dropOtp: string;
+  externalBookingId?: string;
+  liveTrackingUrl?: string;
+  sealedParcelPhotoUrl?: string;
+  cancellationReason?: string;
+  bookedAt: string;
+  pickedUpAt?: string;
+  deliveredAt?: string;
+}
+
+export interface DeliveryEventLog {
+  id: string;
+  bookingId: string;
+  orderId: string;
+  shopId: string;
+  provider: DeliveryProvider;
+  eventType: string;
+  bookingStatus: DeliveryBookingStatus;
+  notes: string;
+  createdAt: string;
+}
+
+export interface ParcelChecklist {
+  doubleSealedPouch: boolean;
+  iceGelPack: boolean;
+  weightStickerAndBill: boolean;
+}
+
+export interface WholesaleProfitBatch {
+  id: string;
+  shopId: string;
+  batchDate: string;
+  fishName: string;
+  boughtKg: number;
+  wholesaleCostPerKg: number;
+  icePackagingCost: number;
+  wastageKg: number;
+  createdAt: string;
+}
+
+export interface FreshnessClaim {
+  id: string;
+  orderId: string;
+  shopId: string;
+  invoiceNumber: string;
+  customerName: string;
+  customerPhone: string;
+  issueType: string;
+  notes: string;
+  photoUrl?: string;
+  status: "OPEN" | "REPLACED" | "WALLET_CREDITED" | "CLOSED";
+  creditAmount: number;
+  createdAt: string;
+}
+
+export interface BulkInquiry {
+  id: string;
+  shopId: string;
+  businessName: string;
+  contactName: string;
+  contactPhone: string;
+  estimatedKg: number;
+  fishRequirements: string;
+  eventDate?: string;
+  quotedTotal?: number;
+  status: "NEW" | "QUOTED" | "CONVERTED";
+  createdAt: string;
+}
+
+export interface CatchSubscription {
+  id: string;
+  shopId: string;
+  customerName: string;
+  customerPhone: string;
+  productId: string;
+  productName: string;
+  cutStyle: string;
+  weightGrams: number;
+  frequency: "Every Sunday" | "Twice a Week" | "Weekly";
+  discountPercent: number;
+  status: "ACTIVE" | "PAUSED";
+  nextDeliveryDate: string;
+  createdAt: string;
+}
+
+export interface StockAlertRequest {
+  id: string;
+  shopId: string;
+  productId: string;
+  productName: string;
+  customerPhone: string;
+  createdAt: string;
+}
 
 export interface MarketplaceShop {
   id: string;
@@ -16,21 +175,42 @@ export interface MarketplaceShop {
   specialistType: SpecialistType;
   coverImage: string;
   address: string;
+  landmark: string;
   city: string;
+  pincode: string;
   lat: number;
   lng: number;
   mapsUrl: string;
   phone: string;
   whatsapp: string;
   fssaiNumber: string;
+  gstNumber?: string;
   upiId: string;
+  upiPayeeName: string;
+  upiBankNote?: string;
+  upiEnabled: boolean;
+  customQrUrl?: string;
+  razorpayEnabled: boolean;
+  razorpayMode: "test" | "live";
+  razorpayKeyId?: string;
+  codEnabled: boolean;
+  codMaxLimit?: number;
   accentColor: string;
   hours: string;
   isOpen: boolean;
+  deliveryEnabled?: boolean;
+  isVerified?: boolean;
+  isSample?: boolean;
+  rushModeUntil?: string;
+  hourlySlotCap: number;
   rating: number;
   reviewCount: number;
+  maxDeliveryRadiusKm: number;
   deliveryBaseFee: number;
   deliveryPerKmFee: number;
+  freeDeliveryMinBill: number;
+  expressEtaNote: string;
+  slotTimings: string;
 }
 
 export interface MarketplaceProduct {
@@ -40,15 +220,19 @@ export interface MarketplaceProduct {
   tamilName: string;
   waterType: WaterType;
   categoryTags: string[];
+  catchOrigin?: string;
+  caughtTimeNote?: string;
   pricePerKg: number;
   stockGrams: number;
   inStock: boolean;
   caughtToday: boolean;
+  isMarinated?: boolean;
   rating: number;
   ratingCount: number;
   description: string;
   cutOptions: string[];
   imageUrl: string;
+  isSample?: boolean;
 }
 
 export interface MarketplaceOffer {
@@ -70,33 +254,85 @@ export interface OrderLineItem {
   name: string;
   waterType: WaterType;
   cutStyle: string;
+  cleaningNote?: string;
   weightGrams: number;
+  estimatedNetGrams: number;
+  netYieldPercent: number;
   ratePerKg: number;
   lineTotal: number;
+}
+
+export interface CustomerSavedAddress {
+  id: string;
+  customerPhone: string;
+  label: "Home" | "Work" | "Other";
+  houseNo: string;
+  street: string;
+  landmark: string;
+  instructions?: string;
+  fullAddress: string;
+  lat: number;
+  lng: number;
+  mapsUrl: string;
+  isDefault?: boolean;
+  createdAt: string;
 }
 
 export interface MarketplaceOrder {
   id: string;
   invoiceNumber: string;
+  orderType: "Delivery" | "Walk-In" | "Pickup";
   shopId: string;
   shopName: string;
   customerName: string;
   customerPhone: string;
+  customerAltWhatsapp?: string;
   deliveryAddress: string;
+  customerHouseNo?: string;
+  customerStreet?: string;
+  customerLandmark?: string;
+  customerInstructions?: string;
+  customerAddressLabel?: "Home" | "Work" | "Other";
+  customerLat?: number;
+  customerLng?: number;
+  customerMapsUrl?: string;
   distanceKm: number;
   detectedEtaMins: number;
   deliverySlot: string;
   items: OrderLineItem[];
+  upsellAddons?: Array<{ id: string; name: string; price: number }>;
   subtotal: number;
   discountAmount: number;
+  referralDiscount?: number;
+  walletUsed?: number;
+  deliveryTip?: number;
   appliedOfferCode?: string;
   deliveryFee: number;
   gstAmount: number;
   grandTotal: number;
-  paymentMethod: "PAYMENT_LINK" | "COD";
-  paymentStatus: "PAID" | "COD" | "PENDING";
+  paymentMethod: PaymentMethod;
+  paymentStatus: PaymentStatus;
   paymentLinkUrl: string;
+  expectedAmountPaise: number;
+  paidAmountPaise: number;
+  razorpayOrderId?: string;
+  razorpayPaymentLinkId?: string;
+  razorpayShortUrl?: string;
+  razorpaySignature?: string;
+  utrNumber?: string;
+  claimedPaidAmount?: number;
+  amountPaid: number;
+  paymentProofUrl?: string;
+  razorpayPaymentId?: string;
+  verifiedBy?: string;
+  verifiedAt?: string;
+  rejectionReason?: string;
   orderStatus: OrderStatus;
+  parcelChecklist?: ParcelChecklist;
+  sealedParcelPhotoUrl?: string;
+  freshnessRating?: number;
+  cuttingRating?: number;
+  speedRating?: number;
   isWalkIn?: boolean;
   createdAt: string;
 }
@@ -108,9 +344,13 @@ export interface MarketplaceReview {
   productName?: string;
   customerName: string;
   rating: number;
+  freshnessRating?: number;
+  cuttingRating?: number;
+  speedRating?: number;
   tags: string[];
   comment: string;
   verifiedBuyer: boolean;
+  isSample?: boolean;
   createdAt: string;
 }
 
@@ -122,6 +362,23 @@ export interface OwnerAccount {
   passwordHash: string;
 }
 
+export interface PaymentEventLog {
+  id: string;
+  orderId: string;
+  shopId: string;
+  invoiceNumber?: string;
+  eventType: string;
+  paymentMethod?: PaymentMethod | string;
+  status: string;
+  expectedAmountPaise: number;
+  receivedAmountPaise: number;
+  mismatchFlag: boolean;
+  providerRef?: string;
+  actor: string;
+  notes?: string;
+  createdAt: string;
+}
+
 export interface MarketplaceState {
   updatedAt: string;
   shops: MarketplaceShop[];
@@ -130,6 +387,139 @@ export interface MarketplaceState {
   orders: MarketplaceOrder[];
   reviews: MarketplaceReview[];
   owners: OwnerAccount[];
+  addresses: CustomerSavedAddress[];
+  paymentEvents: PaymentEventLog[];
+  deliverySettings: DeliverySettings[];
+  deliveryBookings: DeliveryBooking[];
+  deliveryEvents: DeliveryEventLog[];
+  wholesaleBatches: WholesaleProfitBatch[];
+  freshnessClaims: FreshnessClaim[];
+  bulkInquiries: BulkInquiry[];
+  subscriptions: CatchSubscription[];
+  stockAlerts: StockAlertRequest[];
+}
+
+export interface PublicMarketplaceSnapshot {
+  shops: MarketplaceShop[];
+  products: MarketplaceProduct[];
+  offers: MarketplaceOffer[];
+  orders: MarketplaceOrder[];
+  reviews: MarketplaceReview[];
+  addresses: CustomerSavedAddress[];
+  deliverySettings: DeliverySettings[];
+  subscriptions: CatchSubscription[];
+}
+
+export const LIVE_SITE_URL = "https://fishverse-aqua-marketplace.vercel.app";
+
+export const CART_UPSELL_ADDONS = [
+  { id: "addon-masala", name: "Homemade Fish Fry Masala (100g)", price: 40 },
+  { id: "addon-tamarind", name: "Tamarind & Kulambu Curry Pack", price: 35 },
+  { id: "addon-ice", name: "Extra Food-Grade Ice Gel Pack", price: 20 },
+  { id: "addon-banana-leaf", name: "Fresh Banana Leaf Wrap (2 pcs)", price: 15 },
+  { id: "addon-lemon-onion", name: "Lemon + Small Shallots Combo", price: 30 },
+] as const;
+
+export const PROVIDER_DISPLAY: Record<
+  DeliveryProvider,
+  { label: string; short: string; badgeClass: string }
+> = {
+  OWN_RIDER: {
+    label: "Own Shop Rider",
+    short: "Own Rider",
+    badgeClass: "bg-emerald-100 text-[#16A34A]",
+  },
+  RAPIDO_PARCEL: {
+    label: "Rapido Parcel",
+    short: "Rapido",
+    badgeClass: "bg-amber-100 text-amber-800",
+  },
+  PORTER_2W: {
+    label: "Porter 2-Wheeler",
+    short: "Porter 2W",
+    badgeClass: "bg-blue-100 text-blue-800",
+  },
+  SHIPROCKET_QUICK: {
+    label: "Shiprocket Quick",
+    short: "Shiprocket",
+    badgeClass: "bg-purple-100 text-purple-800",
+  },
+};
+
+/** Validates an Indian 10-digit mobile number and returns raw 10 digits or null. */
+export function extractIndian10Digits(input: string): string | null {
+  const digits = input.replace(/\D/g, "");
+  if (digits.length === 10 && /^[6-9]/.test(digits)) return digits;
+  if (digits.length === 12 && digits.startsWith("91") && /^[6-9]/.test(digits.slice(2))) {
+    return digits.slice(2);
+  }
+  if (digits.length === 11 && digits.startsWith("0") && /^[6-9]/.test(digits.slice(1))) {
+    return digits.slice(1);
+  }
+  return null;
+}
+
+export function formatIndianPhone(input: string): string {
+  const ten = extractIndian10Digits(input);
+  if (!ten) return input.trim();
+  return `+91 ${ten.slice(0, 5)} ${ten.slice(5)}`;
+}
+
+export function toWaMeDigits(input: string): string {
+  const ten = extractIndian10Digits(input);
+  if (ten) return `91${ten}`;
+  const digits = input.replace(/\D/g, "");
+  return digits.startsWith("91") ? digits : `91${digits}`;
+}
+
+export function parseGoogleMapsCoords(
+  urlOrText: string
+): { lat: number; lng: number; mapsUrl: string } | null {
+  const text = urlOrText.trim();
+  if (!text) return null;
+
+  const patterns = [
+    /@(-?\d+\.\d+),(-?\d+\.\d+)/,
+    /[?&](?:q|ll|destination)=(-?\d+\.\d+),(-?\d+\.\d+)/,
+    /!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/,
+    /^(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)$/,
+  ];
+
+  for (const re of patterns) {
+    const m = text.match(re);
+    if (m) {
+      const lat = Number(m[1]);
+      const lng = Number(m[2]);
+      if (Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180) {
+        const mapsUrl = text.startsWith("http")
+          ? text
+          : `https://maps.google.com/?q=${lat.toFixed(6)},${lng.toFixed(6)}`;
+        return { lat, lng, mapsUrl };
+      }
+    }
+  }
+  return null;
+}
+
+export function estimateNetYield(
+  cutStyle: string,
+  grossGrams: number
+): { netGrams: number; yieldPercent: number } {
+  const lower = cutStyle.toLowerCase();
+  let yieldPercent = 72;
+  if (lower.includes("boneless") || lower.includes("fillet")) {
+    yieldPercent = 58;
+  } else if (lower.includes("head") || lower.includes("whole")) {
+    yieldPercent = 82;
+  } else if (lower.includes("fry") || lower.includes("steak") || lower.includes("marinat")) {
+    yieldPercent = 75;
+  } else if (lower.includes("prawn") || lower.includes("devein")) {
+    yieldPercent = 65;
+  }
+  return {
+    yieldPercent,
+    netGrams: Math.round((grossGrams * yieldPercent) / 100),
+  };
 }
 
 export function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
@@ -141,15 +531,73 @@ export function haversineKm(lat1: number, lng1: number, lat2: number, lng2: numb
     Math.cos((lat1 * Math.PI) / 180) *
       Math.cos((lat2 * Math.PI) / 180) *
       Math.sin(dLng / 2) ** 2;
-  const d = R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-  return Math.max(0.8, Number(d.toFixed(1)));
+  const straightKm = R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  const roadKm = straightKm * 1.22;
+  return Math.max(0.6, Number(roadKm.toFixed(1)));
 }
 
-export function calculateEtaAndFee(shop: MarketplaceShop, userLat: number, userLng: number) {
+export function calculateEtaAndFee(
+  shop: MarketplaceShop,
+  userLat: number,
+  userLng: number,
+  subtotal = 0
+) {
   const distanceKm = haversineKm(userLat, userLng, shop.lat, shop.lng);
-  const etaMins = Math.min(65, Math.max(16, Math.round(14 + distanceKm * 4.5)));
-  const deliveryFee = Math.round(
-    shop.deliveryBaseFee + Math.max(0, distanceKm - 1) * shop.deliveryPerKmFee
-  );
-  return { distanceKm, etaMins, deliveryFee };
+  if (shop.deliveryEnabled === false) {
+    return {
+      distanceKm,
+      etaMins: 0,
+      deliveryFee: 0,
+      outOfZone: true,
+      freeDeliveryApplied: false,
+      pickupOnly: true,
+    };
+  }
+  const etaMins = Math.min(75, Math.max(16, Math.round(14 + distanceKm * 4.2)));
+  const maxRadius = shop.maxDeliveryRadiusKm || 12;
+  const outOfZone = distanceKm > maxRadius;
+  const freeMin = shop.freeDeliveryMinBill || 0;
+  const freeDeliveryApplied = freeMin > 0 && subtotal >= freeMin;
+  const deliveryFee = freeDeliveryApplied
+    ? 0
+    : Math.round(shop.deliveryBaseFee + Math.max(0, distanceKm - 1) * shop.deliveryPerKmFee);
+  return { distanceKm, etaMins, deliveryFee, outOfZone, freeDeliveryApplied, pickupOnly: false };
+}
+
+export function recommendProviderForDistance(
+  distanceKm: number,
+  settings?: DeliverySettings
+): { band: "BAND_1" | "BAND_2" | "BAND_3"; provider: DeliveryProvider; requiresPrepaid: boolean } {
+  const s = settings ?? {
+    shopId: "",
+    band1MaxKm: 2,
+    band1Provider: "OWN_RIDER" as DeliveryProvider,
+    band2MaxKm: 8,
+    band2Waterfall: ["RAPIDO_PARCEL", "PORTER_2W", "SHIPROCKET_QUICK"] as DeliveryProvider[],
+    band2FallbackSeconds: 90,
+    band3MaxKm: 15,
+    band3Mode: "SCHEDULED_BATCH" as const,
+    providerMode: "MANUAL_SMART" as const,
+    feeMode: "SHOP_RATE" as const,
+    disableCodFor3pl: true,
+    autoBookTrigger: "MANUAL" as const,
+    prepaidWalletBalance: 1500,
+  };
+
+  if (distanceKm <= s.band1MaxKm) {
+    return { band: "BAND_1", provider: s.band1Provider, requiresPrepaid: false };
+  }
+  if (distanceKm <= s.band2MaxKm) {
+    const provider = s.band2Waterfall[0] || "RAPIDO_PARCEL";
+    return {
+      band: "BAND_2",
+      provider,
+      requiresPrepaid: s.disableCodFor3pl && provider !== "OWN_RIDER",
+    };
+  }
+  return {
+    band: "BAND_3",
+    provider: s.band2Waterfall[1] || "PORTER_2W",
+    requiresPrepaid: s.disableCodFor3pl,
+  };
 }

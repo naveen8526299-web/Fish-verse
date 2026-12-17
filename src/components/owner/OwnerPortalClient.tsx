@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { toast } from "sonner";
@@ -9,7 +9,6 @@ import {
   Fish,
   Tag,
   Sparkles,
-  Settings,
   LogOut,
   ExternalLink,
   Plus,
@@ -17,20 +16,62 @@ import {
   Download,
   Share2,
   Printer,
-  CheckCircle2,
   Lock,
   ShoppingBag,
+  ShieldCheck,
+  MapPin,
+  Wallet,
+  Truck,
+  TrendingUp,
+  ChefHat,
+  PauseCircle,
+  PlayCircle,
+  Megaphone,
+  Volume2,
+  VolumeX,
+  Bike,
+  Clock,
 } from "lucide-react";
 import type {
+  BulkInquiry,
+  DeliveryBooking,
+  DeliveryEventLog,
+  DeliverySettings,
   DiscountType,
+  FreshnessClaim,
   MarketplaceOffer,
   MarketplaceOrder,
   MarketplaceProduct,
   MarketplaceShop,
   OrderStatus,
+  PaymentEventLog,
   WaterType,
+  WholesaleProfitBatch,
 } from "@/lib/marketplace-types";
-import { InvoiceModal } from "@/components/marketplace/InvoiceAndBillsModal";
+import {
+  extractIndian10Digits,
+  LIVE_SITE_URL,
+  PROVIDER_DISPLAY,
+  toWaMeDigits,
+} from "@/lib/marketplace-types";
+import {
+  formatWhatsAppBillUrl,
+  InvoiceModal,
+  paymentBadgeClasses,
+} from "@/components/marketplace/InvoiceAndBillsModal";
+import {
+  OwnerPaymentSettingsTab,
+  OwnerShopLocationTab,
+  OwnerVerifyPaymentsTab,
+} from "./OwnerV2Panels";
+import {
+  MorningCatchBroadcastModal,
+  OwnerBulkAndClaimsTab,
+  OwnerDeliveryPartnersTab,
+  OwnerProfitLedgerTab,
+  ParcelGateAndDispatchModal,
+  printCuttingStationSlip,
+} from "./OwnerDeliveryAndProfitPanels";
 
 interface OwnerUser {
   id: string;
@@ -39,7 +80,17 @@ interface OwnerUser {
   email: string;
 }
 
-type OwnerTab = "orders" | "rates" | "offers" | "poster" | "customizer";
+type OwnerTab =
+  | "orders"
+  | "delivery"
+  | "profit"
+  | "leads"
+  | "verify"
+  | "rates"
+  | "offers"
+  | "poster"
+  | "location"
+  | "payments";
 type PosterTemplate = "ocean_blue" | "coral_flash" | "golden_feast";
 
 const PRESET_PHOTOS = [
@@ -102,7 +153,21 @@ export function OwnerPortalClient() {
   const [products, setProducts] = useState<MarketplaceProduct[]>([]);
   const [offers, setOffers] = useState<MarketplaceOffer[]>([]);
   const [orders, setOrders] = useState<MarketplaceOrder[]>([]);
+  const [paymentEvents, setPaymentEvents] = useState<PaymentEventLog[]>([]);
+  const [deliverySettingsList, setDeliverySettingsList] = useState<DeliverySettings[]>([]);
+  const [deliveryBookings, setDeliveryBookings] = useState<DeliveryBooking[]>([]);
+  const [deliveryEvents, setDeliveryEvents] = useState<DeliveryEventLog[]>([]);
+  const [wholesaleBatches, setWholesaleBatches] = useState<WholesaleProfitBatch[]>([]);
+  const [freshnessClaims, setFreshnessClaims] = useState<FreshnessClaim[]>([]);
+  const [bulkInquiries, setBulkInquiries] = useState<BulkInquiry[]>([]);
+  const [dispatchModalOrder, setDispatchModalOrder] = useState<MarketplaceOrder | null>(null);
+  const [broadcastOpen, setBroadcastOpen] = useState(false);
+  const [audioDingOn, setAudioDingOn] = useState(true);
+  const audioDingRef = useRef(true);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const prevOrderCountRef = useRef<number | null>(null);
   const [invoiceOrder, setInvoiceOrder] = useState<MarketplaceOrder | null>(null);
+  const [creatingLinkOrderId, setCreatingLinkOrderId] = useState<string | null>(null);
 
   // Add New Fish Form
   const [newFishName, setNewFishName] = useState("");
@@ -116,7 +181,8 @@ export function OwnerPortalClient() {
   const [posProductId, setPosProductId] = useState("");
   const [posWeightGrams, setPosWeightGrams] = useState(500);
   const [posCutStyle, setPosCutStyle] = useState("Curry Cut");
-  const [posPhone, setPosPhone] = useState("+91 98400 11223");
+  const [posCustomerName, setPosCustomerName] = useState("Walk-in Buyer");
+  const [posPhone, setPosPhone] = useState("9840011223");
 
   // Offer Creator
   const [offerTitle, setOfferTitle] = useState("Early Morning Catch 15% OFF");
@@ -139,13 +205,40 @@ export function OwnerPortalClient() {
 
   const loadMarketplace = useCallback(
     async (targetShopId?: string) => {
-      const res = await fetch("/api/marketplace", { cache: "no-store" });
+      const res = await fetch("/api/marketplace?scope=owner", { cache: "no-store" });
       if (!res.ok) return;
       const data = await res.json();
       setShops(data.shops || []);
       setProducts(data.products || []);
       setOffers(data.offers || []);
       setOrders(data.orders || []);
+      setPaymentEvents(data.paymentEvents || []);
+      setDeliverySettingsList(data.deliverySettings || []);
+      setDeliveryBookings(data.deliveryBookings || []);
+      setDeliveryEvents(data.deliveryEvents || []);
+      setWholesaleBatches(data.wholesaleBatches || []);
+      setFreshnessClaims(data.freshnessClaims || []);
+      setBulkInquiries(data.bulkInquiries || []);
+      setNowMs(Date.now());
+
+      const nextCount = Array.isArray(data.orders) ? data.orders.length : 0;
+      if (prevOrderCountRef.current !== null && nextCount > prevOrderCountRef.current && audioDingRef.current) {
+        try {
+          const ctx = new AudioContext();
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(880, ctx.currentTime);
+          gain.gain.setValueAtTime(0.08, ctx.currentTime);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start();
+          osc.stop(ctx.currentTime + 0.18);
+        } catch {
+          // Ignore AudioContext restriction
+        }
+      }
+      prevOrderCountRef.current = nextCount;
 
       const sid = targetShopId || owner?.shopId;
       if (sid) {
@@ -328,12 +421,17 @@ export function OwnerPortalClient() {
               type="button"
               disabled={authBusy}
               onClick={handleDemoLogin}
-              className="w-full rounded-2xl bg-[#FC8019] py-3 text-sm font-extrabold text-white shadow-md hover:bg-[#e8700d] cursor-pointer"
+              className="w-full min-h-[44px] rounded-2xl bg-[#FC8019] py-3 text-sm font-extrabold text-white shadow-md hover:bg-[#e8700d] cursor-pointer"
             >
               Demo Owner Login (1-Click Testing)
             </button>
+            <div className="rounded-xl bg-slate-50 p-3 text-[11px] text-slate-600 ring-1 ring-slate-200 space-y-1">
+              <p className="font-bold text-[#0F2942]">Multi-Tenant Owner Test Accounts (pw: fishverse123):</p>
+              <p>• Shop 1 (Marina Fresh Catch): <code className="font-mono">owner@marinafresh.in</code></p>
+              <p>• Shop 2 (Cauvery Dam Fresh): <code className="font-mono">owner@cauverydam.in</code></p>
+            </div>
             <p className="text-[11px] text-center text-slate-400 flex items-center justify-center gap-1">
-              <Lock className="h-3 w-3" /> Local session &amp; persistence (Supabase Auth ready)
+              <Lock className="h-3 w-3" /> Strict shop-scoped session isolation active
             </p>
           </div>
         </div>
@@ -345,8 +443,72 @@ export function OwnerPortalClient() {
   const myProducts = products.filter((p) => p.shopId === myShop?.id);
   const myOffers = offers.filter((o) => o.shopId === myShop?.id);
   const myOrders = orders.filter((o) => o.shopId === myShop?.id);
+  const myEvents = paymentEvents.filter((e) => e.shopId === myShop?.id);
+  const myDeliverySettings = deliverySettingsList.find((d) => d.shopId === myShop?.id);
+  const myBookings = deliveryBookings.filter((b) => b.shopId === myShop?.id);
+  const myDeliveryEvents = deliveryEvents.filter((e) => e.shopId === myShop?.id);
+  const myBatches = wholesaleBatches.filter((b) => b.shopId === myShop?.id);
+  const myClaims = freshnessClaims.filter((c) => c.shopId === myShop?.id);
+  const myInquiries = bulkInquiries.filter((q) => q.shopId === myShop?.id);
+  const isRushActive = Boolean(
+    myShop?.rushModeUntil && new Date(myShop.rushModeUntil).getTime() > nowMs
+  );
   const todaysSales = myOrders.reduce((s, o) => s + o.grandTotal, 0);
   const topCatch = myProducts[0]?.name ?? "Vanjaram";
+
+  const handleToggleRushMode = async () => {
+    if (!myShop) return;
+    const res = await fetch("/api/marketplace", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "toggle_rush_mode",
+        shopId: myShop.id,
+        pause: !isRushActive,
+        minutes: 30,
+      }),
+    });
+    const data = await res.json();
+    if (res.ok && Array.isArray(data.shops)) {
+      setShops(data.shops);
+      notifyStorefront();
+      toast.info(
+        !isRushActive
+          ? "Rush Mode Active: Online orders paused for 30 mins."
+          : "Rush Mode Resumed: Accepting live orders!"
+      );
+    }
+  };
+
+  const handleGenerateRazorpayLink = async (ord: MarketplaceOrder) => {
+    setCreatingLinkOrderId(ord.id);
+    try {
+      const res = await fetch("/api/razorpay/payment-link", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ order_id: ord.id }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.info(
+          data.error ||
+            "Add Razorpay server secrets in Vercel/Supabase to enable Razorpay Links — use UPI QR Reminder meanwhile."
+        );
+        return;
+      }
+      if (Array.isArray(data.orders)) {
+        setOrders(data.orders);
+      } else if (data.order) {
+        setOrders((prev) => prev.map((o) => (o.id === ord.id ? data.order : o)));
+      }
+      notifyStorefront();
+      toast.success(`Razorpay Payment Link created for ${ord.invoiceNumber}!`);
+    } catch {
+      toast.error("Network error generating Razorpay link.");
+    } finally {
+      setCreatingLinkOrderId(null);
+    }
+  };
 
   const updateOrderStatus = async (orderId: string, orderStatus: OrderStatus) => {
     const res = await fetch("/api/marketplace", {
@@ -357,34 +519,55 @@ export function OwnerPortalClient() {
     const data = await res.json();
     if (res.ok) {
       setOrders(data.orders);
+      if (Array.isArray(data.deliveryBookings)) {
+        setDeliveryBookings(data.deliveryBookings);
+      }
+      if (Array.isArray(data.deliveryEvents)) {
+        setDeliveryEvents(data.deliveryEvents);
+      }
       notifyStorefront();
-      toast.success(`Order moved to "${orderStatus}"`);
+      toast.success(
+        data.autoBookedBooking
+          ? `Order moved to "${orderStatus}" & rider auto-dispatched!`
+          : `Order moved to "${orderStatus}"`
+      );
     }
   };
 
   const generateWalkInPosBill = async () => {
     if (!myShop || !posProductId) return;
+    if (posCustomerName.trim().length < 2) {
+      toast.error("Please enter customer full name for walk-in billing.");
+      return;
+    }
+    const cleanDigits = extractIndian10Digits(posPhone);
+    if (!cleanDigits) {
+      toast.error("Please enter a valid 10-digit mobile / WhatsApp number.");
+      return;
+    }
     const res = await fetch("/api/marketplace", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         action: "create_order",
         shopId: myShop.id,
-        customerName: "Walk-in Counter Buyer",
-        customerPhone: posPhone,
-        paymentMethod: "PAYMENT_LINK",
-        paymentConfirmed: false,
+        orderType: "Walk-In",
+        customerName: posCustomerName.trim(),
+        customerPhone: cleanDigits,
+        paymentMethod: "UPI_QR",
         isWalkIn: true,
         items: [{ productId: posProductId, cutStyle: posCutStyle, weightGrams: posWeightGrams }],
       }),
     });
     const data = await res.json();
-    if (res.ok) {
-      setOrders((prev) => [data.order, ...prev]);
-      setInvoiceOrder(data.order);
-      notifyStorefront();
-      toast.success(`Walk-in bill ${data.order.invoiceNumber} created!`);
+    if (!res.ok) {
+      toast.error(data.error || "Could not create walk-in bill.");
+      return;
     }
+    setOrders((prev) => [data.order, ...prev]);
+    setInvoiceOrder(data.order);
+    notifyStorefront();
+    toast.success(`Walk-in bill ${data.order.invoiceNumber} created!`);
   };
 
   const updateProduct = async (
@@ -587,12 +770,51 @@ export function OwnerPortalClient() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() =>
+                setAudioDingOn((v) => {
+                  const next = !v;
+                  audioDingRef.current = next;
+                  return next;
+                })
+              }
+              title="Toggle New Order Audio Alert"
+              className={`inline-flex items-center gap-1 rounded-xl px-2.5 py-2 text-xs font-bold ring-1 cursor-pointer ${
+                audioDingOn
+                  ? "bg-emerald-50 text-emerald-700 ring-emerald-200"
+                  : "bg-slate-100 text-slate-500 ring-slate-200"
+              }`}
+            >
+              {audioDingOn ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
+              <span className="hidden sm:inline">Alert Ding</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setBroadcastOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-teal-50 px-3 py-2 text-xs font-bold text-teal-800 ring-1 ring-teal-200 cursor-pointer hover:bg-teal-100"
+            >
+              <Megaphone className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Morning Broadcast</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleToggleRushMode()}
+              className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold ring-1 cursor-pointer ${
+                isRushActive
+                  ? "bg-rose-600 text-white ring-rose-700"
+                  : "bg-amber-50 text-amber-800 ring-amber-200 hover:bg-amber-100"
+              }`}
+            >
+              {isRushActive ? <PlayCircle className="h-3.5 w-3.5" /> : <PauseCircle className="h-3.5 w-3.5" />}
+              <span>{isRushActive ? "Resume Orders" : "Rush Pause 30m"}</span>
+            </button>
             <Link
               href={myShop ? `/s/${myShop.slug}` : "/"}
               className="inline-flex items-center gap-1.5 rounded-xl bg-orange-50 px-3.5 py-2 text-xs font-bold text-[#FC8019] ring-1 ring-[#FC8019]/25"
             >
-              <ExternalLink className="h-3.5 w-3.5" /> Live Storefront
+              <ExternalLink className="h-3.5 w-3.5" /> Storefront
             </Link>
             <button
               type="button"
@@ -637,11 +859,30 @@ export function OwnerPortalClient() {
         {/* Navigation Tabs */}
         <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
           {[
-            { id: "orders", label: "Orders & Counter POS", icon: LayoutDashboard },
+            { id: "orders", label: "Orders & Kitchen Board", icon: LayoutDashboard },
+            { id: "delivery", label: "Delivery & Auto-Dispatch", icon: Truck },
+            { id: "profit", label: "Daily Profit Ledger", icon: TrendingUp },
+            {
+              id: "leads",
+              label: `Bulk & Claims (${myInquiries.length + myClaims.length})`,
+              icon: ChefHat,
+            },
+            {
+              id: "verify",
+              label: `Verify Payments (${
+                myOrders.filter(
+                  (o) =>
+                    o.paymentStatus === "PENDING_VERIFICATION" ||
+                    o.paymentStatus === "PENDING VERIFICATION"
+                ).length
+              })`,
+              icon: ShieldCheck,
+            },
             { id: "rates", label: "Rates, Stock & Fish", icon: Fish },
             { id: "offers", label: "Early-Bird & Offers", icon: Tag },
             { id: "poster", label: "1-Click Poster Studio", icon: Sparkles },
-            { id: "customizer", label: "Shop Customizer", icon: Settings },
+            { id: "location", label: "Shop Location & Details", icon: MapPin },
+            { id: "payments", label: "Payment Settings", icon: Wallet },
           ].map((item) => {
             const Icon = item.icon;
             return (
@@ -670,79 +911,175 @@ export function OwnerPortalClient() {
               <h2 className="font-display text-lg font-bold text-[#0F2942]">
                 Live Orders &amp; Billing Desk ({myOrders.length})
               </h2>
-              {myOrders.map((ord) => (
-                <div
-                  key={ord.id}
-                  className="rounded-2xl bg-white p-5 ring-1 ring-slate-200 shadow-xs space-y-3"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <span className="font-mono text-xs font-extrabold text-[#FC8019]">
-                        {ord.invoiceNumber}
-                      </span>
-                      <p className="font-display text-sm font-bold text-[#0F2942]">
-                        {ord.customerName} • {ord.customerPhone}
-                      </p>
-                      <p className="text-xs text-slate-500">
-                        {ord.items.map((i) => `${i.name} (${i.weightGrams}g)`).join(", ")}
-                      </p>
-                    </div>
-                    <div className="text-right">
-                      <p className="font-mono text-lg font-extrabold text-[#0F2942]">
-                        ₹{ord.grandTotal}
-                      </p>
-                      <span className="text-[11px] font-bold text-[#16A34A]">
-                        {ord.paymentStatus}
-                      </span>
-                    </div>
-                  </div>
+              {myOrders.map((ord) => {
+                const custWa = toWaMeDigits(ord.customerAltWhatsapp || ord.customerPhone);
+                const ordBooking = myBookings.find((b) => b.orderId === ord.id);
+                const ageMins = Math.max(
+                  1,
+                  Math.round((nowMs - new Date(ord.createdAt).getTime()) / 60000)
+                );
+                const statusMsg = `Hello ${ord.customerName}, update on your ${myShop?.name} order ${ord.invoiceNumber}: Status is now *${ord.orderStatus}*${
+                  ord.orderStatus === "Out for Delivery" ? ` (ETA ~${ord.detectedEtaMins} mins)` : ""
+                }. Track live: ${LIVE_SITE_URL}/track/${encodeURIComponent(ord.invoiceNumber)}`;
+                const qrReminderMsg = `Hello ${ord.customerName}, please pay ₹${ord.grandTotal} for ${myShop?.name} Invoice ${ord.invoiceNumber} via UPI (${myShop?.upiId}): ${ord.paymentLinkUrl}`;
 
-                  {/* Step-by-Step Status Buttons */}
-                  <div className="flex flex-wrap gap-1.5 pt-2 border-t border-slate-100">
-                    {(
-                      [
-                        "Order Received",
-                        "Cleaning & Cutting",
-                        "Out for Delivery",
-                        "Delivered",
-                      ] as const
-                    ).map((st) => (
+                return (
+                  <div
+                    key={ord.id}
+                    className="rounded-2xl bg-white p-5 ring-1 ring-slate-200 shadow-xs space-y-3"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-mono text-xs font-extrabold text-[#FC8019]">
+                            {ord.invoiceNumber} • {ord.orderType}
+                          </span>
+                          <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-700">
+                            <Clock className="h-3 w-3 text-[#FC8019]" />
+                            {ageMins > 1440 ? `${Math.round(ageMins / 1440)}d ago` : `${ageMins}m prep`}
+                          </span>
+                          {ordBooking && (
+                            <span className="rounded-full bg-teal-50 px-2 py-0.5 text-[10px] font-bold text-teal-800 ring-1 ring-teal-200">
+                              {PROVIDER_DISPLAY[ordBooking.provider].label} • {ordBooking.bookingStatus} • Pickup OTP: {ordBooking.pickupOtp}
+                            </span>
+                          )}
+                        </div>
+                        <p className="font-display text-sm font-bold text-[#0F2942] mt-0.5">
+                          {ord.customerName} • {ord.customerPhone}
+                        </p>
+                        <p className="text-xs text-slate-500">
+                          {ord.items.map((i) => `${i.name} (${i.cutStyle}, ${i.weightGrams}g)`).join(", ")}
+                        </p>
+                        {!ord.isWalkIn && (
+                          <p className="text-[11px] text-slate-400 mt-0.5 truncate max-w-md">
+                            {ord.deliveryAddress}
+                          </p>
+                        )}
+                      </div>
+                      <div className="text-right">
+                        <p className="font-mono text-lg font-extrabold text-[#0F2942]">
+                          ₹{ord.grandTotal}
+                        </p>
+                        <span
+                          className={`inline-block rounded-full px-2.5 py-0.5 text-[10px] font-bold ${paymentBadgeClasses(
+                            ord.paymentStatus
+                          )}`}
+                        >
+                          {ord.paymentStatus}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Step-by-Step Kitchen & Dispatch Stage Buttons */}
+                    <div className="flex flex-wrap gap-1.5 pt-2 border-t border-slate-100">
+                      {(
+                        [
+                          "Order Received",
+                          "Cleaning & Cutting",
+                          "Sealed & Ready",
+                          "Out for Delivery",
+                          "Delivered",
+                        ] as const
+                      ).map((st) => (
+                        <button
+                          key={st}
+                          type="button"
+                          onClick={() => updateOrderStatus(ord.id, st)}
+                          className={`rounded-lg px-2.5 py-1 text-[11px] font-bold cursor-pointer ${
+                            ord.orderStatus === st
+                              ? "bg-[#16A34A] text-white"
+                              : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                          }`}
+                        >
+                          {st === "Order Received"
+                            ? "Accept"
+                            : st === "Cleaning & Cutting"
+                            ? "Start Cutting"
+                            : st === "Out for Delivery" && ordBooking
+                            ? `Handed Over (OTP ${ordBooking.pickupOtp})`
+                            : st}
+                        </button>
+                      ))}
+                    </div>
+
+                    {/* Dispatch, Cutting Slip, Two-Way WhatsApp Actions + Invoice */}
+                    <div className="flex flex-wrap gap-2">
+                      {!ord.isWalkIn && (
+                        <button
+                          type="button"
+                          onClick={() => setDispatchModalOrder(ord)}
+                          className="inline-flex items-center gap-1 rounded-xl bg-[#FC8019] px-3 py-1.5 text-[11px] font-extrabold text-white hover:bg-[#e8700d] cursor-pointer"
+                        >
+                          <Bike className="h-3.5 w-3.5" />
+                          {ordBooking ? "Rider & Parcel Details" : "Book Rapido / Porter"}
+                        </button>
+                      )}
                       <button
-                        key={st}
                         type="button"
-                        onClick={() => updateOrderStatus(ord.id, st)}
-                        className={`rounded-lg px-2.5 py-1 text-[11px] font-bold cursor-pointer ${
-                          ord.orderStatus === st
-                            ? "bg-[#16A34A] text-white"
-                            : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-                        }`}
+                        onClick={() => printCuttingStationSlip(ord, myShop)}
+                        className="inline-flex items-center gap-1 rounded-xl bg-slate-800 px-3 py-1.5 text-[11px] font-bold text-white cursor-pointer"
                       >
-                        {st}
+                        <Printer className="h-3 w-3" /> Cutting Slip
                       </button>
-                    ))}
+                      <button
+                        type="button"
+                        onClick={() => setInvoiceOrder(ord)}
+                        className="inline-flex items-center gap-1 rounded-xl bg-[#0F2942] px-3 py-1.5 text-[11px] font-bold text-white cursor-pointer"
+                      >
+                        <Printer className="h-3 w-3" /> Print / PDF Bill
+                      </button>
+                      <a
+                        href={formatWhatsAppBillUrl(ord, true)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-700"
+                      >
+                        <Share2 className="h-3 w-3" /> Send Bill on WhatsApp
+                      </a>
+                      <a
+                        href={`https://wa.me/${custWa}?text=${encodeURIComponent(qrReminderMsg)}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 rounded-xl bg-amber-500 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-amber-600"
+                      >
+                        <Wallet className="h-3 w-3" /> UPI QR Reminder
+                      </a>
+                      <a
+                        href={`https://wa.me/${custWa}?text=${encodeURIComponent(statusMsg)}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 rounded-xl bg-slate-100 px-3 py-1.5 text-[11px] font-bold text-[#0F2942] hover:bg-slate-200"
+                      >
+                        Live Status Update
+                      </a>
+                      {ord.paymentStatus !== "PAID" &&
+                        (ord.razorpayShortUrl ? (
+                          <a
+                            href={`https://wa.me/${custWa}?text=${encodeURIComponent(
+                              `Pay ₹${ord.grandTotal} for ${myShop?.name} Invoice ${ord.invoiceNumber}: ${ord.razorpayShortUrl}`
+                            )}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 rounded-xl bg-blue-600 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-blue-700"
+                          >
+                            <Share2 className="h-3 w-3" /> Send Razorpay Link on WhatsApp
+                          </a>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={creatingLinkOrderId === ord.id}
+                            onClick={() => void handleGenerateRazorpayLink(ord)}
+                            className="inline-flex items-center gap-1 rounded-xl bg-blue-50 px-3 py-1.5 text-[11px] font-bold text-blue-700 ring-1 ring-blue-200 hover:bg-blue-100 cursor-pointer"
+                          >
+                            {creatingLinkOrderId === ord.id
+                              ? "Generating..."
+                              : "Generate & Send Razorpay Link"}
+                          </button>
+                        ))}
+                    </div>
                   </div>
-
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setInvoiceOrder(ord)}
-                      className="inline-flex items-center gap-1 rounded-xl bg-[#0F2942] px-3 py-1.5 text-[11px] font-bold text-white cursor-pointer"
-                    >
-                      <Printer className="h-3 w-3" /> Print / PDF Bill
-                    </button>
-                    <a
-                      href={`https://wa.me/?text=${encodeURIComponent(
-                        `Payment Link for ${myShop?.name} (${ord.invoiceNumber}) ₹${ord.grandTotal}: ${ord.paymentLinkUrl}`
-                      )}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-3 py-1.5 text-[11px] font-bold text-white"
-                    >
-                      <Share2 className="h-3 w-3" /> WhatsApp Payment Link
-                    </a>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
 
             {/* Walk-In Counter POS Quick Bill Generator */}
@@ -796,15 +1133,29 @@ export function OwnerPortalClient() {
                   </div>
                 </div>
 
-                <div>
-                  <label className="block text-xs font-bold text-slate-600 mb-1">
-                    Customer Phone
-                  </label>
-                  <input
-                    value={posPhone}
-                    onChange={(e) => setPosPhone(e.target.value)}
-                    className="w-full rounded-xl bg-slate-50 px-3 py-2 text-sm ring-1 ring-slate-200"
-                  />
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-600 mb-1">
+                      Customer Full Name *
+                    </label>
+                    <input
+                      value={posCustomerName}
+                      onChange={(e) => setPosCustomerName(e.target.value)}
+                      placeholder="Customer Name"
+                      className="w-full rounded-xl bg-slate-50 px-3 py-2 text-sm ring-1 ring-slate-200"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-600 mb-1">
+                      10-Digit Mobile (+91) *
+                    </label>
+                    <input
+                      value={posPhone}
+                      onChange={(e) => setPosPhone(e.target.value)}
+                      placeholder="9840011223"
+                      className="w-full rounded-xl bg-slate-50 px-3 py-2 font-mono text-sm ring-1 ring-slate-200"
+                    />
+                  </div>
                 </div>
 
                 <button
@@ -817,6 +1168,52 @@ export function OwnerPortalClient() {
               </div>
             </div>
           </div>
+        )}
+
+        {/* TAB: DELIVERY PARTNERS & AUTO-DISPATCH */}
+        {tab === "delivery" && (
+          <OwnerDeliveryPartnersTab
+            shop={myShop}
+            settings={myDeliverySettings}
+            bookings={myBookings}
+            events={myDeliveryEvents}
+            onSaved={() => loadMarketplace(myShop?.id)}
+          />
+        )}
+
+        {/* TAB: DAILY PROFIT LEDGER */}
+        {tab === "profit" && (
+          <OwnerProfitLedgerTab
+            shop={myShop}
+            orders={myOrders}
+            bookings={myBookings}
+            batches={myBatches}
+            onUpdated={() => loadMarketplace(myShop?.id)}
+          />
+        )}
+
+        {/* TAB: BULK LEADS & 2-HOUR CLAIMS */}
+        {tab === "leads" && (
+          <OwnerBulkAndClaimsTab
+            shop={myShop}
+            inquiries={myInquiries}
+            claims={myClaims}
+            onUpdated={() => loadMarketplace(myShop?.id)}
+          />
+        )}
+
+        {/* TAB: VERIFY PAYMENTS QUEUE */}
+        {tab === "verify" && (
+          <OwnerVerifyPaymentsTab
+            shop={myShop}
+            orders={myOrders}
+            paymentEvents={myEvents}
+            onOrdersUpdated={(nextOrders) => {
+              setOrders(nextOrders);
+              void loadMarketplace(myShop?.id);
+              notifyStorefront();
+            }}
+          />
         )}
 
         {/* TAB 2: DAILY RATES, STOCK & ADD FISH */}
@@ -1136,7 +1533,7 @@ export function OwnerPortalClient() {
                 </button>
                 <a
                   href={`https://wa.me/?text=${encodeURIComponent(
-                    `*${myShop?.name}*\n${posterHeadline}\n${posterProd?.name} @ ₹${posterPrice}/kg (${posterValidity})\nOrder now: https://fishverse.app/s/${myShop?.slug}`
+                    `*${myShop?.name}*\n${posterHeadline}\n${posterProd?.name} @ ₹${posterPrice}/kg (${posterValidity})\nOrder now: ${LIVE_SITE_URL}/s/${myShop?.slug}`
                   )}`}
                   target="_blank"
                   rel="noopener noreferrer"
@@ -1196,152 +1593,43 @@ export function OwnerPortalClient() {
           </div>
         )}
 
-        {/* TAB 5: EASY NO-CODE SHOP CUSTOMIZER */}
-        {tab === "customizer" && (
-          <form
-            onSubmit={saveShopCustomizer}
-            className="rounded-3xl bg-white p-6 sm:p-8 ring-1 ring-slate-200 shadow-xs space-y-4 max-w-4xl"
-          >
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <div>
-                <h2 className="font-display text-lg font-bold text-[#0F2942]">
-                  No-Code Website &amp; Shop Customizer
-                </h2>
-                <p className="text-xs text-slate-500">
-                  Changes sync live to your customer storefront and invoices.
-                </p>
-              </div>
-              <CheckCircle2 className="h-5 w-5 text-[#16A34A]" />
-            </div>
+        {/* TAB: SHOP LOCATION & DETAILS */}
+        {tab === "location" && (
+          <OwnerShopLocationTab
+            shop={myShop}
+            customDraft={customDraft}
+            setCustomDraft={setCustomDraft}
+            onSave={saveShopCustomizer}
+          />
+        )}
 
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div>
-                <label className="block text-xs font-bold text-slate-600 mb-1">Shop Name</label>
-                <input
-                  value={customDraft.name ?? ""}
-                  onChange={(e) => setCustomDraft((c) => ({ ...c, name: e.target.value }))}
-                  className="w-full rounded-xl bg-slate-50 px-3 py-2.5 text-sm ring-1 ring-slate-200"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-bold text-slate-600 mb-1">Tagline</label>
-                <input
-                  value={customDraft.tagline ?? ""}
-                  onChange={(e) => setCustomDraft((c) => ({ ...c, tagline: e.target.value }))}
-                  className="w-full rounded-xl bg-slate-50 px-3 py-2.5 text-sm ring-1 ring-slate-200"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-bold text-slate-600 mb-1">
-                  Physical Address
-                </label>
-                <input
-                  value={customDraft.address ?? ""}
-                  onChange={(e) => setCustomDraft((c) => ({ ...c, address: e.target.value }))}
-                  className="w-full rounded-xl bg-slate-50 px-3 py-2.5 text-sm ring-1 ring-slate-200"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-bold text-slate-600 mb-1">
-                  Google Maps Link
-                </label>
-                <input
-                  value={customDraft.mapsUrl ?? ""}
-                  onChange={(e) => setCustomDraft((c) => ({ ...c, mapsUrl: e.target.value }))}
-                  className="w-full rounded-xl bg-slate-50 px-3 py-2.5 text-sm ring-1 ring-slate-200"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-bold text-slate-600 mb-1">
-                  Phone / WhatsApp
-                </label>
-                <input
-                  value={customDraft.phone ?? ""}
-                  onChange={(e) => setCustomDraft((c) => ({ ...c, phone: e.target.value }))}
-                  className="w-full rounded-xl bg-slate-50 px-3 py-2.5 text-sm ring-1 ring-slate-200"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-bold text-slate-600 mb-1">
-                  FSSAI License No.
-                </label>
-                <input
-                  value={customDraft.fssaiNumber ?? ""}
-                  onChange={(e) => setCustomDraft((c) => ({ ...c, fssaiNumber: e.target.value }))}
-                  className="w-full rounded-xl bg-slate-50 px-3 py-2.5 font-mono text-sm ring-1 ring-slate-200"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-bold text-slate-600 mb-1">
-                  UPI ID for Payment Links
-                </label>
-                <input
-                  value={customDraft.upiId ?? ""}
-                  onChange={(e) => setCustomDraft((c) => ({ ...c, upiId: e.target.value }))}
-                  className="w-full rounded-xl bg-slate-50 px-3 py-2.5 font-mono text-sm ring-1 ring-slate-200"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-bold text-slate-600 mb-1">
-                  Cover Image
-                </label>
-                <select
-                  value={customDraft.coverImage ?? PRESET_PHOTOS[0].url}
-                  onChange={(e) => setCustomDraft((c) => ({ ...c, coverImage: e.target.value }))}
-                  className="w-full rounded-xl bg-slate-50 px-3 py-2.5 text-sm ring-1 ring-slate-200"
-                >
-                  {PRESET_PHOTOS.map((p) => (
-                    <option key={p.url} value={p.url}>
-                      {p.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs font-bold text-slate-600 mb-1">
-                  Base Delivery Fee (₹)
-                </label>
-                <input
-                  type="number"
-                  value={customDraft.deliveryBaseFee ?? 25}
-                  onChange={(e) =>
-                    setCustomDraft((c) => ({
-                      ...c,
-                      deliveryBaseFee: Number(e.target.value) || 0,
-                    }))
-                  }
-                  className="w-full rounded-xl bg-slate-50 px-3 py-2.5 font-mono text-sm ring-1 ring-slate-200"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-bold text-slate-600 mb-1">
-                  Per-km Fee (₹)
-                </label>
-                <input
-                  type="number"
-                  value={customDraft.deliveryPerKmFee ?? 8}
-                  onChange={(e) =>
-                    setCustomDraft((c) => ({
-                      ...c,
-                      deliveryPerKmFee: Number(e.target.value) || 0,
-                    }))
-                  }
-                  className="w-full rounded-xl bg-slate-50 px-3 py-2.5 font-mono text-sm ring-1 ring-slate-200"
-                />
-              </div>
-            </div>
-
-            <button
-              type="submit"
-              className="rounded-2xl bg-[#FC8019] px-7 py-3 text-sm font-extrabold text-white shadow hover:bg-[#e5700e] cursor-pointer"
-            >
-              Save Shop Settings Live
-            </button>
-          </form>
+        {/* TAB: PAYMENT SETTINGS */}
+        {tab === "payments" && (
+          <OwnerPaymentSettingsTab
+            shop={myShop}
+            customDraft={customDraft}
+            setCustomDraft={setCustomDraft}
+            onSave={saveShopCustomizer}
+          />
         )}
       </main>
 
       <InvoiceModal order={invoiceOrder} shop={myShop} onClose={() => setInvoiceOrder(null)} />
+      <ParcelGateAndDispatchModal
+        order={dispatchModalOrder}
+        shop={myShop}
+        settings={myDeliverySettings}
+        existingBooking={myBookings.find((b) => b.orderId === dispatchModalOrder?.id)}
+        onClose={() => setDispatchModalOrder(null)}
+        onUpdated={() => loadMarketplace(myShop?.id)}
+      />
+      <MorningCatchBroadcastModal
+        open={broadcastOpen}
+        onClose={() => setBroadcastOpen(false)}
+        shop={myShop}
+        products={myProducts}
+        offers={myOffers}
+      />
     </div>
   );
 }
