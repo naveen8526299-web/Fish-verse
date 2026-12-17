@@ -24,7 +24,7 @@ import type {
   MarketplaceOrder,
   MarketplaceShop,
 } from "@/lib/marketplace-types";
-import { toWaMeDigits } from "@/lib/marketplace-types";
+import { LIVE_SITE_URL, toWaMeDigits } from "@/lib/marketplace-types";
 import { type AppLang, getLocalizedOrderStatus, UI_TEXT } from "@/lib/i18n";
 
 export function paymentBadgeClasses(status: MarketplaceOrder["paymentStatus"]): string {
@@ -77,22 +77,76 @@ export function formatCustomerToShopWhatsAppUrl(
     : `https://wa.me/?text=${encodeURIComponent(msg)}`;
 }
 
-export function formatWhatsAppBillUrl(order: MarketplaceOrder, toCustomer = false): string {
+export function buildSecureBillUrl(order: MarketplaceOrder): string {
+  const token = order.billToken || "";
+  return `${LIVE_SITE_URL}/bill/${encodeURIComponent(order.invoiceNumber)}${
+    token ? `?t=${encodeURIComponent(token)}` : ""
+  }`;
+}
+
+export function buildBillSummaryText(order: MarketplaceOrder, billUrl?: string): string {
+  const link = billUrl || buildSecureBillUrl(order);
+  const dateStr = new Date(order.createdAt).toLocaleString("en-IN");
   const lines = order.items
     .map(
       (i) =>
-        `• ${i.name} (${i.waterType}, ${i.cutStyle}) - ${(i.weightGrams / 1000).toFixed(
-          2
-        )}kg (~${i.estimatedNetGrams}g net) @ ₹${i.ratePerKg}/kg = ₹${i.lineTotal}`
+        `• ${i.name} (${i.cutStyle}) — ${(i.weightGrams / 1000).toFixed(2)}kg @ ₹${i.ratePerKg}/kg = ₹${i.lineTotal}`
     )
     .join("\n");
-  const target = toCustomer ? toWaMeDigits(order.customerAltWhatsapp || order.customerPhone) : "";
-  const msg = `*${order.shopName} — Invoice ${order.invoiceNumber}*\nOrder Type: ${order.orderType}\nCustomer: ${order.customerName} (${order.customerPhone})\nAddress: ${order.deliveryAddress}\n\n${lines}\n\nSubtotal: ₹${order.subtotal}\nDiscount: -₹${order.discountAmount}\nDelivery: ₹${order.deliveryFee}\n*Grand Total: ₹${order.grandTotal}*\nPayment: ${order.paymentMethod} (${order.paymentStatus})${
-    order.utrNumber ? `\nUTR: ${order.utrNumber}` : ""
-  }\n\nThank you for ordering fresh with FISHVERSE!`;
+  return (
+    `*${order.shopName} — Bill ${order.invoiceNumber}*\n` +
+    `Date: ${dateStr}\n` +
+    `Customer: ${order.customerName} (${order.customerPhone})\n` +
+    `Type: ${order.orderType}${order.orderType === "Delivery" ? `\nAddress: ${order.deliveryAddress}` : ""}\n\n` +
+    `${lines}\n\n` +
+    `Subtotal: ₹${order.subtotal}` +
+    (order.discountAmount > 0 ? `\nDiscount: -₹${order.discountAmount}` : "") +
+    `\nDelivery: ₹${order.deliveryFee}\n` +
+    `*Total: ₹${order.grandTotal}*\n` +
+    `Payment: ${order.paymentMethod} (${order.paymentStatus})\n\n` +
+    `📄 View / Download PDF Bill:\n${link}`
+  );
+}
+
+export function formatWhatsAppBillUrl(
+  order: MarketplaceOrder,
+  toCustomer = false,
+  billUrl?: string
+): string {
+  const target = toCustomer
+    ? toWaMeDigits(order.customerAltWhatsapp || order.customerPhone)
+    : "";
+  const msg = buildBillSummaryText(order, billUrl);
   return target
     ? `https://wa.me/${target}?text=${encodeURIComponent(msg)}`
     : `https://wa.me/?text=${encodeURIComponent(msg)}`;
+}
+
+export async function shareOrderBill(
+  order: MarketplaceOrder,
+  shop?: MarketplaceShop,
+  billUrl?: string
+): Promise<"shared" | "copied" | "cancelled"> {
+  const link = billUrl || buildSecureBillUrl(order);
+  const text = buildBillSummaryText(order, link);
+  const title = `${shop?.name || order.shopName} — Bill ${order.invoiceNumber}`;
+  if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
+    try {
+      await navigator.share({ title, text, url: link });
+      return "shared";
+    } catch {
+      return "cancelled";
+    }
+  }
+  if (typeof navigator !== "undefined" && navigator.clipboard) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return "copied";
+    } catch {
+      // Ignore clipboard failure
+    }
+  }
+  return "cancelled";
 }
 
 export function printOrDownloadBill(order: MarketplaceOrder, shop?: MarketplaceShop) {

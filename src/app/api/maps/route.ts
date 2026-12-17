@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import {
   getGoogleMapsKeys,
   getRoadDistanceWithFallback,
+  resolveGoogleMapsLinkServer,
   reverseGeocodeWithFallback,
   searchPlacesWithFallback,
 } from "@/lib/google-maps-server";
@@ -53,5 +54,30 @@ export async function GET(request: Request) {
     return NextResponse.json(result);
   }
 
+  if (action === "resolve_link") {
+    const rawUrl = searchParams.get("url") || "";
+    const resolved = await resolveGoogleMapsLinkServer(rawUrl);
+    if (!resolved.ok) {
+      return NextResponse.json({ error: resolved.error }, { status: 422 });
+    }
+    return NextResponse.json(resolved);
+  }
+
   return NextResponse.json({ error: "Unknown maps action." }, { status: 400 });
+}
+
+export async function POST(request: Request) {
+  try {
+    const body = (await request.json()) as { url?: string };
+    const resolved = await resolveGoogleMapsLinkServer(String(body.url || ""));
+    if (!resolved.ok) {
+      return NextResponse.json({ error: resolved.error }, { status: 422 });
+    }
+    return NextResponse.json(resolved);
+  } catch {
+    return NextResponse.json(
+      { error: "Invalid request. Drag the map pin to set shop location." },
+      { status: 400 }
+    );
+  }
 }

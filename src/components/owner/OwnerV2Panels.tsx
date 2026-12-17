@@ -18,6 +18,10 @@ import {
   QrCode,
   CreditCard,
   Banknote,
+  Camera,
+  ExternalLink,
+  Loader2,
+  Image as ImageIcon,
 } from "lucide-react";
 import type {
   MarketplaceOrder,
@@ -28,6 +32,9 @@ import {
   parseGoogleMapsCoords,
   toWaMeDigits,
 } from "@/lib/marketplace-types";
+import type { AppLang } from "@/lib/i18n";
+import { OWNER_TEXT } from "@/lib/owner-i18n";
+import { compressPhotoToWebp800, uploadCompressedPhoto } from "@/lib/image-compress";
 import { InteractivePinMap } from "@/components/marketplace/InteractivePinMap";
 import { paymentBadgeClasses } from "@/components/marketplace/InvoiceAndBillsModal";
 
@@ -434,22 +441,35 @@ export function OwnerShopLocationTab({
   customDraft,
   setCustomDraft,
   onSave,
+  lang = "en",
 }: {
   shop?: MarketplaceShop;
   customDraft: Partial<MarketplaceShop>;
   setCustomDraft: React.Dispatch<React.SetStateAction<Partial<MarketplaceShop>>>;
   onSave: (e: React.FormEvent) => void;
+  lang?: AppLang;
 }) {
+  const t = OWNER_TEXT[lang];
   const [locating, setLocating] = useState(false);
+  const [locationError, setLocationError] = useState<string | null>(null);
+  const [resolvingLink, setResolvingLink] = useState(false);
+  const [linkError, setLinkError] = useState<string | null>(null);
+  const [linkSuccess, setLinkSuccess] = useState<string | null>(null);
+
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [photoProgress, setPhotoProgress] = useState(0);
+  const [photoError, setPhotoError] = useState<string | null>(null);
+  const [photoCompressionNote, setPhotoCompressionNote] = useState("");
 
   const lat = customDraft.lat ?? shop?.lat ?? 13.0002;
   const lng = customDraft.lng ?? shop?.lng ?? 80.2668;
   const radiusKm = customDraft.maxDeliveryRadiusKm ?? shop?.maxDeliveryRadiusKm ?? 12;
+  const viewMapsHref = `https://www.google.com/maps?q=${lat},${lng}`;
 
   const detectGps = () => {
+    setLocationError(null);
     if (!navigator.geolocation) {
-      toast.error("Geolocation unsupported.");
+      setLocationError("Your browser cannot detect GPS. Please drag the map pin below instead.");
       return;
     }
     setLocating(true);
@@ -461,35 +481,104 @@ export function OwnerShopLocationTab({
           ...c,
           lat: nextLat,
           lng: nextLng,
-          mapsUrl: `https://maps.google.com/?q=${nextLat},${nextLng}`,
+          mapsUrl: `https://www.google.com/maps?q=${nextLat},${nextLng}`,
         }));
         setLocating(false);
-        toast.success("Detected shop GPS coordinates!");
+        toast.success("Detected shop location! Check the pin below and tap Save.");
       },
-      () => {
+      (err) => {
         setLocating(false);
-        toast.info("Could not read GPS — drag the map pin directly.");
-      }
+        const denied = err.code === 1;
+        setLocationError(
+          denied
+            ? "Location permission is blocked. Allow location access in your browser settings, OR simply drag the map pin below."
+            : "Could not get GPS signal. Please drag the map pin below to mark your shop."
+        );
+      },
+      { enableHighAccuracy: true, timeout: 10000 }
     );
   };
 
-  const handlePhotoUpload = async (file: File) => {
-    setUploadingPhoto(true);
+  const handleResolveMapsLink = async () => {
+    const raw = (customDraft.mapsUrl ?? "").trim();
+    setLinkError(null);
+    setLinkSuccess(null);
+    if (!raw) {
+      setLinkError("Paste a Google Maps link first, or drag the map pin below.");
+      return;
+    }
+    const direct = parseGoogleMapsCoords(raw);
+    if (direct) {
+      setCustomDraft((c) => ({
+        ...c,
+        lat: direct.lat,
+        lng: direct.lng,
+        mapsUrl: raw,
+      }));
+      setLinkSuccess(
+        `Location found: ${direct.lat.toFixed(5)}, ${direct.lng.toFixed(5)}. Tap Save below.`
+      );
+      return;
+    }
+    setResolvingLink(true);
     try {
-      const fd = new FormData();
-      fd.append("file", file);
-      fd.append("bucket", "shop-assets");
-      fd.append("shopId", shop?.id || "public");
-      const res = await fetch("/api/media", { method: "POST", body: fd });
+      const res = await fetch(
+        `/api/maps?action=resolve_link&url=${encodeURIComponent(raw)}`,
+        { cache: "no-store" }
+      );
       const data = await res.json();
-      if (!res.ok) {
-        toast.error(data.error || "Upload failed.");
+      if (!res.ok || !data.ok) {
+        setLinkError(
+          data.error ||
+            "Could not read coordinates from that link. Please drag the map pin below to set your shop location."
+        );
         return;
       }
-      setCustomDraft((c) => ({ ...c, coverImage: data.url }));
-      toast.success("Shop photo uploaded to shop-assets!");
+      setCustomDraft((c) => ({
+        ...c,
+        lat: data.lat,
+        lng: data.lng,
+        mapsUrl: data.resolvedUrl || raw,
+        ...(data.address && !c.address ? { address: data.address } : {}),
+        ...(data.city && !c.city ? { city: data.city } : {}),
+      }));
+      setLinkSuccess(
+        `Link read! Pin moved to ${Number(data.lat).toFixed(5)}, ${Number(data.lng).toFixed(5)}. Tap Save below.`
+      );
     } catch {
-      toast.error("Network error uploading photo.");
+      setLinkError(
+        "Could not connect to check that link. Please drag the map pin below instead."
+      );
+    } finally {
+      setResolvingLink(false);
+    }
+  };
+
+  const handlePhotoUpload = async (file: File) => {
+    setPhotoError(null);
+    setPhotoProgress(5);
+    setUploadingPhoto(true);
+    try {
+      const { compressedFile, originalBytes, compressedBytes } =
+        await compressPhotoToWebp800(file);
+      const origKb = Math.round(originalBytes / 1024);
+      const nextKb = Math.round(compressedBytes / 1024);
+      setPhotoCompressionNote(`Compressed ${origKb} KB → ${nextKb} KB (WebP, max 800 px)`);
+      const uploaded = await uploadCompressedPhoto({
+        file: compressedFile,
+        bucket: "shop-assets",
+        shopId: shop?.id || "public",
+        onProgress: (pct) => setPhotoProgress(pct),
+      });
+      setCustomDraft((c) => ({ ...c, coverImage: uploaded.url }));
+      toast.success("Shop photo saved! Tap Save below to keep changes.");
+    } catch (err) {
+      setPhotoError(
+        err instanceof Error
+          ? err.message
+          : "Photo upload failed. Choose a JPG, PNG, or WebP photo under 12 MB."
+      );
+      setPhotoProgress(0);
     } finally {
       setUploadingPhoto(false);
     }
@@ -498,215 +587,298 @@ export function OwnerShopLocationTab({
   return (
     <form
       onSubmit={onSave}
-      className="rounded-3xl bg-white p-6 sm:p-8 ring-1 ring-slate-200 shadow-xs space-y-6 max-w-5xl"
+      className="rounded-3xl bg-white p-5 sm:p-8 ring-2 ring-slate-200 shadow-xs space-y-6 max-w-5xl"
     >
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-5">
         <div>
-          <h2 className="font-display text-lg font-bold text-[#0F2942] flex items-center gap-2">
-            <MapPin className="h-5 w-5 text-[#FC8019]" />
-            Shop Location, Storefront Media &amp; Delivery Rules
+          <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#0F2942] flex items-center gap-2.5">
+            <MapPin className="h-6 w-6 text-[#FC8019]" />
+            Shop Location &amp; Details
           </h2>
-          <p className="text-xs text-slate-500">
-            Coordinates, delivery radius, and fees reflect live on customer ETA cards.
+          <p className="text-base sm:text-lg text-slate-600 mt-1">
+            Set your shop pin so nearby customers can see distance and order from you.
           </p>
         </div>
         <button
           type="button"
           onClick={detectGps}
           disabled={locating}
-          className="inline-flex items-center gap-2 rounded-xl bg-[#FC8019]/10 px-4 py-2 text-xs font-bold text-[#FC8019] ring-1 ring-[#FC8019]/30 cursor-pointer"
+          className="inline-flex min-h-[54px] items-center justify-center gap-2.5 rounded-2xl bg-[#FC8019] px-5 py-3 text-base sm:text-lg font-extrabold text-white shadow-sm hover:bg-[#e8700d] disabled:opacity-60 cursor-pointer"
         >
-          <LocateFixed className="h-4 w-4" />
-          {locating ? "Detecting..." : "Detect My Shop GPS Location"}
+          <LocateFixed className="h-5 w-5" />
+          {locating ? "Finding location..." : t.detectShopLocation}
         </button>
       </div>
 
+      {locationError && (
+        <div
+          role="alert"
+          className="rounded-2xl bg-amber-50 p-4 ring-2 ring-amber-300 text-amber-950 text-base sm:text-lg font-bold flex items-start gap-3"
+        >
+          <AlertTriangle className="h-6 w-6 text-amber-700 shrink-0 mt-0.5" />
+          <span>{locationError}</span>
+        </div>
+      )}
+
       {/* Draggable Map Pin for Shop Coordinates + Radius Circle */}
-      <div className="space-y-2">
-        <div className="flex items-center justify-between text-xs text-slate-500">
-          <span>Drag pin to your shop entrance (circle shows {radiusKm} km radius)</span>
-          <span className="font-mono text-[#0F2942]">
-            {lat.toFixed(5)}, {lng.toFixed(5)}
-          </span>
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-base font-bold text-[#0F2942]">
+          <span>Drag the orange pin to your exact shop entrance ({radiusKm} km delivery circle)</span>
+          <a
+            href={viewMapsHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-[48px] items-center gap-2 rounded-xl bg-slate-100 px-4 py-2 text-base font-extrabold text-[#0F2942] ring-1 ring-slate-300 hover:bg-slate-200"
+          >
+            <ExternalLink className="h-4 w-4 text-[#FC8019]" />
+            {t.viewOnGoogleMaps}
+          </a>
         </div>
         <InteractivePinMap
           lat={lat}
           lng={lng}
           pinLabel={customDraft.name || shop?.name || "Shop Pin"}
           radiusKm={radiusKm}
-          heightClass="h-60"
+          heightClass="h-72"
           onChange={(newLat, newLng) =>
             setCustomDraft((c) => ({
               ...c,
               lat: newLat,
               lng: newLng,
-              mapsUrl: `https://maps.google.com/?q=${newLat},${newLng}`,
+              mapsUrl: `https://www.google.com/maps?q=${newLat},${newLng}`,
             }))
           }
         />
+        <p className="font-mono text-base font-bold text-slate-600">
+          Saved Coordinates: {lat.toFixed(5)}, {lng.toFixed(5)}
+        </p>
       </div>
 
       {/* Google Maps Link + Shop Photo Upload */}
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div>
-          <label className="block text-xs font-bold text-slate-600 mb-1">
-            Paste Google Maps Shop Link
+      <div className="grid gap-5 lg:grid-cols-2">
+        <div className="rounded-2xl bg-slate-50 p-4 ring-1 ring-slate-200 space-y-3">
+          <label
+            htmlFor="shop-maps-link-input"
+            className="block text-base sm:text-lg font-extrabold text-[#0F2942]"
+          >
+            Or Paste a Google Maps Link (supports maps.app.goo.gl)
           </label>
-          <div className="relative">
-            <Link2 className="absolute left-3 top-3 h-4 w-4 text-slate-400" />
-            <input
-              value={customDraft.mapsUrl ?? ""}
-              onChange={(e) => {
-                const val = e.target.value;
-                const parsed = parseGoogleMapsCoords(val);
-                setCustomDraft((c) => ({
-                  ...c,
-                  mapsUrl: val,
-                  ...(parsed ? { lat: parsed.lat, lng: parsed.lng } : {}),
-                }));
-              }}
-              placeholder="https://maps.google.com/?q=13.0002,80.2668"
-              className="w-full rounded-xl bg-slate-50 pl-9 pr-3 py-2.5 text-xs ring-1 ring-slate-200"
-            />
+          <div className="flex flex-col sm:flex-row gap-2.5">
+            <div className="relative flex-1">
+              <Link2 className="absolute left-3.5 top-4 h-5 w-5 text-slate-500" />
+              <input
+                id="shop-maps-link-input"
+                value={customDraft.mapsUrl ?? ""}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setLinkError(null);
+                  setLinkSuccess(null);
+                  const parsed = parseGoogleMapsCoords(val);
+                  setCustomDraft((c) => ({
+                    ...c,
+                    mapsUrl: val,
+                    ...(parsed ? { lat: parsed.lat, lng: parsed.lng } : {}),
+                  }));
+                }}
+                placeholder="https://maps.app.goo.gl/... or @13.00,80.26"
+                className="w-full min-h-[52px] rounded-xl bg-white pl-11 pr-3 py-2.5 text-base font-semibold text-[#0F2942] ring-1 ring-slate-300"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={handleResolveMapsLink}
+              disabled={resolvingLink}
+              className="inline-flex min-h-[52px] items-center justify-center gap-2 rounded-xl bg-[#0F2942] px-5 py-2.5 text-base font-extrabold text-white hover:bg-[#1a3b5c] disabled:opacity-60 cursor-pointer shrink-0"
+            >
+              {resolvingLink ? (
+                <>
+                  <Loader2 className="h-5 w-5 animate-spin" /> Checking...
+                </>
+              ) : (
+                t.readMapLinkBtn
+              )}
+            </button>
           </div>
+          {linkError && (
+            <p role="alert" className="rounded-xl bg-rose-50 px-3.5 py-2.5 text-base font-bold text-rose-800 ring-1 ring-rose-300">
+              {linkError}
+            </p>
+          )}
+          {linkSuccess && (
+            <p className="rounded-xl bg-emerald-50 px-3.5 py-2.5 text-base font-bold text-emerald-800 ring-1 ring-emerald-300">
+              {linkSuccess}
+            </p>
+          )}
         </div>
 
-        <div>
-          <label className="block text-xs font-bold text-slate-600 mb-1">
-            Shop Front Photo / Logo (Supabase `shop-assets`)
-          </label>
-          <div className="flex items-center gap-3">
+        <div className="rounded-2xl bg-slate-50 p-4 ring-1 ring-slate-200 space-y-3">
+          <span className="block text-base sm:text-lg font-extrabold text-[#0F2942]">
+            Shop Front Photo / Board (Compressed automatically)
+          </span>
+          <div className="flex flex-wrap items-center gap-3">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={customDraft.coverImage || shop?.coverImage || "/images/seer-fish.webp"}
-              alt="Shop cover preview"
-              className="h-10 w-14 rounded-xl object-cover ring-1 ring-slate-200 shrink-0"
+              alt="Shop front preview"
+              className="h-16 w-20 rounded-xl object-cover ring-2 ring-slate-300 shrink-0"
             />
-            <label className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-slate-50 px-3 py-2.5 text-xs font-bold text-[#0F2942] ring-1 ring-slate-200 hover:bg-slate-100 cursor-pointer">
-              <Upload className="h-3.5 w-3.5 text-[#FC8019]" />
-              {uploadingPhoto ? "Uploading..." : "Upload Real Shop Photo"}
+            <label className="flex-1 min-h-[52px] inline-flex items-center justify-center gap-2 rounded-xl bg-white px-4 py-2.5 text-base font-extrabold text-[#0F2942] ring-2 ring-slate-300 hover:bg-slate-100 cursor-pointer">
+              <Camera className="h-5 w-5 text-[#FC8019]" />
+              Take Photo
               <input
                 type="file"
-                accept="image/jpeg,image/png,image/webp"
+                accept="image/jpeg,image/png,image/webp,image/heic"
+                capture="environment"
                 className="hidden"
                 onChange={(e) => {
                   const f = e.target.files?.[0];
-                  if (f) handlePhotoUpload(f);
+                  if (f) void handlePhotoUpload(f);
+                }}
+              />
+            </label>
+            <label className="flex-1 min-h-[52px] inline-flex items-center justify-center gap-2 rounded-xl bg-white px-4 py-2.5 text-base font-extrabold text-[#0F2942] ring-2 ring-slate-300 hover:bg-slate-100 cursor-pointer">
+              <ImageIcon className="h-5 w-5 text-[#16A34A]" />
+              Gallery
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp,image/heic"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) void handlePhotoUpload(f);
                 }}
               />
             </label>
           </div>
+          {(uploadingPhoto || photoProgress > 0) && (
+            <div className="space-y-1">
+              <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-200">
+                <div
+                  className="h-full bg-[#16A34A] transition-all"
+                  style={{ width: `${photoProgress}%` }}
+                />
+              </div>
+              <p className="text-sm font-bold text-slate-700">
+                {uploadingPhoto ? `Uploading ${photoProgress}%...` : photoCompressionNote || "Photo uploaded!"}
+              </p>
+            </div>
+          )}
+          {photoError && (
+            <p role="alert" className="rounded-xl bg-rose-50 px-3.5 py-2 text-base font-bold text-rose-800 ring-1 ring-rose-300">
+              {photoError}
+            </p>
+          )}
         </div>
       </div>
 
       {/* Shop Identity & Address Fields */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <div>
-          <label className="block text-xs font-bold text-slate-600 mb-1">Shop Name</label>
+          <label className="block text-base font-bold text-[#0F2942] mb-1.5">Shop Name</label>
           <input
             value={customDraft.name ?? ""}
             onChange={(e) => setCustomDraft((c) => ({ ...c, name: e.target.value }))}
-            className="w-full rounded-xl bg-slate-50 px-3 py-2 text-xs ring-1 ring-slate-200"
+            className="w-full min-h-[50px] rounded-xl bg-slate-50 px-3.5 py-2.5 text-lg font-bold text-[#0F2942] ring-1 ring-slate-300"
           />
         </div>
         <div className="lg:col-span-2">
-          <label className="block text-xs font-bold text-slate-600 mb-1">Tagline</label>
+          <label className="block text-base font-bold text-[#0F2942] mb-1.5">Tagline</label>
           <input
             value={customDraft.tagline ?? ""}
             onChange={(e) => setCustomDraft((c) => ({ ...c, tagline: e.target.value }))}
-            className="w-full rounded-xl bg-slate-50 px-3 py-2 text-xs ring-1 ring-slate-200"
+            className="w-full min-h-[50px] rounded-xl bg-slate-50 px-3.5 py-2.5 text-lg font-semibold text-[#0F2942] ring-1 ring-slate-300"
           />
         </div>
         <div className="lg:col-span-2">
-          <label className="block text-xs font-bold text-slate-600 mb-1">Full Shop Address</label>
+          <label className="block text-base font-bold text-[#0F2942] mb-1.5">Full Shop Address</label>
           <input
             value={customDraft.address ?? ""}
             onChange={(e) => setCustomDraft((c) => ({ ...c, address: e.target.value }))}
-            className="w-full rounded-xl bg-slate-50 px-3 py-2 text-xs ring-1 ring-slate-200"
+            className="w-full min-h-[50px] rounded-xl bg-slate-50 px-3.5 py-2.5 text-lg font-semibold text-[#0F2942] ring-1 ring-slate-300"
           />
         </div>
         <div>
-          <label className="block text-xs font-bold text-slate-600 mb-1">Nearby Landmark</label>
+          <label className="block text-base font-bold text-[#0F2942] mb-1.5">Nearby Landmark</label>
           <input
             value={customDraft.landmark ?? ""}
             onChange={(e) => setCustomDraft((c) => ({ ...c, landmark: e.target.value }))}
-            className="w-full rounded-xl bg-slate-50 px-3 py-2 text-xs ring-1 ring-slate-200"
+            className="w-full min-h-[50px] rounded-xl bg-slate-50 px-3.5 py-2.5 text-lg font-semibold text-[#0F2942] ring-1 ring-slate-300"
           />
         </div>
         <div>
-          <label className="block text-xs font-bold text-slate-600 mb-1">City</label>
+          <label className="block text-base font-bold text-[#0F2942] mb-1.5">City / Area</label>
           <input
             value={customDraft.city ?? "Chennai"}
             onChange={(e) => setCustomDraft((c) => ({ ...c, city: e.target.value }))}
-            className="w-full rounded-xl bg-slate-50 px-3 py-2 text-xs ring-1 ring-slate-200"
+            className="w-full min-h-[50px] rounded-xl bg-slate-50 px-3.5 py-2.5 text-lg font-semibold text-[#0F2942] ring-1 ring-slate-300"
           />
         </div>
         <div>
-          <label className="block text-xs font-bold text-slate-600 mb-1">Pincode</label>
+          <label className="block text-base font-bold text-[#0F2942] mb-1.5">Pincode</label>
           <input
             value={customDraft.pincode ?? "600090"}
             onChange={(e) => setCustomDraft((c) => ({ ...c, pincode: e.target.value }))}
-            className="w-full rounded-xl bg-slate-50 px-3 py-2 font-mono text-xs ring-1 ring-slate-200"
+            className="w-full min-h-[50px] rounded-xl bg-slate-50 px-3.5 py-2.5 font-mono text-lg font-bold text-[#0F2942] ring-1 ring-slate-300"
           />
         </div>
         <div>
-          <label className="block text-xs font-bold text-slate-600 mb-1">Opening Hours</label>
+          <label className="block text-base font-bold text-[#0F2942] mb-1.5">Opening Hours</label>
           <input
             value={customDraft.hours ?? "6:00 AM – 9:30 PM"}
             onChange={(e) => setCustomDraft((c) => ({ ...c, hours: e.target.value }))}
-            className="w-full rounded-xl bg-slate-50 px-3 py-2 text-xs ring-1 ring-slate-200"
+            className="w-full min-h-[50px] rounded-xl bg-slate-50 px-3.5 py-2.5 text-lg font-semibold text-[#0F2942] ring-1 ring-slate-300"
           />
         </div>
         <div>
-          <label className="block text-xs font-bold text-slate-600 mb-1">
-            WhatsApp Business (+91)
+          <label className="block text-base font-bold text-[#0F2942] mb-1.5">
+            WhatsApp Number (+91)
           </label>
           <input
             value={customDraft.whatsapp ?? ""}
             onChange={(e) => setCustomDraft((c) => ({ ...c, whatsapp: e.target.value }))}
-            className="w-full rounded-xl bg-slate-50 px-3 py-2 font-mono text-xs ring-1 ring-slate-200"
+            className="w-full min-h-[50px] rounded-xl bg-slate-50 px-3.5 py-2.5 font-mono text-lg font-bold text-[#0F2942] ring-1 ring-slate-300"
           />
         </div>
         <div>
-          <label className="block text-xs font-bold text-slate-600 mb-1">FSSAI No.</label>
+          <label className="block text-base font-bold text-[#0F2942] mb-1.5">FSSAI No. (if any)</label>
           <input
             value={customDraft.fssaiNumber ?? ""}
             onChange={(e) => setCustomDraft((c) => ({ ...c, fssaiNumber: e.target.value }))}
-            className="w-full rounded-xl bg-slate-50 px-3 py-2 font-mono text-xs ring-1 ring-slate-200"
+            className="w-full min-h-[50px] rounded-xl bg-slate-50 px-3.5 py-2.5 font-mono text-lg font-semibold text-[#0F2942] ring-1 ring-slate-300"
           />
         </div>
         <div>
-          <label className="block text-xs font-bold text-slate-600 mb-1">GST No. (Optional)</label>
+          <label className="block text-base font-bold text-[#0F2942] mb-1.5">GST No. (Optional)</label>
           <input
             value={customDraft.gstNumber ?? ""}
             onChange={(e) => setCustomDraft((c) => ({ ...c, gstNumber: e.target.value }))}
             placeholder="33AABFM4812K1Z5"
-            className="w-full rounded-xl bg-slate-50 px-3 py-2 font-mono text-xs ring-1 ring-slate-200"
+            className="w-full min-h-[50px] rounded-xl bg-slate-50 px-3.5 py-2.5 font-mono text-lg font-semibold text-[#0F2942] ring-1 ring-slate-300"
           />
         </div>
       </div>
 
       {/* Delivery Configuration */}
-      <div className="rounded-2xl bg-[#F8FAFC] p-4 ring-1 ring-slate-200 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-xs font-bold uppercase tracking-wider text-[#0F2942]">
+      <div className="rounded-2xl bg-[#F8FAFC] p-5 ring-1 ring-slate-200 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-base sm:text-lg font-extrabold text-[#0F2942]">
             Delivery Radius &amp; Charge Rules
           </p>
-          <label className="inline-flex items-center gap-2 text-xs font-bold text-[#0F2942] cursor-pointer">
+          <label className="inline-flex min-h-[48px] items-center gap-3 text-base font-bold text-[#0F2942] cursor-pointer">
             <input
               type="checkbox"
               checked={customDraft.deliveryEnabled ?? shop?.deliveryEnabled ?? true}
               onChange={(e) =>
                 setCustomDraft((c) => ({ ...c, deliveryEnabled: e.target.checked }))
               }
-              className="accent-[#16A34A] h-4 w-4"
+              className="accent-[#16A34A] h-6 w-6"
             />
-            Express Delivery Enabled (uncheck for Pickup only)
+            Home Delivery Enabled (uncheck for Pickup only)
           </label>
         </div>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div>
-            <label className="block text-[11px] font-bold text-slate-600 mb-1">
+            <label className="block text-base font-bold text-slate-700 mb-1">
               Max Radius (km)
             </label>
             <input
@@ -720,11 +892,11 @@ export function OwnerShopLocationTab({
                   maxDeliveryRadiusKm: Number(e.target.value) || 12,
                 }))
               }
-              className="w-full rounded-xl bg-white px-3 py-2 font-mono text-xs ring-1 ring-slate-200"
+              className="w-full min-h-[48px] rounded-xl bg-white px-3.5 py-2 font-mono text-lg font-bold text-[#0F2942] ring-1 ring-slate-300"
             />
           </div>
           <div>
-            <label className="block text-[11px] font-bold text-slate-600 mb-1">
+            <label className="block text-base font-bold text-slate-700 mb-1">
               Base Delivery Fee (₹)
             </label>
             <input
@@ -733,11 +905,11 @@ export function OwnerShopLocationTab({
               onChange={(e) =>
                 setCustomDraft((c) => ({ ...c, deliveryBaseFee: Number(e.target.value) || 0 }))
               }
-              className="w-full rounded-xl bg-white px-3 py-2 font-mono text-xs ring-1 ring-slate-200"
+              className="w-full min-h-[48px] rounded-xl bg-white px-3.5 py-2 font-mono text-lg font-bold text-[#0F2942] ring-1 ring-slate-300"
             />
           </div>
           <div>
-            <label className="block text-[11px] font-bold text-slate-600 mb-1">
+            <label className="block text-base font-bold text-slate-700 mb-1">
               Per-km Fee (₹)
             </label>
             <input
@@ -746,12 +918,12 @@ export function OwnerShopLocationTab({
               onChange={(e) =>
                 setCustomDraft((c) => ({ ...c, deliveryPerKmFee: Number(e.target.value) || 0 }))
               }
-              className="w-full rounded-xl bg-white px-3 py-2 font-mono text-xs ring-1 ring-slate-200"
+              className="w-full min-h-[48px] rounded-xl bg-white px-3.5 py-2 font-mono text-lg font-bold text-[#0F2942] ring-1 ring-slate-300"
             />
           </div>
           <div>
-            <label className="block text-[11px] font-bold text-slate-600 mb-1">
-              Free Delivery Min Bill (₹)
+            <label className="block text-base font-bold text-slate-700 mb-1">
+              Free Delivery Above (₹)
             </label>
             <input
               type="number"
@@ -762,33 +934,33 @@ export function OwnerShopLocationTab({
                   freeDeliveryMinBill: Number(e.target.value) || 0,
                 }))
               }
-              className="w-full rounded-xl bg-white px-3 py-2 font-mono text-xs ring-1 ring-slate-200"
+              className="w-full min-h-[48px] rounded-xl bg-white px-3.5 py-2 font-mono text-lg font-bold text-[#0F2942] ring-1 ring-slate-300"
             />
           </div>
         </div>
 
         <div className="grid gap-3 sm:grid-cols-3">
           <div>
-            <label className="block text-[11px] font-bold text-slate-600 mb-1">
-              Express ETA Note
+            <label className="block text-base font-bold text-slate-700 mb-1">
+              Delivery ETA Note
             </label>
             <input
               value={customDraft.expressEtaNote ?? ""}
               onChange={(e) => setCustomDraft((c) => ({ ...c, expressEtaNote: e.target.value }))}
-              className="w-full rounded-xl bg-white px-3 py-2 text-xs ring-1 ring-slate-200"
+              className="w-full min-h-[48px] rounded-xl bg-white px-3.5 py-2 text-base font-semibold text-[#0F2942] ring-1 ring-slate-300"
             />
           </div>
           <div>
-            <label className="block text-[11px] font-bold text-slate-600 mb-1">Slot Timings</label>
+            <label className="block text-base font-bold text-slate-700 mb-1">Slot Timings</label>
             <input
               value={customDraft.slotTimings ?? ""}
               onChange={(e) => setCustomDraft((c) => ({ ...c, slotTimings: e.target.value }))}
-              className="w-full rounded-xl bg-white px-3 py-2 text-xs ring-1 ring-slate-200"
+              className="w-full min-h-[48px] rounded-xl bg-white px-3.5 py-2 text-base font-semibold text-[#0F2942] ring-1 ring-slate-300"
             />
           </div>
           <div>
-            <label className="block text-[11px] font-bold text-slate-600 mb-1">
-              Hourly Slot Cap (Orders/hr)
+            <label className="block text-base font-bold text-slate-700 mb-1">
+              Max Orders Per Hour
             </label>
             <input
               type="number"
@@ -801,7 +973,7 @@ export function OwnerShopLocationTab({
                   hourlySlotCap: Math.max(1, Number(e.target.value) || 10),
                 }))
               }
-              className="w-full rounded-xl bg-white px-3 py-2 font-mono text-xs ring-1 ring-slate-200"
+              className="w-full min-h-[48px] rounded-xl bg-white px-3.5 py-2 font-mono text-lg font-bold text-[#0F2942] ring-1 ring-slate-300"
             />
           </div>
         </div>
@@ -809,9 +981,9 @@ export function OwnerShopLocationTab({
 
       <button
         type="submit"
-        className="rounded-2xl bg-[#FC8019] px-7 py-3 text-sm font-extrabold text-white shadow hover:bg-[#e5700e] cursor-pointer"
+        className="w-full sm:w-auto min-h-[56px] rounded-2xl bg-[#16A34A] px-8 py-3.5 text-lg font-extrabold text-white shadow-md hover:bg-[#15803d] cursor-pointer"
       >
-        Save Shop Location &amp; Details Live
+        {t.saveShopBtn}
       </button>
     </form>
   );

@@ -11,6 +11,7 @@ import {
   DeliverySettings,
   estimateNetYield,
   extractIndian10Digits,
+  FishLibraryItem,
   formatIndianPhone,
   FreshnessClaim,
   isUuid,
@@ -23,13 +24,14 @@ import {
   PaymentMethod,
   readMarketplace,
   recommendProviderForDistance,
+  signBillAccessToken,
   StockAlertRequest,
   WholesaleProfitBatch,
   writeMarketplace,
 } from "@/lib/marketplace";
 import { executeProviderBooking } from "@/lib/delivery-server";
 import { getRoadDistanceWithFallback } from "@/lib/google-maps-server";
-import { requireOwnerForShop } from "@/lib/owner-auth";
+import { getAuthenticatedOwner, requireOwnerForShop } from "@/lib/owner-auth";
 import { makePaymentEvent } from "@/lib/razorpay-server";
 import { syncNeonOrderAndCustomer } from "@/lib/neon-db";
 import {
@@ -73,6 +75,9 @@ export async function GET(request: Request) {
         bulkInquiries: state.bulkInquiries.filter((q) => q.shopId === sid),
         subscriptions: state.subscriptions.filter((s) => s.shopId === sid),
         stockAlerts: state.stockAlerts.filter((a) => a.shopId === sid),
+        fishLibrary: state.fishLibrary.filter(
+          (f) => f.status === "APPROVED" || f.submittedByShopId === sid
+        ),
       },
       { headers: { "Cache-Control": "no-store" } }
     );
@@ -124,6 +129,12 @@ export async function GET(request: Request) {
   const trackingBooking = trackingOrder
     ? state.deliveryBookings.find((b) => b.orderId === trackingOrder.id)
     : undefined;
+  const authOwnerForTracking = trackingOrder ? await getAuthenticatedOwner(state) : null;
+  const safeTrackingOrder = trackingOrder
+    ? authOwnerForTracking?.shopId === trackingOrder.shopId
+      ? trackingOrder
+      : maskOrderPiiForPublicTracking(trackingOrder, session)
+    : undefined;
 
   const res = NextResponse.json(
     {
@@ -154,9 +165,9 @@ export async function GET(request: Request) {
             },
           }),
       ...(lookupOrders ? { lookupOrders } : {}),
-      ...(trackingOrder
+      ...(safeTrackingOrder
         ? {
-            trackingOrder: maskOrderPiiForPublicTracking(trackingOrder, session),
+            trackingOrder: safeTrackingOrder,
             trackingBooking: trackingBooking || null,
           }
         : {}),
@@ -528,9 +539,11 @@ export async function POST(request: Request) {
           ? body.customerMapsUrl.trim()
           : `https://maps.google.com/?q=${userLat.toFixed(6)},${userLng.toFixed(6)}`;
 
+      const orderId = crypto.randomUUID();
       const order: MarketplaceOrder = {
-        id: crypto.randomUUID(),
+        id: orderId,
         invoiceNumber,
+        billToken: signBillAccessToken(orderId, invoiceNumber),
         orderType,
         shopId: shop.id,
         shopName: shop.name,
@@ -1505,43 +1518,265 @@ export async function PATCH(request: Request) {
       const shopId = String(body.shopId || "");
       const auth = await requireOwnerForShop(state, shopId);
       if (!auth.ok) return auth.response;
-      if (!state.shops.some((s) => s.id === shopId)) {
+      const shop = state.shops.find((s) => s.id === shopId);
+      if (!shop) {
         return NextResponse.json({ error: "Invalid shopId." }, { status: 400 });
       }
+
+      const pricePerKg = Math.max(50, Math.round(Number(body.pricePerKg || 450)));
+      const stockGrams = Math.max(0, Math.round(Number(body.stockGrams || 10000)));
+      const libId = typeof body.libraryItemId === "string" ? body.libraryItemId.trim() : "";
+      const libItem = libId ? state.fishLibrary.find((f) => f.id === libId) : undefined;
+
+      if (libItem) {
+        const newProduct: MarketplaceProduct = {
+          id: crypto.randomUUID(),
+          shopId,
+          name: libItem.name,
+          tamilName: libItem.tamilName,
+          waterType: libItem.waterType,
+          categoryTags: [...libItem.categoryTags],
+          pricePerKg,
+          stockGrams,
+          inStock: stockGrams > 0,
+          caughtToday: true,
+          isSample: false,
+          rating: 4.8,
+          ratingCount: 1,
+          description: libItem.description,
+          cutOptions: [...libItem.defaultCutOptions],
+          imageUrl: libItem.imageUrl,
+          libraryApprovalStatus: libItem.status,
+          libraryItemId: libItem.id,
+        };
+        const saved = await writeMarketplace({
+          ...state,
+          products: [newProduct, ...state.products],
+        });
+        return NextResponse.json({
+          product: newProduct,
+          products: saved.products.filter((p) => p.shopId === auth.owner.shopId),
+          fishLibrary: saved.fishLibrary.filter(
+            (f) => f.status === "APPROVED" || f.submittedByShopId === auth.owner.shopId
+          ),
+        });
+      }
+
+      const name = String(body.name || "").trim();
+      const tamilName = String(body.tamilName || "").trim();
+      if (name.length < 2) {
+        return NextResponse.json(
+          { error: "Please enter a clear fish name (at least 2 characters)." },
+          { status: 400 }
+        );
+      }
+
       const waterType = body.waterType === "DAM FISH" ? "DAM FISH" : "SEA FISH";
       const baseTag = waterType === "DAM FISH" ? "Dam Fish" : "Sea Fish";
       const cutOptions =
         Array.isArray(body.cutOptions) && body.cutOptions.length > 0
           ? body.cutOptions.map(String)
           : ["Curry Cut", "Fry Slices", "Whole Cleaned"];
+      const imageUrl = String(body.imageUrl || "/images/seer-fish.webp");
+      const description = String(
+        body.description || "Fresh morning catch cleaned and custom-cut to order."
+      ).trim();
+
+      const customLibEntry: FishLibraryItem = {
+        id: `lib-custom-${crypto.randomUUID().slice(0, 8)}`,
+        name,
+        tamilName: tamilName || name,
+        waterType,
+        categoryTags: [baseTag, ...cutOptions],
+        defaultCutOptions: cutOptions,
+        suggestedPricePerKg: pricePerKg,
+        description,
+        imageUrl,
+        status: "PENDING",
+        submittedByShopId: shop.id,
+        submittedByShopName: shop.name,
+        createdAt: new Date().toISOString(),
+      };
 
       const newProduct: MarketplaceProduct = {
         id: crypto.randomUUID(),
         shopId,
-        name: String(body.name || "Fresh Catch").trim(),
-        tamilName: String(body.tamilName || "புதிய மீன்").trim(),
+        name,
+        tamilName: tamilName || name,
         waterType,
         categoryTags: [baseTag, ...cutOptions],
-        pricePerKg: Math.max(50, Math.round(Number(body.pricePerKg || 450))),
-        stockGrams: Math.max(0, Math.round(Number(body.stockGrams || 10000))),
-        inStock: true,
+        pricePerKg,
+        stockGrams,
+        inStock: stockGrams > 0,
         caughtToday: true,
         isSample: false,
         rating: 4.8,
         ratingCount: 1,
-        description: String(
-          body.description || "Fresh morning catch cleaned and custom-cut to order."
-        ).trim(),
+        description,
         cutOptions,
-        imageUrl: String(body.imageUrl || "/images/seer-fish.webp"),
+        imageUrl,
+        libraryApprovalStatus: "PENDING",
+        libraryItemId: customLibEntry.id,
       };
 
       const saved = await writeMarketplace({
         ...state,
         products: [newProduct, ...state.products],
+        fishLibrary: [customLibEntry, ...state.fishLibrary],
       });
       return NextResponse.json({
         product: newProduct,
+        products: saved.products.filter((p) => p.shopId === auth.owner.shopId),
+        fishLibrary: saved.fishLibrary.filter(
+          (f) => f.status === "APPROVED" || f.submittedByShopId === auth.owner.shopId
+        ),
+      });
+    }
+
+    if (body.action === "edit_product") {
+      const pid = body.productId;
+      if (!isUuid(pid)) {
+        return NextResponse.json({ error: "Invalid productId UUID." }, { status: 400 });
+      }
+      const targetProd = state.products.find((p) => p.id === pid);
+      if (!targetProd) {
+        return NextResponse.json({ error: "Item not found." }, { status: 404 });
+      }
+      const auth = await requireOwnerForShop(state, targetProd.shopId);
+      if (!auth.ok) return auth.response;
+      const waterType =
+        body.waterType === "DAM FISH"
+          ? "DAM FISH"
+          : body.waterType === "SEA FISH"
+          ? "SEA FISH"
+          : targetProd.waterType;
+      const baseTag = waterType === "DAM FISH" ? "Dam Fish" : "Sea Fish";
+      const cutOptions =
+        Array.isArray(body.cutOptions) && body.cutOptions.length > 0
+          ? body.cutOptions.map(String)
+          : targetProd.cutOptions;
+
+      const saved = await writeMarketplace({
+        ...state,
+        products: state.products.map((p) => {
+          if (p.id !== pid) return p;
+          return {
+            ...p,
+            isSample: false,
+            name:
+              typeof body.name === "string" && body.name.trim() ? body.name.trim() : p.name,
+            tamilName:
+              typeof body.tamilName === "string" && body.tamilName.trim()
+                ? body.tamilName.trim()
+                : p.tamilName,
+            waterType,
+            cutOptions,
+            categoryTags: [baseTag, ...cutOptions],
+            description:
+              typeof body.description === "string" && body.description.trim()
+                ? body.description.trim()
+                : p.description,
+            imageUrl:
+              typeof body.imageUrl === "string" && body.imageUrl.trim()
+                ? body.imageUrl.trim()
+                : p.imageUrl,
+            pricePerKg:
+              typeof body.pricePerKg === "number" && body.pricePerKg >= 50
+                ? Math.round(body.pricePerKg)
+                : p.pricePerKg,
+            stockGrams:
+              typeof body.stockGrams === "number" && body.stockGrams >= 0
+                ? Math.round(body.stockGrams)
+                : p.stockGrams,
+            inStock: typeof body.inStock === "boolean" ? body.inStock : p.inStock,
+          };
+        }),
+      });
+      return NextResponse.json({
+        products: saved.products.filter((p) => p.shopId === auth.owner.shopId),
+      });
+    }
+
+    if (body.action === "delete_product") {
+      const pid = body.productId;
+      if (!isUuid(pid)) {
+        return NextResponse.json({ error: "Invalid productId UUID." }, { status: 400 });
+      }
+      const targetProd = state.products.find((p) => p.id === pid);
+      if (!targetProd) {
+        return NextResponse.json({ error: "Item not found." }, { status: 404 });
+      }
+      const auth = await requireOwnerForShop(state, targetProd.shopId);
+      if (!auth.ok) return auth.response;
+      const saved = await writeMarketplace({
+        ...state,
+        products: state.products.filter((p) => p.id !== pid),
+      });
+      return NextResponse.json({
+        products: saved.products.filter((p) => p.shopId === auth.owner.shopId),
+      });
+    }
+
+    if (body.action === "duplicate_product") {
+      const pid = body.productId;
+      if (!isUuid(pid)) {
+        return NextResponse.json({ error: "Invalid productId UUID." }, { status: 400 });
+      }
+      const targetProd = state.products.find((p) => p.id === pid);
+      if (!targetProd) {
+        return NextResponse.json({ error: "Item not found." }, { status: 404 });
+      }
+      const auth = await requireOwnerForShop(state, targetProd.shopId);
+      if (!auth.ok) return auth.response;
+      const clone: MarketplaceProduct = {
+        ...targetProd,
+        id: crypto.randomUUID(),
+        name: `${targetProd.name} (Copy)`,
+        isSample: false,
+      };
+      const saved = await writeMarketplace({
+        ...state,
+        products: [clone, ...state.products],
+      });
+      return NextResponse.json({
+        product: clone,
+        products: saved.products.filter((p) => p.shopId === auth.owner.shopId),
+      });
+    }
+
+    if (body.action === "bulk_update_prices") {
+      const shopId = String(body.shopId || "");
+      const auth = await requireOwnerForShop(state, shopId);
+      if (!auth.ok) return auth.response;
+      const mode = body.mode === "percent" ? "percent" : "flat_delta";
+      const amount = Number(body.amount || 0);
+      if (!Number.isFinite(amount) || amount === 0) {
+        return NextResponse.json(
+          { error: "Enter a non-zero amount or percentage to update prices." },
+          { status: 400 }
+        );
+      }
+      const selectedIds = Array.isArray(body.productIds)
+        ? new Set(body.productIds.map(String))
+        : null;
+
+      const saved = await writeMarketplace({
+        ...state,
+        products: state.products.map((p) => {
+          if (p.shopId !== shopId) return p;
+          if (selectedIds && selectedIds.size > 0 && !selectedIds.has(p.id)) return p;
+          const nextPrice =
+            mode === "percent"
+              ? Math.round(p.pricePerKg * (1 + amount / 100))
+              : Math.round(p.pricePerKg + amount);
+          return {
+            ...p,
+            isSample: false,
+            pricePerKg: Math.max(50, nextPrice),
+          };
+        }),
+      });
+      return NextResponse.json({
         products: saved.products.filter((p) => p.shopId === auth.owner.shopId),
       });
     }

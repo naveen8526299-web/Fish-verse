@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import crypto from "node:crypto";
 import { getDataPath } from "./data-dir";
-import { MarketplaceState } from "./marketplace-types";
+import { FishLibraryItem, MarketplaceState } from "./marketplace-types";
 import {
   isNeonConfigured,
   readNeonMarketplaceState,
@@ -30,6 +30,32 @@ function toWebpImageUrl(url: string | undefined): string {
     return url.replace(/\.jpg$/, ".webp");
   }
   return url;
+}
+
+export function signBillAccessToken(orderId: string, invoiceNumber: string): string {
+  const secret = (
+    process.env.BILL_TOKEN_SECRET ||
+    process.env.CUSTOMER_SESSION_SECRET ||
+    process.env.DATABASE_URL ||
+    "fishverse-bill-link-secret"
+  ).trim();
+  return crypto
+    .createHmac("sha256", secret)
+    .update(`${orderId}:${invoiceNumber.toUpperCase()}`)
+    .digest("hex")
+    .slice(0, 24);
+}
+
+export function verifyBillAccessToken(
+  orderId: string,
+  invoiceNumber: string,
+  token: string
+): boolean {
+  if (!token) return false;
+  const expected = signBillAccessToken(orderId, invoiceNumber);
+  const a = Buffer.from(expected);
+  const b = Buffer.from(token.trim());
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
 export function hashPassword(password: string): string {
@@ -868,6 +894,138 @@ const INITIAL_MARKETPLACE: MarketplaceState = {
     },
   ],
   stockAlerts: [],
+  fishLibrary: [
+    {
+      id: "lib-vanjaram",
+      name: "Vanjaram (Seer Fish)",
+      tamilName: "வஞ்சரம் (நெய்மீன்)",
+      waterType: "SEA FISH",
+      categoryTags: ["Sea Fish", "Fry Slices", "Curry Cut"],
+      defaultCutOptions: ["Fry Slices", "Curry Cut", "Whole Cleaned"],
+      suggestedPricePerKg: 1180,
+      description: "Line-caught king seer fish steaks ideal for tawa fry and kulambu.",
+      imageUrl: "/images/seer-fish.webp",
+      status: "APPROVED",
+      createdAt: "2026-12-01T06:00:00.000Z",
+    },
+    {
+      id: "lib-rohu",
+      name: "Rohu (Dam Fresh)",
+      tamilName: "ரோகு (கெண்டை)",
+      waterType: "DAM FISH",
+      categoryTags: ["Dam Fish", "Curry Cut", "Fry Slices"],
+      defaultCutOptions: ["Curry Cut", "Fry Slices", "Whole Cleaned"],
+      suggestedPricePerKg: 340,
+      description: "Sweet freshwater reservoir rohu cleaned and cut to order.",
+      imageUrl: "/images/dam-fish-rohu.webp",
+      status: "APPROVED",
+      createdAt: "2026-12-01T06:00:00.000Z",
+    },
+    {
+      id: "lib-catla",
+      name: "Catla (Theppam)",
+      tamilName: "கட்லா",
+      waterType: "DAM FISH",
+      categoryTags: ["Dam Fish", "Curry Cut", "Whole Cleaned"],
+      defaultCutOptions: ["Curry Cut", "Fry Slices", "Whole Cleaned"],
+      suggestedPricePerKg: 360,
+      description: "Plump river/dam catla ideal for traditional Tamil fish kulambu.",
+      imageUrl: "/images/cat-curry-cut.webp",
+      status: "APPROVED",
+      createdAt: "2026-12-01T06:00:00.000Z",
+    },
+    {
+      id: "lib-murrel",
+      name: "Murrel (Viral Meen)",
+      tamilName: "விரால் மீன்",
+      waterType: "DAM FISH",
+      categoryTags: ["Dam Fish", "Boneless Fillets", "Curry Cut"],
+      defaultCutOptions: ["Curry Cut", "Boneless Fillets", "Fry Slices"],
+      suggestedPricePerKg: 720,
+      description: "Prized freshwater murrel — mild, firm white flesh loved by families.",
+      imageUrl: "/images/fish-fillets-cut.webp",
+      status: "APPROVED",
+      createdAt: "2026-12-01T06:00:00.000Z",
+    },
+    {
+      id: "lib-pomfret",
+      name: "White Pomfret (Vaval)",
+      tamilName: "வெள்ளை வாவல்",
+      waterType: "SEA FISH",
+      categoryTags: ["Sea Fish", "Whole Cleaned", "Fry Slices"],
+      defaultCutOptions: ["Whole Cleaned", "Fry Slices", "Curry Cut"],
+      suggestedPricePerKg: 1290,
+      description: "Silver pomfret scored for whole tawa roast or neat masala fry.",
+      imageUrl: "/images/pomfret-crab.webp",
+      status: "APPROVED",
+      createdAt: "2026-12-01T06:00:00.000Z",
+    },
+    {
+      id: "lib-prawns",
+      name: "Tiger Prawns (Iral)",
+      tamilName: "புலி இறால்",
+      waterType: "SEA FISH",
+      categoryTags: ["Sea Fish", "Prawns & Crabs"],
+      defaultCutOptions: ["Deveined & Cleaned", "Shell-On Fresh"],
+      suggestedPricePerKg: 820,
+      description: "Jumbo wild-caught tiger prawns deveined cleanly and packed on ice.",
+      imageUrl: "/images/prawns-snapper.webp",
+      status: "APPROVED",
+      createdAt: "2026-12-01T06:00:00.000Z",
+    },
+    {
+      id: "lib-crab",
+      name: "Blue Swimmer Crab",
+      tamilName: "நண்டு",
+      waterType: "SEA FISH",
+      categoryTags: ["Sea Fish", "Prawns & Crabs"],
+      defaultCutOptions: ["Halved & Cleaned", "Whole Fresh"],
+      suggestedPricePerKg: 640,
+      description: "Fresh coastal blue crabs halved and cleaned ready for pepper roast.",
+      imageUrl: "/images/pomfret-crab.webp",
+      status: "APPROVED",
+      createdAt: "2026-12-01T06:00:00.000Z",
+    },
+    {
+      id: "lib-tilapia",
+      name: "Tilapia Boneless Fillets",
+      tamilName: "திலாப்பியா ஃபில்லெட்",
+      waterType: "DAM FISH",
+      categoryTags: ["Dam Fish", "Boneless Fillets"],
+      defaultCutOptions: ["Boneless Fillets", "Curry Cut"],
+      suggestedPricePerKg: 460,
+      description: "Skinless zero-bone fillets from clean freshwater dams.",
+      imageUrl: "/images/fish-fillets-cut.webp",
+      status: "APPROVED",
+      createdAt: "2026-12-01T06:00:00.000Z",
+    },
+    {
+      id: "lib-ayala",
+      name: "Indian Mackerel (Ayala)",
+      tamilName: "அயிலை மீன்",
+      waterType: "SEA FISH",
+      categoryTags: ["Sea Fish", "Whole Cleaned", "Curry Cut"],
+      defaultCutOptions: ["Whole Cleaned", "Curry Cut"],
+      suggestedPricePerKg: 320,
+      description: "Daily boat-landing mackerel ideal for spicy pan fry or coconut curry.",
+      imageUrl: "/images/cat-fry-slices.webp",
+      status: "APPROVED",
+      createdAt: "2026-12-01T06:00:00.000Z",
+    },
+    {
+      id: "lib-sankara",
+      name: "Red Snapper (Sankara)",
+      tamilName: "சங்கரா மீன்",
+      waterType: "SEA FISH",
+      categoryTags: ["Sea Fish", "Curry Cut", "Fry Slices"],
+      defaultCutOptions: ["Curry Cut", "Fry Slices", "Whole Cleaned"],
+      suggestedPricePerKg: 540,
+      description: "Tender reef snapper cut into even curry and fry pieces.",
+      imageUrl: "/images/cat-marinated-pack.webp",
+      status: "APPROVED",
+      createdAt: "2026-12-01T06:00:00.000Z",
+    },
+  ],
 };
 
 const DATA_PATH = getDataPath("marketplace.json");
@@ -930,6 +1088,7 @@ function normalizeMarketplace(parsed: MarketplaceState): MarketplaceState {
       paidAmountPaise:
         o.paidAmountPaise ??
         (o.paymentStatus === "PAID" ? Math.round((o.amountPaid || o.grandTotal || 0) * 100) : 0),
+      billToken: o.billToken || signBillAccessToken(o.id, o.invoiceNumber),
       items: (o.items || []).map((i) => ({
         ...i,
         netYieldPercent: i.netYieldPercent ?? 72,
@@ -964,6 +1123,13 @@ function normalizeMarketplace(parsed: MarketplaceState): MarketplaceState {
     stockAlerts: Array.isArray(parsed.stockAlerts)
       ? parsed.stockAlerts
       : INITIAL_MARKETPLACE.stockAlerts,
+    fishLibrary: (Array.isArray(parsed.fishLibrary) && parsed.fishLibrary.length > 0
+      ? parsed.fishLibrary
+      : INITIAL_MARKETPLACE.fishLibrary
+    ).map((item: FishLibraryItem) => ({
+      ...item,
+      imageUrl: toWebpImageUrl(item.imageUrl),
+    })),
   };
 }
 

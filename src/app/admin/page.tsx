@@ -1,14 +1,43 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { FishverseLogo } from "@/components/FishverseLogo";
 import { DemoBadge, DoubleBezelCard } from "@/components/MotionPrimitives";
 import { DEMO_SHOPS, DEMO_TV_DEVICES, PRICING_PLANS, SEAFOOD_INTEL_SPECIES } from "@/data/fishverse";
-import { ShieldAlert, Store, Tv, Database, FileText, SlidersHorizontal } from "lucide-react";
+import type { FishLibraryItem } from "@/lib/marketplace-types";
+import { ShieldAlert, Store, Tv, Database, FileText, SlidersHorizontal, CheckCircle2, XCircle } from "lucide-react";
 
 export default function AdminPreviewPage() {
   const [plans, setPlans] = useState(PRICING_PLANS);
+  const [fishLibrary, setFishLibrary] = useState<FishLibraryItem[]>([]);
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  useEffect(() => {
+    fetch("/api/admin/library", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.fishLibrary) setFishLibrary(d.fishLibrary);
+      })
+      .catch(() => {});
+  }, []);
+
+  const handleLibraryAction = async (libraryItemId: string, action: "approve" | "reject") => {
+    setBusyId(libraryItemId);
+    try {
+      const res = await fetch("/api/admin/library", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ libraryItemId, action }),
+      });
+      if (res.ok) {
+        const d = await res.json();
+        if (d?.fishLibrary) setFishLibrary(d.fishLibrary);
+      }
+    } finally {
+      setBusyId(null);
+    }
+  };
 
   const updatePlanPrice = (id: string, price: number) => {
     setPlans((prev) =>
@@ -70,6 +99,87 @@ export default function AdminPreviewPage() {
         </div>
 
         <div className="grid gap-6 lg:grid-cols-12">
+          {/* Custom Fish Library Approval Queue (Live Neon Postgres Sync) */}
+          <DoubleBezelCard tone="dark" className="lg:col-span-12" innerClassName="p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-white/10">
+              <div>
+                <h2 className="font-display text-lg font-bold text-white">
+                  Shared Fish Library — Owner Custom Fish Approvals
+                </h2>
+                <p className="text-xs text-[#AAB8C5]">
+                  New custom fish added by shop owners appear immediately in their own shop and await your approval here before joining the shared FISHVERSE library.
+                </p>
+              </div>
+              <span className="rounded-full bg-amber-400/15 px-3 py-1 text-xs font-bold text-amber-300">
+                {fishLibrary.filter((f) => f.status === "PENDING").length} Pending Approval
+              </span>
+            </div>
+
+            {fishLibrary.filter((f) => f.submittedByShopId).length === 0 ? (
+              <p className="text-xs text-[#AAB8C5] py-4">
+                No custom fish submissions pending right now ({fishLibrary.length} approved fish in shared library).
+              </p>
+            ) : (
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {fishLibrary
+                  .filter((f) => f.submittedByShopId)
+                  .map((item) => (
+                    <div
+                      key={item.id}
+                      className="rounded-2xl bg-[#061526] p-4 ring-1 ring-white/10 space-y-3"
+                    >
+                      <div className="flex items-center gap-3">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={item.imageUrl}
+                          alt={item.name}
+                          className="h-14 w-14 rounded-xl object-cover ring-1 ring-white/15 shrink-0"
+                        />
+                        <div className="min-w-0">
+                          <p className="font-bold text-white text-sm truncate">{item.name}</p>
+                          <p className="text-xs text-[#29D9F2] truncate">{item.tamilName}</p>
+                          <p className="text-[11px] text-[#AAB8C5] truncate">
+                            By {item.submittedByShopName || "Shop Owner"} • ₹{item.suggestedPricePerKg}/kg
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex items-center justify-between gap-2 pt-1">
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
+                            item.status === "APPROVED"
+                              ? "bg-emerald-500/20 text-emerald-300"
+                              : item.status === "REJECTED"
+                              ? "bg-rose-500/20 text-rose-300"
+                              : "bg-amber-400/20 text-amber-300"
+                          }`}
+                        >
+                          {item.status}
+                        </span>
+                        <div className="flex gap-1.5">
+                          <button
+                            type="button"
+                            disabled={busyId === item.id || item.status === "APPROVED"}
+                            onClick={() => handleLibraryAction(item.id, "approve")}
+                            className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-45 cursor-pointer"
+                          >
+                            <CheckCircle2 className="h-3.5 w-3.5" /> Approve
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busyId === item.id || item.status === "REJECTED"}
+                            onClick={() => handleLibraryAction(item.id, "reject")}
+                            className="inline-flex items-center gap-1 rounded-lg bg-rose-600/80 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-45 cursor-pointer"
+                          >
+                            <XCircle className="h-3.5 w-3.5" /> Reject
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+              </div>
+            )}
+          </DoubleBezelCard>
+
           {/* Configurable Pricing Plans */}
           <DoubleBezelCard tone="dark" className="lg:col-span-6" innerClassName="p-6 space-y-4">
             <div className="flex items-center gap-2 pb-3 border-b border-white/10">

@@ -213,6 +213,22 @@ export interface MarketplaceShop {
   slotTimings: string;
 }
 
+export interface FishLibraryItem {
+  id: string;
+  name: string;
+  tamilName: string;
+  waterType: WaterType;
+  categoryTags: string[];
+  defaultCutOptions: string[];
+  suggestedPricePerKg: number;
+  description: string;
+  imageUrl: string;
+  status: "APPROVED" | "PENDING" | "REJECTED";
+  submittedByShopId?: string;
+  submittedByShopName?: string;
+  createdAt: string;
+}
+
 export interface MarketplaceProduct {
   id: string;
   shopId: string;
@@ -233,6 +249,8 @@ export interface MarketplaceProduct {
   cutOptions: string[];
   imageUrl: string;
   isSample?: boolean;
+  libraryApprovalStatus?: "APPROVED" | "PENDING" | "REJECTED";
+  libraryItemId?: string;
 }
 
 export interface MarketplaceOffer {
@@ -338,6 +356,7 @@ export interface MarketplaceOrder {
   cuttingRating?: number;
   speedRating?: number;
   isWalkIn?: boolean;
+  billToken?: string;
   createdAt: string;
 }
 
@@ -401,6 +420,7 @@ export interface MarketplaceState {
   bulkInquiries: BulkInquiry[];
   subscriptions: CatchSubscription[];
   stockAlerts: StockAlertRequest[];
+  fishLibrary: FishLibraryItem[];
 }
 
 export interface CustomerPrefs {
@@ -485,9 +505,13 @@ export function formatIndianPhone(input: string): string {
 }
 
 export function toWaMeDigits(input: string): string {
-  const ten = extractIndian10Digits(input);
+  const trimmed = input.trim();
+  const ten = extractIndian10Digits(trimmed);
   if (ten) return `91${ten}`;
-  const digits = input.replace(/\D/g, "");
+  const digits = trimmed.replace(/\D/g, "");
+  if (!digits) return "";
+  if (trimmed.startsWith("+") && digits.length > 10) return digits;
+  if (digits.length === 10) return `91${digits}`;
   return digits.startsWith("91") ? digits : `91${digits}`;
 }
 

@@ -5,7 +5,6 @@ import Image from "next/image";
 import Link from "next/link";
 import { toast } from "sonner";
 import {
-  LayoutDashboard,
   Fish,
   Tag,
   Sparkles,
@@ -31,6 +30,17 @@ import {
   VolumeX,
   Bike,
   Clock,
+  CalendarCheck2,
+  Package,
+  Receipt,
+  Store,
+  Languages,
+  Edit3,
+  Copy,
+  Search,
+  AlertTriangle,
+  CheckCircle2,
+  XCircle,
 } from "lucide-react";
 import type {
   BulkInquiry,
@@ -38,6 +48,7 @@ import type {
   DeliveryEventLog,
   DeliverySettings,
   DiscountType,
+  FishLibraryItem,
   FreshnessClaim,
   MarketplaceOffer,
   MarketplaceOrder,
@@ -54,11 +65,17 @@ import {
   PROVIDER_DISPLAY,
   toWaMeDigits,
 } from "@/lib/marketplace-types";
+import type { AppLang } from "@/lib/i18n";
+import { OWNER_TEXT } from "@/lib/owner-i18n";
 import {
+  buildSecureBillUrl,
   formatWhatsAppBillUrl,
   InvoiceModal,
   paymentBadgeClasses,
+  printOrDownloadBill,
+  shareOrderBill,
 } from "@/components/marketplace/InvoiceAndBillsModal";
+import { OwnerAddItemModal } from "./OwnerAddItemModal";
 import {
   OwnerPaymentSettingsTab,
   OwnerShopLocationTab,
@@ -80,17 +97,9 @@ interface OwnerUser {
   email: string;
 }
 
-type OwnerTab =
-  | "orders"
-  | "delivery"
-  | "profit"
-  | "leads"
-  | "verify"
-  | "rates"
-  | "offers"
-  | "poster"
-  | "location"
-  | "payments";
+type OwnerTab = "today" | "items" | "orders" | "bills" | "shop";
+type OrdersSubTab = "queue" | "verify" | "delivery" | "profit" | "leads";
+type ShopSubTab = "location" | "payments" | "offers" | "poster";
 type PosterTemplate = "ocean_blue" | "coral_flash" | "golden_feast";
 
 const PRESET_PHOTOS = [
@@ -148,9 +157,15 @@ export function OwnerPortalClient() {
   const [authShopName, setAuthShopName] = useState("");
   const [authBusy, setAuthBusy] = useState(false);
 
-  const [tab, setTab] = useState<OwnerTab>("orders");
+  const [tab, setTab] = useState<OwnerTab>("today");
+  const [ordersSub, setOrdersSub] = useState<OrdersSubTab>("queue");
+  const [shopSub, setShopSub] = useState<ShopSubTab>("location");
+  const [lang, setLang] = useState<AppLang>("en");
+  const [actionError, setActionError] = useState<string | null>(null);
+
   const [shops, setShops] = useState<MarketplaceShop[]>([]);
   const [products, setProducts] = useState<MarketplaceProduct[]>([]);
+  const [fishLibrary, setFishLibrary] = useState<FishLibraryItem[]>([]);
   const [offers, setOffers] = useState<MarketplaceOffer[]>([]);
   const [orders, setOrders] = useState<MarketplaceOrder[]>([]);
   const [paymentEvents, setPaymentEvents] = useState<PaymentEventLog[]>([]);
@@ -169,7 +184,20 @@ export function OwnerPortalClient() {
   const [invoiceOrder, setInvoiceOrder] = useState<MarketplaceOrder | null>(null);
   const [creatingLinkOrderId, setCreatingLinkOrderId] = useState<string | null>(null);
 
-  // Add New Fish Form
+  // Easy Senior-Friendly Controls: Today Rates, Items Search, Modals, Bulk Update
+  const [draftPrices, setDraftPrices] = useState<Record<string, string>>({});
+  const [savingProductId, setSavingProductId] = useState<string | null>(null);
+  const [itemSearch, setItemSearch] = useState("");
+  const [addModalOpen, setAddModalOpen] = useState(false);
+  const [editingProduct, setEditingProduct] = useState<MarketplaceProduct | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const [bulkCategory, setBulkCategory] = useState<"ALL" | WaterType>("ALL");
+  const [bulkDelta, setBulkDelta] = useState("20");
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [walkInOpen, setWalkInOpen] = useState(false);
+
+  // Add New Fish Form (kept compatible)
   const [newFishName, setNewFishName] = useState("");
   const [newFishTamil, setNewFishTamil] = useState("");
   const [newFishWater, setNewFishWater] = useState<WaterType>("DAM FISH");
@@ -210,6 +238,7 @@ export function OwnerPortalClient() {
       const data = await res.json();
       setShops(data.shops || []);
       setProducts(data.products || []);
+      setFishLibrary(data.fishLibrary || []);
       setOffers(data.offers || []);
       setOrders(data.orders || []);
       setPaymentEvents(data.paymentEvents || []);
@@ -250,12 +279,25 @@ export function OwnerPortalClient() {
           setPosterProductId((prev) => prev || myProds[0].id);
           setPosterPrice((prev) => prev || String(myProds[0].pricePerKg));
         }
+        setDraftPrices((prev) => {
+          const next = { ...prev };
+          for (const p of myProds) {
+            if (next[p.id] === undefined) next[p.id] = String(p.pricePerKg);
+          }
+          return next;
+        });
       }
     },
     [owner?.shopId]
   );
 
   useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem("fishverse-lang");
+      if (saved === "ta" || saved === "en") setLang(saved);
+    } catch {
+      // Ignore storage access errors
+    }
     fetch("/api/owner", { cache: "no-store" })
       .then((r) => r.json())
       .then((d) => {
@@ -264,6 +306,15 @@ export function OwnerPortalClient() {
       })
       .finally(() => setCheckingAuth(false));
   }, [loadMarketplace]);
+
+  const toggleLanguage = (nextLang: AppLang) => {
+    setLang(nextLang);
+    try {
+      window.localStorage.setItem("fishverse-lang", nextLang);
+    } catch {
+      // Ignore
+    }
+  };
 
   const handleDemoLogin = async () => {
     setAuthBusy(true);
@@ -574,16 +625,145 @@ export function OwnerPortalClient() {
     productId: string,
     patch: Partial<Pick<MarketplaceProduct, "pricePerKg" | "stockGrams" | "inStock" | "caughtToday">>
   ) => {
-    const res = await fetch("/api/marketplace", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "update_product", productId, ...patch }),
-    });
-    const data = await res.json();
-    if (res.ok) {
+    setActionError(null);
+    setSavingProductId(productId);
+    try {
+      const res = await fetch("/api/marketplace", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "update_product", productId, ...patch }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        const msg =
+          data.error ||
+          "Could not save change. Please check your internet connection and tap Save again.";
+        setActionError(msg);
+        toast.error(msg);
+        return;
+      }
       setProducts(data.products);
+      if (typeof patch.pricePerKg === "number") {
+        setDraftPrices((prev) => ({ ...prev, [productId]: String(patch.pricePerKg) }));
+      }
       notifyStorefront();
-      toast.success("Rate & stock synced live to storefront!");
+      toast.success("Saved! Customers see the updated rate & stock now.");
+    } catch {
+      const msg = "Network error while saving. Check mobile data / Wi-Fi and tap Save again.";
+      setActionError(msg);
+      toast.error(msg);
+    } finally {
+      setSavingProductId(null);
+    }
+  };
+
+  const saveTodayPrice = async (p: MarketplaceProduct) => {
+    const raw = Number(draftPrices[p.id] ?? p.pricePerKg);
+    if (!Number.isFinite(raw) || raw < 50) {
+      const msg = `Price for ${p.name} must be at least ₹50 per kg.`;
+      setActionError(msg);
+      toast.error(msg);
+      return;
+    }
+    await updateProduct(p.id, { pricePerKg: Math.round(raw) });
+  };
+
+  const handleDuplicateProduct = async (productId: string) => {
+    if (!myShop) return;
+    setActionError(null);
+    setSavingProductId(productId);
+    try {
+      const res = await fetch("/api/marketplace", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "duplicate_product", shopId: myShop.id, productId }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setActionError(data.error || "Could not duplicate item. Try again.");
+        return;
+      }
+      setProducts(data.products);
+      if (data.product) {
+        setDraftPrices((prev) => ({
+          ...prev,
+          [data.product.id]: String(data.product.pricePerKg),
+        }));
+      }
+      notifyStorefront();
+      toast.success("Item duplicated! You can now edit its name or price.");
+    } catch {
+      setActionError("Network error while duplicating item. Check internet and try again.");
+    } finally {
+      setSavingProductId(null);
+    }
+  };
+
+  const handleDeleteProduct = async (productId: string) => {
+    if (!myShop) return;
+    setActionError(null);
+    setSavingProductId(productId);
+    try {
+      const res = await fetch("/api/marketplace", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "delete_product", shopId: myShop.id, productId }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setActionError(data.error || "Could not delete item. Try again.");
+        return;
+      }
+      setProducts(data.products);
+      setConfirmDeleteId(null);
+      notifyStorefront();
+      toast.success("Item removed from your shop.");
+    } catch {
+      setActionError("Network error deleting item. Please check connection and retry.");
+    } finally {
+      setSavingProductId(null);
+    }
+  };
+
+  const handleBulkPriceUpdate = async (deltaOverride?: number) => {
+    if (!myShop) return;
+    const delta = typeof deltaOverride === "number" ? deltaOverride : Number(bulkDelta);
+    if (!Number.isFinite(delta) || delta === 0) {
+      setActionError("Enter a non-zero rupee amount (e.g., +20 or -20) for bulk update.");
+      return;
+    }
+    setActionError(null);
+    setBulkBusy(true);
+    try {
+      const res = await fetch("/api/marketplace", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "bulk_update_prices",
+          shopId: myShop.id,
+          deltaPerKg: Math.round(delta),
+          ...(bulkCategory !== "ALL" ? { waterType: bulkCategory } : {}),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setActionError(data.error || "Bulk price update failed. Try again.");
+        return;
+      }
+      setProducts(data.products);
+      setDraftPrices((prev) => {
+        const next = { ...prev };
+        for (const p of data.products as MarketplaceProduct[]) {
+          if (p.shopId === myShop.id) next[p.id] = String(p.pricePerKg);
+        }
+        return next;
+      });
+      notifyStorefront();
+      toast.success(`Updated ${data.updatedCount} items by ${delta > 0 ? "+" : ""}₹${delta}/kg!`);
+    } catch {
+      setActionError("Network error updating prices. Check connection and try again.");
+    } finally {
+      setBulkBusy(false);
     }
   };
 
@@ -751,217 +931,915 @@ export function OwnerPortalClient() {
     }
   };
 
+  const t = OWNER_TEXT[lang];
+  const pendingVerifyCount = myOrders.filter(
+    (o) =>
+      o.paymentStatus === "PENDING_VERIFICATION" ||
+      o.paymentStatus === "PENDING VERIFICATION"
+  ).length;
+  const filteredProducts = myProducts.filter((p) => {
+    const q = itemSearch.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      p.name.toLowerCase().includes(q) ||
+      p.tamilName.toLowerCase().includes(q) ||
+      p.waterType.toLowerCase().includes(q)
+    );
+  });
+
   return (
-    <div className="min-h-screen bg-[#F8FAFC] text-[#0F2942]">
-      {/* Owner Top Bar */}
+    <div className="min-h-screen bg-[#F8FAFC] text-[#0F2942] overflow-x-hidden pb-28 lg:pb-12">
+      {/* Large High-Contrast Owner Header */}
       <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-md">
         <div className="mx-auto max-w-7xl px-4 py-3 sm:px-6 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="relative h-11 w-11 overflow-hidden rounded-2xl bg-[#041222] ring-1 ring-amber-400/55 shadow-sm">
-              <Image src="/images/fishverse-logo.webp" alt="FISHVERSE" fill sizes="44px" className="object-cover" />
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-2xl bg-[#041222] ring-2 ring-amber-400/60 shadow-sm">
+              <Image src="/images/fishverse-logo.webp" alt="FISHVERSE" fill sizes="48px" className="object-cover" />
             </div>
-            <div>
-              <h1 className="font-display text-base font-extrabold text-[#0F2942]">
-                {myShop?.name ?? "Shop Owner Portal"}
+            <div className="min-w-0">
+              <h1 className="font-display text-lg sm:text-xl font-extrabold text-[#0F2942] truncate">
+                {myShop?.name ?? t.portalTitle}
               </h1>
-              <p className="text-[11px] text-slate-500">
-                Signed in as {owner.name} • {owner.email}
+              <p className="text-sm font-semibold text-slate-600 truncate">
+                {owner.name} • {t.portalTitle}
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {/* Large Language Switch */}
             <button
               type="button"
-              onClick={() =>
-                setAudioDingOn((v) => {
-                  const next = !v;
-                  audioDingRef.current = next;
-                  return next;
-                })
-              }
-              title="Toggle New Order Audio Alert"
-              className={`inline-flex items-center gap-1 rounded-xl px-2.5 py-2 text-xs font-bold ring-1 cursor-pointer ${
-                audioDingOn
-                  ? "bg-emerald-50 text-emerald-700 ring-emerald-200"
-                  : "bg-slate-100 text-slate-500 ring-slate-200"
-              }`}
+              onClick={() => toggleLanguage(lang === "en" ? "ta" : "en")}
+              className="inline-flex min-h-[48px] items-center gap-2 rounded-2xl bg-[#0F2942] px-4 py-2 text-base font-extrabold text-white shadow-xs hover:bg-[#1a3b5c] cursor-pointer"
+              aria-label="Switch Tamil or English"
             >
-              {audioDingOn ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
-              <span className="hidden sm:inline">Alert Ding</span>
+              <Languages className="h-5 w-5 text-[#FC8019]" />
+              {lang === "en" ? "தமிழ்" : "English"}
             </button>
-            <button
-              type="button"
-              onClick={() => setBroadcastOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-teal-50 px-3 py-2 text-xs font-bold text-teal-800 ring-1 ring-teal-200 cursor-pointer hover:bg-teal-100"
-            >
-              <Megaphone className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Morning Broadcast</span>
-            </button>
+
             <button
               type="button"
               onClick={() => void handleToggleRushMode()}
-              className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold ring-1 cursor-pointer ${
+              className={`inline-flex min-h-[48px] items-center gap-2 rounded-2xl px-4 py-2 text-base font-extrabold ring-1 cursor-pointer ${
                 isRushActive
                   ? "bg-rose-600 text-white ring-rose-700"
-                  : "bg-amber-50 text-amber-800 ring-amber-200 hover:bg-amber-100"
+                  : "bg-amber-50 text-amber-900 ring-amber-300 hover:bg-amber-100"
               }`}
             >
-              {isRushActive ? <PlayCircle className="h-3.5 w-3.5" /> : <PauseCircle className="h-3.5 w-3.5" />}
-              <span>{isRushActive ? "Resume Orders" : "Rush Pause 30m"}</span>
+              {isRushActive ? <PlayCircle className="h-5 w-5" /> : <PauseCircle className="h-5 w-5" />}
+              <span className="hidden sm:inline">{isRushActive ? t.rushPauseOn : t.rushPauseOff}</span>
             </button>
+
             <Link
               href={myShop ? `/s/${myShop.slug}` : "/"}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-orange-50 px-3.5 py-2 text-xs font-bold text-[#FC8019] ring-1 ring-[#FC8019]/25"
+              className="inline-flex min-h-[48px] items-center gap-2 rounded-2xl bg-orange-50 px-4 py-2 text-base font-extrabold text-[#C25400] ring-1 ring-[#FC8019]/40"
             >
-              <ExternalLink className="h-3.5 w-3.5" /> Storefront
+              <ExternalLink className="h-5 w-5" />
+              <span className="hidden md:inline">{t.viewStore}</span>
             </Link>
+
             <button
               type="button"
               onClick={handleLogout}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-slate-100 px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-200 cursor-pointer"
+              className="inline-flex min-h-[48px] items-center gap-2 rounded-2xl bg-slate-100 px-4 py-2 text-base font-extrabold text-[#0F2942] hover:bg-slate-200 cursor-pointer"
             >
-              <LogOut className="h-3.5 w-3.5" /> Sign Out
+              <LogOut className="h-5 w-5" />
+              <span className="hidden sm:inline">{t.signOut}</span>
             </button>
           </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 space-y-6">
-        {/* KPI Summary Tiles */}
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="rounded-2xl bg-white p-5 ring-1 ring-slate-200 shadow-xs">
-            <p className="text-xs font-semibold text-slate-500">Today&apos;s Sales</p>
-            <p className="mt-2 font-mono text-2xl font-extrabold text-[#0F2942]">
-              ₹{todaysSales.toLocaleString("en-IN")}
-            </p>
+      <main className="mx-auto max-w-7xl px-4 py-5 sm:px-6 space-y-6">
+        {/* Global Actionable Error Banner */}
+        {actionError && (
+          <div
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-rose-50 p-4 ring-2 ring-rose-300 text-rose-950"
+          >
+            <div className="flex items-start gap-3">
+              <AlertTriangle className="h-6 w-6 text-rose-700 shrink-0 mt-0.5" />
+              <p className="text-base sm:text-lg font-extrabold">{actionError}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setActionError(null)}
+              className="min-h-[48px] rounded-xl bg-white px-4 py-2 text-base font-extrabold text-rose-800 ring-1 ring-rose-300 cursor-pointer"
+            >
+              OK
+            </button>
           </div>
-          <div className="rounded-2xl bg-white p-5 ring-1 ring-slate-200 shadow-xs">
-            <p className="text-xs font-semibold text-slate-500">Active Orders</p>
-            <p className="mt-2 font-mono text-2xl font-extrabold text-[#FC8019]">
-              {myOrders.length}
-            </p>
-          </div>
-          <div className="rounded-2xl bg-white p-5 ring-1 ring-slate-200 shadow-xs">
-            <p className="text-xs font-semibold text-slate-500">Active Offers</p>
-            <p className="mt-2 font-mono text-2xl font-extrabold text-[#16A34A]">
-              {myOffers.filter((o) => o.active).length}
-            </p>
-          </div>
-          <div className="rounded-2xl bg-white p-5 ring-1 ring-slate-200 shadow-xs">
-            <p className="text-xs font-semibold text-slate-500">Top-Selling Catch</p>
-            <p className="mt-2 font-display text-lg font-extrabold text-[#0F2942] truncate">
-              {topCatch}
-            </p>
-          </div>
-        </div>
+        )}
 
-        {/* Navigation Tabs */}
-        <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
-          {[
-            { id: "orders", label: "Orders & Kitchen Board", icon: LayoutDashboard },
-            { id: "delivery", label: "Delivery & Auto-Dispatch", icon: Truck },
-            { id: "profit", label: "Daily Profit Ledger", icon: TrendingUp },
-            {
-              id: "leads",
-              label: `Bulk & Claims (${myInquiries.length + myClaims.length})`,
-              icon: ChefHat,
-            },
-            {
-              id: "verify",
-              label: `Verify Payments (${
-                myOrders.filter(
-                  (o) =>
-                    o.paymentStatus === "PENDING_VERIFICATION" ||
-                    o.paymentStatus === "PENDING VERIFICATION"
-                ).length
-              })`,
-              icon: ShieldCheck,
-            },
-            { id: "rates", label: "Rates, Stock & Fish", icon: Fish },
-            { id: "offers", label: "Early-Bird & Offers", icon: Tag },
-            { id: "poster", label: "1-Click Poster Studio", icon: Sparkles },
-            { id: "location", label: "Shop Location & Details", icon: MapPin },
-            { id: "payments", label: "Payment Settings", icon: Wallet },
-          ].map((item) => {
+        {/* Desktop 5-Tab Bar (One Task Per Screen) */}
+        <nav aria-label="Owner Primary Navigation" className="hidden lg:grid grid-cols-5 gap-3">
+          {(
+            [
+              { id: "today", label: t.navToday, icon: CalendarCheck2, count: myProducts.length },
+              { id: "items", label: t.navItems, icon: Fish, count: myProducts.length },
+              { id: "orders", label: t.navOrders, icon: Package, count: myOrders.length },
+              { id: "bills", label: t.navBills, icon: Receipt, count: myOrders.length },
+              { id: "shop", label: t.navShop, icon: Store },
+            ] as const
+          ).map((item) => {
             const Icon = item.icon;
+            const active = tab === item.id;
             return (
               <button
                 key={item.id}
                 type="button"
-                onClick={() => setTab(item.id as OwnerTab)}
-                className={`inline-flex items-center gap-2 shrink-0 rounded-full px-4 py-2 text-xs font-bold cursor-pointer ${
-                  tab === item.id
-                    ? "bg-[#0F2942] text-white"
-                    : "bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50"
+                onClick={() => setTab(item.id)}
+                className={`flex min-h-[56px] items-center justify-center gap-2.5 rounded-2xl px-4 py-3 text-lg font-extrabold transition cursor-pointer ${
+                  active
+                    ? "bg-[#0F2942] text-white shadow-md"
+                    : "bg-white text-[#0F2942] ring-2 ring-slate-200 hover:bg-slate-50"
                 }`}
               >
-                <Icon className="h-3.5 w-3.5 text-[#FC8019]" />
-                {item.label}
+                <Icon className={`h-5 w-5 ${active ? "text-[#FC8019]" : "text-[#0F2942]"}`} />
+                <span>{item.label}</span>
+                {"count" in item && typeof item.count === "number" && (
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-sm font-mono font-extrabold ${
+                      active ? "bg-[#FC8019] text-white" : "bg-slate-100 text-[#0F2942]"
+                    }`}
+                  >
+                    {item.count}
+                  </span>
+                )}
               </button>
             );
           })}
-        </div>
+        </nav>
 
-        {/* TAB 1: ORDERS & WALK-IN POS */}
-        {tab === "orders" && (
-          <div className="grid gap-6 lg:grid-cols-12">
-            {/* Live Orders Desk */}
-            <div className="lg:col-span-7 space-y-3">
-              <h2 className="font-display text-lg font-bold text-[#0F2942]">
-                Live Orders &amp; Billing Desk ({myOrders.length})
-              </h2>
-              {myOrders.map((ord) => {
-                const custWa = toWaMeDigits(ord.customerAltWhatsapp || ord.customerPhone);
-                const ordBooking = myBookings.find((b) => b.orderId === ord.id);
-                const ageMins = Math.max(
-                  1,
-                  Math.round((nowMs - new Date(ord.createdAt).getTime()) / 60000)
+        {/* ============================================================
+            TAB 1: TODAY — BIG DAILY PRICE, AVAILABLE & SOLD OUT CONTROLS
+           ============================================================ */}
+        {tab === "today" && (
+          <div className="space-y-5">
+            {/* Simple 2-Tile Summary */}
+            <div className="grid grid-cols-2 gap-3 sm:gap-4">
+              <div className="rounded-3xl bg-white p-4 sm:p-5 ring-2 ring-slate-200 shadow-xs">
+                <p className="text-base font-bold text-slate-600">{t.todaysSales}</p>
+                <p className="mt-1 font-mono text-2xl sm:text-3xl font-extrabold text-[#0F2942]">
+                  ₹{todaysSales.toLocaleString("en-IN")}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setTab("orders")}
+                className="rounded-3xl bg-white p-4 sm:p-5 ring-2 ring-slate-200 shadow-xs text-left hover:ring-[#FC8019] cursor-pointer"
+              >
+                <p className="text-base font-bold text-slate-600">{t.activeOrders}</p>
+                <p className="mt-1 font-mono text-2xl sm:text-3xl font-extrabold text-[#FC8019]">
+                  {myOrders.length}
+                </p>
+              </button>
+            </div>
+
+            {/* Today Rates Header + Search */}
+            <div className="rounded-3xl bg-white p-5 ring-2 ring-slate-200 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#0F2942]">
+                    {t.todayRateHeading}
+                  </h2>
+                  <p className="text-base sm:text-lg text-slate-700 mt-1">{t.todayRateHelp}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingProduct(null);
+                    setAddModalOpen(true);
+                  }}
+                  className="inline-flex min-h-[52px] items-center justify-center gap-2 rounded-2xl bg-[#FC8019] px-5 py-3 text-lg font-extrabold text-white hover:bg-[#e8700d] cursor-pointer"
+                >
+                  <Plus className="h-5 w-5" /> {t.addItemBtn}
+                </button>
+              </div>
+
+              <div className="relative">
+                <Search className="absolute left-4 top-4 h-5 w-5 text-slate-500" />
+                <input
+                  value={itemSearch}
+                  onChange={(e) => setItemSearch(e.target.value)}
+                  placeholder={t.searchItemsPlaceholder}
+                  className="w-full min-h-[54px] rounded-2xl bg-slate-50 pl-12 pr-4 py-3 text-lg font-semibold text-[#0F2942] ring-1 ring-slate-300"
+                />
+              </div>
+            </div>
+
+            {/* Large Daily Price & Stock Cards */}
+            <div className="grid gap-4 md:grid-cols-2">
+              {filteredProducts.map((p) => {
+                const draftVal = draftPrices[p.id] ?? String(p.pricePerKg);
+                const busy = savingProductId === p.id;
+                return (
+                  <div
+                    key={p.id}
+                    className={`rounded-3xl bg-white p-5 ring-2 shadow-xs space-y-4 ${
+                      p.inStock ? "ring-slate-200" : "ring-rose-300 bg-rose-50/30"
+                    }`}
+                  >
+                    <div className="flex items-center gap-4">
+                      <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-2xl ring-2 ring-slate-200">
+                        <Image src={p.imageUrl} alt={p.name} fill className="object-cover" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <span className="inline-block rounded-full bg-slate-100 px-3 py-1 text-sm font-extrabold text-[#0F2942]">
+                          {p.waterType}
+                        </span>
+                        <h3 className="font-display text-xl sm:text-2xl font-extrabold text-[#0F2942] mt-1 truncate">
+                          {p.name}
+                        </h3>
+                        <p className="text-lg font-bold text-slate-700 truncate">{p.tamilName}</p>
+                      </div>
+                    </div>
+
+                    {/* Large Numeric Price Input + Big Save Button */}
+                    <div>
+                      <label
+                        htmlFor={`today-price-${p.id}`}
+                        className="block text-base font-extrabold text-[#0F2942] mb-1.5"
+                      >
+                        {t.pricePerKg}
+                      </label>
+                      <div className="flex gap-2.5">
+                        <div className="relative flex-1">
+                          <span className="absolute left-4 top-3.5 text-xl font-extrabold text-slate-500">
+                            ₹
+                          </span>
+                          <input
+                            id={`today-price-${p.id}`}
+                            type="number"
+                            inputMode="numeric"
+                            min={50}
+                            value={draftVal}
+                            onChange={(e) =>
+                              setDraftPrices((prev) => ({ ...prev, [p.id]: e.target.value }))
+                            }
+                            aria-label={`Price per kg for ${p.name}`}
+                            className="w-full min-h-[56px] rounded-2xl bg-slate-50 pl-10 pr-4 py-2.5 font-mono text-2xl font-extrabold text-[#0F2942] ring-2 ring-slate-300 focus:ring-[#FC8019]"
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void saveTodayPrice(p)}
+                          className="min-h-[56px] rounded-2xl bg-[#0F2942] px-6 py-3 text-lg font-extrabold text-white hover:bg-[#1a3b5c] disabled:opacity-60 cursor-pointer shrink-0"
+                        >
+                          {busy ? "..." : t.savePrice}
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Two Unmistakable Available / Sold Out Toggle Buttons */}
+                    <div className="grid grid-cols-2 gap-3">
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void updateProduct(p.id, { inStock: true })}
+                        className={`flex min-h-[54px] items-center justify-center gap-2 rounded-2xl px-4 py-3 text-lg font-extrabold cursor-pointer transition ${
+                          p.inStock
+                            ? "bg-[#16A34A] text-white shadow-sm"
+                            : "bg-slate-100 text-[#0F2942] ring-2 ring-slate-300 hover:bg-emerald-50"
+                        }`}
+                      >
+                        <CheckCircle2 className="h-5 w-5" />
+                        {t.available}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void updateProduct(p.id, { inStock: false })}
+                        className={`flex min-h-[54px] items-center justify-center gap-2 rounded-2xl px-4 py-3 text-lg font-extrabold cursor-pointer transition ${
+                          !p.inStock
+                            ? "bg-rose-600 text-white shadow-sm"
+                            : "bg-slate-100 text-[#0F2942] ring-2 ring-slate-300 hover:bg-rose-50"
+                        }`}
+                      >
+                        <XCircle className="h-5 w-5" />
+                        {t.soldOut}
+                      </button>
+                    </div>
+                  </div>
                 );
-                const statusMsg = `Hello ${ord.customerName}, update on your ${myShop?.name} order ${ord.invoiceNumber}: Status is now *${ord.orderStatus}*${
-                  ord.orderStatus === "Out for Delivery" ? ` (ETA ~${ord.detectedEtaMins} mins)` : ""
-                }. Track live: ${LIVE_SITE_URL}/track/${encodeURIComponent(ord.invoiceNumber)}`;
-                const qrReminderMsg = `Hello ${ord.customerName}, please pay ₹${ord.grandTotal} for ${myShop?.name} Invoice ${ord.invoiceNumber} via UPI (${myShop?.upiId}): ${ord.paymentLinkUrl}`;
+              })}
+            </div>
+          </div>
+        )}
 
+        {/* ============================================================
+            TAB 2: ITEMS — ADD FROM LIBRARY / CUSTOM FISH, EDIT, DUPLICATE, BULK
+           ============================================================ */}
+        {tab === "items" && (
+          <div className="space-y-5">
+            <div className="rounded-3xl bg-white p-5 ring-2 ring-slate-200 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#0F2942]">
+                    {t.navItems} ({myProducts.length})
+                  </h2>
+                  <p className="text-base sm:text-lg text-slate-700">
+                    Add from FISHVERSE library or upload your own fish photo.
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2.5 w-full sm:w-auto">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingProduct(null);
+                      setAddModalOpen(true);
+                    }}
+                    className="flex-1 sm:flex-initial inline-flex min-h-[54px] items-center justify-center gap-2 rounded-2xl bg-[#FC8019] px-6 py-3 text-lg font-extrabold text-white shadow-sm hover:bg-[#e8700d] cursor-pointer"
+                  >
+                    <Plus className="h-5 w-5" /> {t.addItemBtn}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBulkOpen((v) => !v)}
+                    className="flex-1 sm:flex-initial inline-flex min-h-[54px] items-center justify-center gap-2 rounded-2xl bg-[#0F2942] px-5 py-3 text-lg font-extrabold text-white hover:bg-[#1a3b5c] cursor-pointer"
+                  >
+                    <Tag className="h-5 w-5 text-[#FC8019]" /> {t.bulkPriceBtn}
+                  </button>
+                </div>
+              </div>
+
+              {/* Bulk Price Update Panel */}
+              {bulkOpen && (
+                <div className="rounded-2xl bg-slate-50 p-4 ring-2 ring-[#0F2942]/20 space-y-4">
+                  <h3 className="font-display text-lg font-extrabold text-[#0F2942]">
+                    Change Many Fish Prices at Once
+                  </h3>
+                  <div className="grid gap-3 sm:grid-cols-3">
+                    <div>
+                      <label className="block text-base font-bold text-[#0F2942] mb-1">
+                        Which Fish?
+                      </label>
+                      <select
+                        value={bulkCategory}
+                        onChange={(e) => setBulkCategory(e.target.value as "ALL" | WaterType)}
+                        className="w-full min-h-[52px] rounded-xl bg-white px-3.5 py-2 text-lg font-bold text-[#0F2942] ring-1 ring-slate-300"
+                      >
+                        <option value="ALL">All Fish</option>
+                        <option value="DAM FISH">Dam Fish Only</option>
+                        <option value="SEA FISH">Sea Fish Only</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-base font-bold text-[#0F2942] mb-1">
+                        Increase / Decrease (₹/kg)
+                      </label>
+                      <input
+                        type="number"
+                        value={bulkDelta}
+                        onChange={(e) => setBulkDelta(e.target.value)}
+                        placeholder="+20 or -20"
+                        className="w-full min-h-[52px] rounded-xl bg-white px-3.5 py-2 font-mono text-xl font-extrabold text-[#0F2942] ring-1 ring-slate-300"
+                      />
+                    </div>
+                    <div className="flex items-end gap-2">
+                      <button
+                        type="button"
+                        disabled={bulkBusy}
+                        onClick={() => void handleBulkPriceUpdate()}
+                        className="flex-1 min-h-[52px] rounded-xl bg-[#16A34A] px-4 py-2 text-lg font-extrabold text-white cursor-pointer"
+                      >
+                        {bulkBusy ? "Updating..." : "Apply All"}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={bulkBusy}
+                        onClick={() => void handleBulkPriceUpdate(-20)}
+                        className="min-h-[52px] rounded-xl bg-amber-100 px-3 py-2 text-base font-extrabold text-amber-950 ring-1 ring-amber-300 cursor-pointer"
+                      >
+                        -₹20
+                      </button>
+                      <button
+                        type="button"
+                        disabled={bulkBusy}
+                        onClick={() => void handleBulkPriceUpdate(20)}
+                        className="min-h-[52px] rounded-xl bg-emerald-100 px-3 py-2 text-base font-extrabold text-emerald-950 ring-1 ring-emerald-300 cursor-pointer"
+                      >
+                        +₹20
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              <div className="relative">
+                <Search className="absolute left-4 top-4 h-5 w-5 text-slate-500" />
+                <input
+                  value={itemSearch}
+                  onChange={(e) => setItemSearch(e.target.value)}
+                  placeholder={t.searchItemsPlaceholder}
+                  className="w-full min-h-[54px] rounded-2xl bg-slate-50 pl-12 pr-4 py-3 text-lg font-semibold text-[#0F2942] ring-1 ring-slate-300"
+                />
+              </div>
+            </div>
+
+            <div className="grid gap-4 md:grid-cols-2">
+              {filteredProducts.map((p) => {
+                const busy = savingProductId === p.id;
+                const askingDelete = confirmDeleteId === p.id;
+                return (
+                  <div
+                    key={p.id}
+                    className="rounded-3xl bg-white p-5 ring-2 ring-slate-200 shadow-xs space-y-4"
+                  >
+                    <div className="flex items-start gap-4">
+                      <div className="relative h-20 w-24 shrink-0 overflow-hidden rounded-2xl ring-2 ring-slate-200">
+                        <Image src={p.imageUrl} alt={p.name} fill className="object-cover" />
+                      </div>
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="rounded-full bg-slate-100 px-3 py-0.5 text-sm font-extrabold text-[#0F2942]">
+                            {p.waterType}
+                          </span>
+                          <span
+                            className={`rounded-full px-3 py-0.5 text-sm font-extrabold ${
+                              p.inStock
+                                ? "bg-emerald-50 text-[#16A34A]"
+                                : "bg-rose-50 text-rose-700"
+                            }`}
+                          >
+                            {p.inStock ? t.available : t.soldOut}
+                          </span>
+                        </div>
+                        <h3 className="font-display text-xl font-extrabold text-[#0F2942] truncate">
+                          {p.name}
+                        </h3>
+                        <p className="text-base font-bold text-slate-700 truncate">{p.tamilName}</p>
+                        <p className="font-mono text-lg font-extrabold text-[#FC8019]">
+                          ₹{p.pricePerKg}/kg • {(p.stockGrams / 1000).toFixed(1)} kg stock
+                        </p>
+                      </div>
+                    </div>
+
+                    {p.libraryApprovalStatus === "PENDING" && (
+                      <div className="rounded-xl bg-amber-50 px-3.5 py-2 text-base font-bold text-amber-950 ring-1 ring-amber-300">
+                        {t.pendingApprovalBadge}
+                      </div>
+                    )}
+
+                    <div className="grid grid-cols-3 gap-2.5">
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => {
+                          setEditingProduct(p);
+                          setAddModalOpen(true);
+                        }}
+                        className="flex min-h-[50px] items-center justify-center gap-1.5 rounded-2xl bg-slate-100 px-3 py-2.5 text-base font-extrabold text-[#0F2942] ring-1 ring-slate-300 hover:bg-slate-200 cursor-pointer"
+                      >
+                        <Edit3 className="h-4 w-4" />
+                        {t.editBtn}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void handleDuplicateProduct(p.id)}
+                        className="flex min-h-[50px] items-center justify-center gap-1.5 rounded-2xl bg-blue-50 px-3 py-2.5 text-base font-extrabold text-blue-900 ring-1 ring-blue-200 hover:bg-blue-100 cursor-pointer"
+                      >
+                        <Copy className="h-4 w-4" />
+                        {t.duplicateBtn}
+                      </button>
+                      {askingDelete ? (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void handleDeleteProduct(p.id)}
+                          className="flex min-h-[50px] items-center justify-center gap-1 rounded-2xl bg-rose-600 px-3 py-2.5 text-base font-extrabold text-white cursor-pointer"
+                        >
+                          Confirm?
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => setConfirmDeleteId(p.id)}
+                          className="flex min-h-[50px] items-center justify-center gap-1.5 rounded-2xl bg-rose-50 px-3 py-2.5 text-base font-extrabold text-rose-700 ring-1 ring-rose-200 hover:bg-rose-100 cursor-pointer"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                          {t.deleteBtn}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* ============================================================
+            TAB 3: ORDERS (WITH SUB-TOOLS FOR VERIFY / DISPATCH / PROFIT)
+           ============================================================ */}
+        {tab === "orders" && (
+          <div className="space-y-5">
+            {/* Sub-View Switcher inside Orders */}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap gap-2">
+                {(
+                  [
+                    { id: "queue", label: `Live Orders (${myOrders.length})`, icon: Package },
+                    { id: "verify", label: `Verify Payments (${pendingVerifyCount})`, icon: ShieldCheck },
+                    { id: "delivery", label: "Delivery & Riders", icon: Truck },
+                    { id: "profit", label: "Profit Ledger", icon: TrendingUp },
+                    { id: "leads", label: `Bulk & Claims (${myInquiries.length + myClaims.length})`, icon: ChefHat },
+                  ] as const
+                ).map((sub) => {
+                  const Icon = sub.icon;
+                  return (
+                    <button
+                      key={sub.id}
+                      type="button"
+                      onClick={() => setOrdersSub(sub.id)}
+                      className={`inline-flex min-h-[48px] items-center gap-2 rounded-2xl px-4 py-2 text-base font-extrabold cursor-pointer ${
+                        ordersSub === sub.id
+                          ? "bg-[#0F2942] text-white"
+                          : "bg-white text-[#0F2942] ring-1 ring-slate-300 hover:bg-slate-50"
+                      }`}
+                    >
+                      <Icon className="h-4 w-4 text-[#FC8019]" />
+                      {sub.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setAudioDingOn((v) => {
+                      const next = !v;
+                      audioDingRef.current = next;
+                      return next;
+                    })
+                  }
+                  className={`inline-flex min-h-[48px] items-center gap-2 rounded-2xl px-4 py-2 text-base font-bold ring-1 cursor-pointer ${
+                    audioDingOn
+                      ? "bg-emerald-50 text-emerald-800 ring-emerald-300"
+                      : "bg-slate-100 text-slate-600 ring-slate-300"
+                  }`}
+                >
+                  {audioDingOn ? <Volume2 className="h-5 w-5" /> : <VolumeX className="h-5 w-5" />}
+                  Alert Sound
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBroadcastOpen(true)}
+                  className="inline-flex min-h-[48px] items-center gap-2 rounded-2xl bg-teal-50 px-4 py-2 text-base font-extrabold text-teal-900 ring-1 ring-teal-300 cursor-pointer"
+                >
+                  <Megaphone className="h-5 w-5" />
+                  Morning Broadcast
+                </button>
+              </div>
+            </div>
+
+            {ordersSub === "queue" && (
+              <div className="space-y-4">
+                {myOrders.length === 0 ? (
+                  <div className="rounded-3xl bg-white p-8 text-center ring-2 ring-slate-200">
+                    <p className="text-xl font-extrabold text-[#0F2942]">No orders yet today.</p>
+                    <p className="text-lg text-slate-600 mt-1">
+                      Customer orders and walk-in bills appear here right away.
+                    </p>
+                  </div>
+                ) : (
+                  myOrders.map((ord) => {
+                    const custWa = toWaMeDigits(ord.customerAltWhatsapp || ord.customerPhone);
+                    const ordBooking = myBookings.find((b) => b.orderId === ord.id);
+                    const ageMins = Math.max(
+                      1,
+                      Math.round((nowMs - new Date(ord.createdAt).getTime()) / 60000)
+                    );
+                    const statusMsg = `Hello ${ord.customerName}, update on your ${myShop?.name} order ${ord.invoiceNumber}: Status is now *${ord.orderStatus}*${
+                      ord.orderStatus === "Out for Delivery" ? ` (ETA ~${ord.detectedEtaMins} mins)` : ""
+                    }. Track live: ${LIVE_SITE_URL}/track/${encodeURIComponent(ord.invoiceNumber)}`;
+
+                    return (
+                      <div
+                        key={ord.id}
+                        className="rounded-3xl bg-white p-5 sm:p-6 ring-2 ring-slate-200 shadow-xs space-y-4"
+                      >
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                          <div className="space-y-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-mono text-base font-extrabold text-[#C25400]">
+                                {ord.invoiceNumber} • {ord.orderType}
+                              </span>
+                              <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-3 py-1 text-sm font-bold text-[#0F2942]">
+                                <Clock className="h-4 w-4 text-[#FC8019]" />
+                                {ageMins > 1440 ? `${Math.round(ageMins / 1440)}d ago` : `${ageMins}m ago`}
+                              </span>
+                              {ordBooking && (
+                                <span className="rounded-full bg-teal-50 px-3 py-1 text-sm font-bold text-teal-900 ring-1 ring-teal-300">
+                                  {PROVIDER_DISPLAY[ordBooking.provider].label} • {ordBooking.bookingStatus}
+                                </span>
+                              )}
+                            </div>
+                            <p className="font-display text-xl font-extrabold text-[#0F2942]">
+                              {ord.customerName} • <span className="font-mono">{ord.customerPhone}</span>
+                            </p>
+                            <p className="text-base sm:text-lg font-semibold text-slate-700">
+                              {ord.items.map((i) => `${i.name} (${i.cutStyle}, ${i.weightGrams}g)`).join(", ")}
+                            </p>
+                            {!ord.isWalkIn && (
+                              <p className="text-base text-slate-600">{ord.deliveryAddress}</p>
+                            )}
+                          </div>
+                          <div className="text-right">
+                            <p className="font-mono text-2xl sm:text-3xl font-extrabold text-[#0F2942]">
+                              ₹{ord.grandTotal}
+                            </p>
+                            <span
+                              className={`inline-block rounded-full px-3 py-1 text-sm font-extrabold mt-1 ${paymentBadgeClasses(
+                                ord.paymentStatus
+                              )}`}
+                            >
+                              {ord.paymentStatus}
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* Large Step-by-Step Kitchen & Delivery Stage Buttons */}
+                        <div className="flex flex-wrap gap-2 pt-3 border-t border-slate-200">
+                          {(
+                            [
+                              "Order Received",
+                              "Cleaning & Cutting",
+                              "Sealed & Ready",
+                              "Out for Delivery",
+                              "Delivered",
+                            ] as const
+                          ).map((st) => (
+                            <button
+                              key={st}
+                              type="button"
+                              onClick={() => void updateOrderStatus(ord.id, st)}
+                              className={`min-h-[48px] rounded-2xl px-4 py-2 text-base font-extrabold cursor-pointer ${
+                                ord.orderStatus === st
+                                  ? "bg-[#16A34A] text-white shadow-xs"
+                                  : "bg-slate-100 text-[#0F2942] ring-1 ring-slate-300 hover:bg-slate-200"
+                              }`}
+                            >
+                              {st === "Order Received"
+                                ? "Accept"
+                                : st === "Cleaning & Cutting"
+                                ? "Cutting"
+                                : st === "Out for Delivery" && ordBooking
+                                ? `Handed Over (OTP ${ordBooking.pickupOtp})`
+                                : st}
+                            </button>
+                          ))}
+                        </div>
+
+                        {/* Action Buttons */}
+                        <div className="flex flex-wrap gap-2.5">
+                          {!ord.isWalkIn && (
+                            <button
+                              type="button"
+                              onClick={() => setDispatchModalOrder(ord)}
+                              className="inline-flex min-h-[50px] items-center gap-2 rounded-2xl bg-[#FC8019] px-4 py-2.5 text-base font-extrabold text-white hover:bg-[#e8700d] cursor-pointer"
+                            >
+                              <Bike className="h-5 w-5" />
+                              {ordBooking ? "Rider & Parcel" : "Book Rider"}
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => printCuttingStationSlip(ord, myShop)}
+                            className="inline-flex min-h-[50px] items-center gap-2 rounded-2xl bg-slate-800 px-4 py-2.5 text-base font-extrabold text-white cursor-pointer"
+                          >
+                            <Printer className="h-5 w-5" /> Cutting Slip
+                          </button>
+                          <a
+                            href={formatWhatsAppBillUrl(ord, true)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex min-h-[50px] items-center gap-2 rounded-2xl bg-[#16A34A] px-4 py-2.5 text-base font-extrabold text-white hover:bg-[#15803d]"
+                          >
+                            <Share2 className="h-5 w-5" /> {t.sendWhatsApp}
+                          </a>
+                          <a
+                            href={`https://wa.me/${custWa}?text=${encodeURIComponent(statusMsg)}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex min-h-[50px] items-center gap-2 rounded-2xl bg-slate-100 px-4 py-2.5 text-base font-extrabold text-[#0F2942] ring-1 ring-slate-300"
+                          >
+                            Send Status on WhatsApp
+                          </a>
+                          {ord.paymentStatus !== "PAID" &&
+                            (ord.razorpayShortUrl ? (
+                              <a
+                                href={`https://wa.me/${custWa}?text=${encodeURIComponent(
+                                  `Pay ₹${ord.grandTotal} for ${myShop?.name} Invoice ${ord.invoiceNumber}: ${ord.razorpayShortUrl}`
+                                )}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex min-h-[50px] items-center gap-2 rounded-2xl bg-blue-600 px-4 py-2.5 text-base font-extrabold text-white"
+                              >
+                                <Share2 className="h-5 w-5" /> Send Razorpay Link
+                              </a>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={creatingLinkOrderId === ord.id}
+                                onClick={() => void handleGenerateRazorpayLink(ord)}
+                                className="inline-flex min-h-[50px] items-center gap-2 rounded-2xl bg-blue-50 px-4 py-2.5 text-base font-extrabold text-blue-900 ring-1 ring-blue-300 cursor-pointer"
+                              >
+                                {creatingLinkOrderId === ord.id ? "Creating..." : "Payment Link"}
+                              </button>
+                            ))}
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            )}
+
+            {ordersSub === "verify" && (
+              <OwnerVerifyPaymentsTab
+                shop={myShop}
+                orders={myOrders}
+                paymentEvents={myEvents}
+                onOrdersUpdated={(nextOrders) => {
+                  setOrders(nextOrders);
+                  void loadMarketplace(myShop?.id);
+                  notifyStorefront();
+                }}
+              />
+            )}
+
+            {ordersSub === "delivery" && (
+              <OwnerDeliveryPartnersTab
+                shop={myShop}
+                settings={myDeliverySettings}
+                bookings={myBookings}
+                events={myDeliveryEvents}
+                onSaved={() => loadMarketplace(myShop?.id)}
+              />
+            )}
+
+            {ordersSub === "profit" && (
+              <OwnerProfitLedgerTab
+                shop={myShop}
+                orders={myOrders}
+                bookings={myBookings}
+                batches={myBatches}
+                onUpdated={() => loadMarketplace(myShop?.id)}
+              />
+            )}
+
+            {ordersSub === "leads" && (
+              <OwnerBulkAndClaimsTab
+                shop={myShop}
+                inquiries={myInquiries}
+                claims={myClaims}
+                onUpdated={() => loadMarketplace(myShop?.id)}
+              />
+            )}
+          </div>
+        )}
+
+        {/* ============================================================
+            TAB 4: BILLS — ITEMIZED BILLS, WHATSAPP, DOWNLOAD PDF & SHARE
+           ============================================================ */}
+        {tab === "bills" && (
+          <div className="space-y-5">
+            <div className="rounded-3xl bg-white p-5 ring-2 ring-slate-200 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#0F2942]">
+                  {t.navBills} ({myOrders.length})
+                </h2>
+                <p className="text-base sm:text-lg text-slate-700">
+                  Send bill link on WhatsApp, download PDF, or create a walk-in shop bill.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setWalkInOpen((v) => !v)}
+                className="inline-flex min-h-[54px] items-center justify-center gap-2 rounded-2xl bg-[#FC8019] px-6 py-3 text-lg font-extrabold text-white shadow-sm hover:bg-[#e8700d] cursor-pointer"
+              >
+                <ShoppingBag className="h-5 w-5" />
+                {t.quickWalkInBtn}
+              </button>
+            </div>
+
+            {/* Walk-In Counter POS Form */}
+            {walkInOpen && (
+              <div className="rounded-3xl bg-white p-5 sm:p-6 ring-2 ring-[#FC8019] shadow-sm space-y-4">
+                <h3 className="font-display text-xl font-extrabold text-[#0F2942]">
+                  New Walk-In Counter Bill
+                </h3>
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  <div>
+                    <label className="block text-base font-bold text-[#0F2942] mb-1">
+                      Select Fish
+                    </label>
+                    <select
+                      value={posProductId}
+                      onChange={(e) => setPosProductId(e.target.value)}
+                      className="w-full min-h-[52px] rounded-xl bg-slate-50 px-3.5 py-2 text-lg font-bold text-[#0F2942] ring-1 ring-slate-300"
+                    >
+                      {myProducts.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name} — ₹{p.pricePerKg}/kg
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-base font-bold text-[#0F2942] mb-1">
+                      Weight (grams)
+                    </label>
+                    <input
+                      type="number"
+                      inputMode="numeric"
+                      step={250}
+                      min={250}
+                      value={posWeightGrams}
+                      onChange={(e) => setPosWeightGrams(Number(e.target.value) || 500)}
+                      className="w-full min-h-[52px] rounded-xl bg-slate-50 px-3.5 py-2 font-mono text-lg font-extrabold text-[#0F2942] ring-1 ring-slate-300"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-base font-bold text-[#0F2942] mb-1">Cut Style</label>
+                    <input
+                      value={posCutStyle}
+                      onChange={(e) => setPosCutStyle(e.target.value)}
+                      className="w-full min-h-[52px] rounded-xl bg-slate-50 px-3.5 py-2 text-lg font-semibold text-[#0F2942] ring-1 ring-slate-300"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-base font-bold text-[#0F2942] mb-1">
+                      Customer Name *
+                    </label>
+                    <input
+                      value={posCustomerName}
+                      onChange={(e) => setPosCustomerName(e.target.value)}
+                      placeholder="Customer Name"
+                      className="w-full min-h-[52px] rounded-xl bg-slate-50 px-3.5 py-2 text-lg font-semibold text-[#0F2942] ring-1 ring-slate-300"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-base font-bold text-[#0F2942] mb-1">
+                      Mobile Number (+91) *
+                    </label>
+                    <input
+                      type="tel"
+                      inputMode="tel"
+                      value={posPhone}
+                      onChange={(e) => setPosPhone(e.target.value)}
+                      placeholder="9840011223"
+                      className="w-full min-h-[52px] rounded-xl bg-slate-50 px-3.5 py-2 font-mono text-lg font-bold text-[#0F2942] ring-1 ring-slate-300"
+                    />
+                  </div>
+                  <div className="flex items-end">
+                    <button
+                      type="button"
+                      onClick={() => void generateWalkInPosBill()}
+                      className="w-full min-h-[52px] rounded-2xl bg-[#16A34A] px-5 py-3 text-lg font-extrabold text-white hover:bg-[#15803d] cursor-pointer"
+                    >
+                      Create Bill Now
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Itemized Bills Cards */}
+            <div className="space-y-4">
+              {myOrders.map((ord) => {
+                const waUrl = formatWhatsAppBillUrl(ord, true);
+                const billUrl = buildSecureBillUrl(ord);
                 return (
                   <div
                     key={ord.id}
-                    className="rounded-2xl bg-white p-5 ring-1 ring-slate-200 shadow-xs space-y-3"
+                    className="rounded-3xl bg-white p-5 sm:p-6 ring-2 ring-slate-200 shadow-xs space-y-4"
                   >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 pb-4">
                       <div>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-mono text-xs font-extrabold text-[#FC8019]">
-                            {ord.invoiceNumber} • {ord.orderType}
-                          </span>
-                          <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-700">
-                            <Clock className="h-3 w-3 text-[#FC8019]" />
-                            {ageMins > 1440 ? `${Math.round(ageMins / 1440)}d ago` : `${ageMins}m prep`}
-                          </span>
-                          {ordBooking && (
-                            <span className="rounded-full bg-teal-50 px-2 py-0.5 text-[10px] font-bold text-teal-800 ring-1 ring-teal-200">
-                              {PROVIDER_DISPLAY[ordBooking.provider].label} • {ordBooking.bookingStatus} • Pickup OTP: {ordBooking.pickupOtp}
-                            </span>
-                          )}
-                        </div>
-                        <p className="font-display text-sm font-bold text-[#0F2942] mt-0.5">
-                          {ord.customerName} • {ord.customerPhone}
+                        <p className="font-mono text-base font-extrabold text-[#C25400]">
+                          {ord.invoiceNumber} • {new Date(ord.createdAt).toLocaleString("en-IN")}
                         </p>
-                        <p className="text-xs text-slate-500">
-                          {ord.items.map((i) => `${i.name} (${i.cutStyle}, ${i.weightGrams}g)`).join(", ")}
+                        <h3 className="font-display text-xl font-extrabold text-[#0F2942] mt-0.5">
+                          {ord.customerName}
+                        </h3>
+                        <p className="font-mono text-lg font-bold text-slate-700">
+                          {ord.customerPhone}
                         </p>
-                        {!ord.isWalkIn && (
-                          <p className="text-[11px] text-slate-400 mt-0.5 truncate max-w-md">
-                            {ord.deliveryAddress}
-                          </p>
-                        )}
                       </div>
                       <div className="text-right">
-                        <p className="font-mono text-lg font-extrabold text-[#0F2942]">
+                        <p className="font-mono text-3xl font-extrabold text-[#0F2942]">
                           ₹{ord.grandTotal}
                         </p>
                         <span
-                          className={`inline-block rounded-full px-2.5 py-0.5 text-[10px] font-bold ${paymentBadgeClasses(
+                          className={`inline-block rounded-full px-3 py-1 text-sm font-extrabold mt-1 ${paymentBadgeClasses(
                             ord.paymentStatus
                           )}`}
                         >
@@ -970,649 +1848,429 @@ export function OwnerPortalClient() {
                       </div>
                     </div>
 
-                    {/* Step-by-Step Kitchen & Dispatch Stage Buttons */}
-                    <div className="flex flex-wrap gap-1.5 pt-2 border-t border-slate-100">
-                      {(
-                        [
-                          "Order Received",
-                          "Cleaning & Cutting",
-                          "Sealed & Ready",
-                          "Out for Delivery",
-                          "Delivered",
-                        ] as const
-                      ).map((st) => (
-                        <button
-                          key={st}
-                          type="button"
-                          onClick={() => updateOrderStatus(ord.id, st)}
-                          className={`rounded-lg px-2.5 py-1 text-[11px] font-bold cursor-pointer ${
-                            ord.orderStatus === st
-                              ? "bg-[#16A34A] text-white"
-                              : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-                          }`}
-                        >
-                          {st === "Order Received"
-                            ? "Accept"
-                            : st === "Cleaning & Cutting"
-                            ? "Start Cutting"
-                            : st === "Out for Delivery" && ordBooking
-                            ? `Handed Over (OTP ${ordBooking.pickupOtp})`
-                            : st}
-                        </button>
+                    {/* Itemized Rows */}
+                    <div className="space-y-1.5 rounded-2xl bg-slate-50 p-4 text-base font-semibold text-[#0F2942]">
+                      {ord.items.map((item, idx) => (
+                        <div key={`${item.productId}-${idx}`} className="flex justify-between gap-3">
+                          <span>
+                            {item.name} ({item.cutStyle}, {item.weightGrams}g)
+                          </span>
+                          <span className="font-mono font-extrabold">₹{item.lineTotal}</span>
+                        </div>
                       ))}
+                      {ord.deliveryFee > 0 && (
+                        <div className="flex justify-between gap-3 text-slate-600">
+                          <span>Delivery Fee</span>
+                          <span className="font-mono">₹{ord.deliveryFee}</span>
+                        </div>
+                      )}
+                      {ord.discountAmount > 0 && (
+                        <div className="flex justify-between gap-3 text-[#16A34A]">
+                          <span>Offer Discount</span>
+                          <span className="font-mono">-₹{ord.discountAmount}</span>
+                        </div>
+                      )}
                     </div>
 
-                    {/* Dispatch, Cutting Slip, Two-Way WhatsApp Actions + Invoice */}
-                    <div className="flex flex-wrap gap-2">
-                      {!ord.isWalkIn && (
-                        <button
-                          type="button"
-                          onClick={() => setDispatchModalOrder(ord)}
-                          className="inline-flex items-center gap-1 rounded-xl bg-[#FC8019] px-3 py-1.5 text-[11px] font-extrabold text-white hover:bg-[#e8700d] cursor-pointer"
-                        >
-                          <Bike className="h-3.5 w-3.5" />
-                          {ordBooking ? "Rider & Parcel Details" : "Book Rapido / Porter"}
-                        </button>
-                      )}
+                    {/* Primary Bill Actions: WhatsApp, Download PDF, Share, Full Bill */}
+                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                      <a
+                        href={waUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex min-h-[54px] items-center justify-center gap-2 rounded-2xl bg-[#16A34A] px-4 py-3 text-base sm:text-lg font-extrabold text-white hover:bg-[#15803d]"
+                      >
+                        <Share2 className="h-5 w-5" />
+                        {t.sendWhatsApp}
+                      </a>
                       <button
                         type="button"
-                        onClick={() => printCuttingStationSlip(ord, myShop)}
-                        className="inline-flex items-center gap-1 rounded-xl bg-slate-800 px-3 py-1.5 text-[11px] font-bold text-white cursor-pointer"
+                        onClick={() => printOrDownloadBill(ord, myShop)}
+                        className="flex min-h-[54px] items-center justify-center gap-2 rounded-2xl bg-[#0F2942] px-4 py-3 text-base sm:text-lg font-extrabold text-white hover:bg-[#1a3b5c] cursor-pointer"
                       >
-                        <Printer className="h-3 w-3" /> Cutting Slip
+                        <Download className="h-5 w-5" />
+                        {t.downloadPdf}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void shareOrderBill(ord, myShop, billUrl)}
+                        className="flex min-h-[54px] items-center justify-center gap-2 rounded-2xl bg-[#FC8019] px-4 py-3 text-base sm:text-lg font-extrabold text-white hover:bg-[#e8700d] cursor-pointer"
+                      >
+                        <Share2 className="h-5 w-5" />
+                        {t.shareBill}
                       </button>
                       <button
                         type="button"
                         onClick={() => setInvoiceOrder(ord)}
-                        className="inline-flex items-center gap-1 rounded-xl bg-[#0F2942] px-3 py-1.5 text-[11px] font-bold text-white cursor-pointer"
+                        className="flex min-h-[54px] items-center justify-center gap-2 rounded-2xl bg-slate-100 px-4 py-3 text-base sm:text-lg font-extrabold text-[#0F2942] ring-1 ring-slate-300 hover:bg-slate-200 cursor-pointer"
                       >
-                        <Printer className="h-3 w-3" /> Print / PDF Bill
+                        <Printer className="h-5 w-5" />
+                        View Bill
                       </button>
-                      <a
-                        href={formatWhatsAppBillUrl(ord, true)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-700"
-                      >
-                        <Share2 className="h-3 w-3" /> Send Bill on WhatsApp
-                      </a>
-                      <a
-                        href={`https://wa.me/${custWa}?text=${encodeURIComponent(qrReminderMsg)}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 rounded-xl bg-amber-500 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-amber-600"
-                      >
-                        <Wallet className="h-3 w-3" /> UPI QR Reminder
-                      </a>
-                      <a
-                        href={`https://wa.me/${custWa}?text=${encodeURIComponent(statusMsg)}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 rounded-xl bg-slate-100 px-3 py-1.5 text-[11px] font-bold text-[#0F2942] hover:bg-slate-200"
-                      >
-                        Live Status Update
-                      </a>
-                      {ord.paymentStatus !== "PAID" &&
-                        (ord.razorpayShortUrl ? (
-                          <a
-                            href={`https://wa.me/${custWa}?text=${encodeURIComponent(
-                              `Pay ₹${ord.grandTotal} for ${myShop?.name} Invoice ${ord.invoiceNumber}: ${ord.razorpayShortUrl}`
-                            )}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 rounded-xl bg-blue-600 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-blue-700"
-                          >
-                            <Share2 className="h-3 w-3" /> Send Razorpay Link on WhatsApp
-                          </a>
-                        ) : (
-                          <button
-                            type="button"
-                            disabled={creatingLinkOrderId === ord.id}
-                            onClick={() => void handleGenerateRazorpayLink(ord)}
-                            className="inline-flex items-center gap-1 rounded-xl bg-blue-50 px-3 py-1.5 text-[11px] font-bold text-blue-700 ring-1 ring-blue-200 hover:bg-blue-100 cursor-pointer"
-                          >
-                            {creatingLinkOrderId === ord.id
-                              ? "Generating..."
-                              : "Generate & Send Razorpay Link"}
-                          </button>
-                        ))}
                     </div>
                   </div>
                 );
               })}
             </div>
+          </div>
+        )}
 
-            {/* Walk-In Counter POS Quick Bill Generator */}
-            <div className="lg:col-span-5">
-              <div className="rounded-3xl bg-white p-6 ring-1 ring-slate-200 shadow-xs space-y-4">
-                <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
-                  <ShoppingBag className="h-5 w-5 text-[#FC8019]" />
-                  <h2 className="font-display text-lg font-bold text-[#0F2942]">
-                    Walk-In Counter POS Quick Bill
+        {/* ============================================================
+            TAB 5: SHOP — LOCATION, PAYMENT SETTINGS, OFFERS & POSTER
+           ============================================================ */}
+        {tab === "shop" && (
+          <div className="space-y-5">
+            <div className="flex flex-wrap gap-2">
+              {(
+                [
+                  { id: "location", label: "Location & Shop Details", icon: MapPin },
+                  { id: "payments", label: "UPI QR & Payments", icon: Wallet },
+                  { id: "offers", label: "Offers", icon: Tag },
+                  { id: "poster", label: "Offer Poster", icon: Sparkles },
+                ] as const
+              ).map((sub) => {
+                const Icon = sub.icon;
+                return (
+                  <button
+                    key={sub.id}
+                    type="button"
+                    onClick={() => setShopSub(sub.id)}
+                    className={`inline-flex min-h-[48px] items-center gap-2 rounded-2xl px-4 py-2 text-base font-extrabold cursor-pointer ${
+                      shopSub === sub.id
+                        ? "bg-[#0F2942] text-white"
+                        : "bg-white text-[#0F2942] ring-1 ring-slate-300 hover:bg-slate-50"
+                    }`}
+                  >
+                    <Icon className="h-4 w-4 text-[#FC8019]" />
+                    {sub.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {shopSub === "location" && (
+              <OwnerShopLocationTab
+                shop={myShop}
+                customDraft={customDraft}
+                setCustomDraft={setCustomDraft}
+                onSave={saveShopCustomizer}
+                lang={lang}
+              />
+            )}
+
+            {shopSub === "payments" && (
+              <OwnerPaymentSettingsTab
+                shop={myShop}
+                customDraft={customDraft}
+                setCustomDraft={setCustomDraft}
+                onSave={saveShopCustomizer}
+              />
+            )}
+
+            {shopSub === "offers" && (
+              <div className="grid gap-6 lg:grid-cols-12">
+                <form
+                  onSubmit={handleCreateOffer}
+                  className="lg:col-span-5 rounded-3xl bg-white p-6 ring-2 ring-slate-200 shadow-xs space-y-4"
+                >
+                  <h2 className="font-display text-xl font-extrabold text-[#0F2942]">
+                    Create Early-Bird or Bill Offer
                   </h2>
-                </div>
+                  <input
+                    required
+                    value={offerTitle}
+                    onChange={(e) => setOfferTitle(e.target.value)}
+                    placeholder="Offer Title"
+                    className="w-full min-h-[50px] rounded-xl bg-slate-50 px-3.5 py-2 text-lg ring-1 ring-slate-300"
+                  />
+                  <input
+                    value={offerSubtitle}
+                    onChange={(e) => setOfferSubtitle(e.target.value)}
+                    placeholder="Subtitle"
+                    className="w-full min-h-[50px] rounded-xl bg-slate-50 px-3.5 py-2 text-lg ring-1 ring-slate-300"
+                  />
+                  <div className="grid grid-cols-2 gap-3">
+                    <input
+                      required
+                      value={offerCode}
+                      onChange={(e) => setOfferCode(e.target.value.toUpperCase())}
+                      placeholder="COUPON"
+                      className="min-h-[50px] rounded-xl bg-slate-50 px-3.5 py-2 font-mono text-lg ring-1 ring-slate-300"
+                    />
+                    <select
+                      value={offerType}
+                      onChange={(e) => setOfferType(e.target.value as DiscountType)}
+                      className="min-h-[50px] rounded-xl bg-slate-50 px-3.5 py-2 text-base font-bold ring-1 ring-slate-300"
+                    >
+                      <option value="percent">Percentage (%)</option>
+                      <option value="flat">Flat ₹ OFF</option>
+                      <option value="free_delivery">Free Delivery</option>
+                    </select>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2.5">
+                    <input
+                      type="number"
+                      value={offerValue}
+                      onChange={(e) => setOfferValue(e.target.value)}
+                      placeholder="Value"
+                      className="min-h-[48px] rounded-xl bg-slate-50 px-3 py-2 font-mono text-lg ring-1 ring-slate-300"
+                    />
+                    <input
+                      type="number"
+                      value={offerMinBill}
+                      onChange={(e) => setOfferMinBill(e.target.value)}
+                      placeholder="Min Bill ₹"
+                      className="min-h-[48px] rounded-xl bg-slate-50 px-3 py-2 font-mono text-lg ring-1 ring-slate-300"
+                    />
+                    <input
+                      value={offerWindow}
+                      onChange={(e) => setOfferWindow(e.target.value)}
+                      placeholder="Time"
+                      className="min-h-[48px] rounded-xl bg-slate-50 px-3 py-2 text-base ring-1 ring-slate-300"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    className="w-full min-h-[54px] rounded-2xl bg-[#FC8019] py-3 text-lg font-extrabold text-white cursor-pointer"
+                  >
+                    Publish Offer Live
+                  </button>
+                </form>
 
-                <div>
-                  <label className="block text-xs font-bold text-slate-600 mb-1">
-                    Select Catch
-                  </label>
+                <div className="lg:col-span-7 space-y-3">
+                  {myOffers.map((off) => (
+                    <div
+                      key={off.id}
+                      className="rounded-3xl bg-white p-5 ring-2 ring-slate-200 shadow-xs flex flex-wrap items-center justify-between gap-4"
+                    >
+                      <div>
+                        <span className="font-mono text-base font-extrabold text-[#C25400]">
+                          {off.couponCode} • {off.timeWindow}
+                        </span>
+                        <h3 className="font-display text-lg font-extrabold text-[#0F2942]">{off.title}</h3>
+                        <p className="text-base text-slate-600">
+                          {off.subtitle} (Min ₹{off.minBillAmount})
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => void toggleOffer(off.id)}
+                          className={`min-h-[48px] rounded-xl px-4 py-2 text-base font-extrabold cursor-pointer ${
+                            off.active
+                              ? "bg-emerald-50 text-[#16A34A]"
+                              : "bg-slate-100 text-slate-600"
+                          }`}
+                        >
+                          {off.active ? "Active" : "Paused"}
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Delete ${off.title}`}
+                          onClick={() => void deleteOffer(off.id)}
+                          className="min-h-[48px] min-w-[48px] flex items-center justify-center rounded-xl bg-rose-50 text-rose-600 cursor-pointer"
+                        >
+                          <Trash2 className="h-5 w-5" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {shopSub === "poster" && (
+              <div className="grid gap-6 lg:grid-cols-12">
+                <div className="lg:col-span-5 rounded-3xl bg-white p-6 ring-2 ring-slate-200 shadow-xs space-y-4">
+                  <h2 className="font-display text-xl font-extrabold text-[#0F2942]">
+                    1-Click Offer Poster Studio
+                  </h2>
                   <select
-                    value={posProductId}
-                    onChange={(e) => setPosProductId(e.target.value)}
-                    className="w-full rounded-xl bg-slate-50 px-3 py-2.5 text-sm ring-1 ring-slate-200"
+                    value={posterProductId}
+                    onChange={(e) => {
+                      const found = myProducts.find((p) => p.id === e.target.value);
+                      setPosterProductId(e.target.value);
+                      if (found) setPosterPrice(String(found.pricePerKg));
+                    }}
+                    className="w-full min-h-[50px] rounded-xl bg-slate-50 px-3.5 py-2.5 text-lg ring-1 ring-slate-300"
                   >
                     {myProducts.map((p) => (
                       <option key={p.id} value={p.id}>
-                        {p.name} ({p.waterType}) — ₹{p.pricePerKg}/kg
+                        {p.name} ({p.waterType})
                       </option>
                     ))}
                   </select>
+                  <input
+                    value={posterHeadline}
+                    onChange={(e) => setPosterHeadline(e.target.value)}
+                    placeholder="Poster Headline"
+                    className="w-full min-h-[50px] rounded-xl bg-slate-50 px-3.5 py-2.5 text-lg ring-1 ring-slate-300"
+                  />
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <input
+                      value={posterPrice}
+                      onChange={(e) => setPosterPrice(e.target.value)}
+                      placeholder="Offer Price ₹/kg"
+                      className="min-h-[50px] rounded-xl bg-slate-50 px-3.5 py-2.5 font-mono text-lg ring-1 ring-slate-300"
+                    />
+                    <input
+                      value={posterValidity}
+                      onChange={(e) => setPosterValidity(e.target.value)}
+                      placeholder="Validity Window"
+                      className="min-h-[50px] rounded-xl bg-slate-50 px-3.5 py-2.5 text-base ring-1 ring-slate-300"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2">
+                    {(Object.keys(POSTER_THEMES) as PosterTemplate[]).map((tpl) => (
+                      <button
+                        key={tpl}
+                        type="button"
+                        onClick={() => setPosterTemplate(tpl)}
+                        className={`min-h-[48px] rounded-xl p-2 text-sm font-extrabold ring-1 cursor-pointer ${
+                          posterTemplate === tpl
+                            ? "bg-[#0F2942] text-white ring-[#0F2942]"
+                            : "bg-slate-50 text-slate-700 ring-slate-300"
+                        }`}
+                      >
+                        {POSTER_THEMES[tpl].name}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3 pt-2">
+                    <button
+                      type="button"
+                      onClick={downloadPosterPng}
+                      className="inline-flex min-h-[52px] items-center justify-center gap-2 rounded-2xl bg-[#FC8019] py-2.5 text-base font-extrabold text-white cursor-pointer"
+                    >
+                      <Download className="h-5 w-5" /> Download PNG
+                    </button>
+                    <a
+                      href={`https://wa.me/?text=${encodeURIComponent(
+                        `*${myShop?.name}*\n${posterHeadline}\n${posterProd?.name} @ ₹${posterPrice}/kg (${posterValidity})\nOrder now: ${LIVE_SITE_URL}/s/${myShop?.slug}`
+                      )}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex min-h-[52px] items-center justify-center gap-2 rounded-2xl bg-emerald-600 py-2.5 text-base font-extrabold text-white"
+                    >
+                      <Share2 className="h-5 w-5" /> Share WhatsApp
+                    </a>
+                  </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-bold text-slate-600 mb-1">
-                      Weight (grams)
-                    </label>
-                    <input
-                      type="number"
-                      step={250}
-                      min={250}
-                      value={posWeightGrams}
-                      onChange={(e) => setPosWeightGrams(Number(e.target.value) || 500)}
-                      className="w-full rounded-xl bg-slate-50 px-3 py-2 font-mono text-sm ring-1 ring-slate-200"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold text-slate-600 mb-1">Cut Style</label>
-                    <input
-                      value={posCutStyle}
-                      onChange={(e) => setPosCutStyle(e.target.value)}
-                      className="w-full rounded-xl bg-slate-50 px-3 py-2 text-sm ring-1 ring-slate-200"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-bold text-slate-600 mb-1">
-                      Customer Full Name *
-                    </label>
-                    <input
-                      value={posCustomerName}
-                      onChange={(e) => setPosCustomerName(e.target.value)}
-                      placeholder="Customer Name"
-                      className="w-full rounded-xl bg-slate-50 px-3 py-2 text-sm ring-1 ring-slate-200"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold text-slate-600 mb-1">
-                      10-Digit Mobile (+91) *
-                    </label>
-                    <input
-                      value={posPhone}
-                      onChange={(e) => setPosPhone(e.target.value)}
-                      placeholder="9840011223"
-                      className="w-full rounded-xl bg-slate-50 px-3 py-2 font-mono text-sm ring-1 ring-slate-200"
-                    />
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={generateWalkInPosBill}
-                  className="w-full rounded-2xl bg-[#FC8019] py-3 text-sm font-extrabold text-white hover:bg-[#e8700d] cursor-pointer"
-                >
-                  Generate Walk-In Bill &amp; Payment Link
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* TAB: DELIVERY PARTNERS & AUTO-DISPATCH */}
-        {tab === "delivery" && (
-          <OwnerDeliveryPartnersTab
-            shop={myShop}
-            settings={myDeliverySettings}
-            bookings={myBookings}
-            events={myDeliveryEvents}
-            onSaved={() => loadMarketplace(myShop?.id)}
-          />
-        )}
-
-        {/* TAB: DAILY PROFIT LEDGER */}
-        {tab === "profit" && (
-          <OwnerProfitLedgerTab
-            shop={myShop}
-            orders={myOrders}
-            bookings={myBookings}
-            batches={myBatches}
-            onUpdated={() => loadMarketplace(myShop?.id)}
-          />
-        )}
-
-        {/* TAB: BULK LEADS & 2-HOUR CLAIMS */}
-        {tab === "leads" && (
-          <OwnerBulkAndClaimsTab
-            shop={myShop}
-            inquiries={myInquiries}
-            claims={myClaims}
-            onUpdated={() => loadMarketplace(myShop?.id)}
-          />
-        )}
-
-        {/* TAB: VERIFY PAYMENTS QUEUE */}
-        {tab === "verify" && (
-          <OwnerVerifyPaymentsTab
-            shop={myShop}
-            orders={myOrders}
-            paymentEvents={myEvents}
-            onOrdersUpdated={(nextOrders) => {
-              setOrders(nextOrders);
-              void loadMarketplace(myShop?.id);
-              notifyStorefront();
-            }}
-          />
-        )}
-
-        {/* TAB 2: DAILY RATES, STOCK & ADD FISH */}
-        {tab === "rates" && (
-          <div className="space-y-6">
-            {/* Add New Fish Form */}
-            <form
-              onSubmit={handleAddFish}
-              className="rounded-3xl bg-white p-6 ring-1 ring-slate-200 shadow-xs space-y-4"
-            >
-              <h2 className="font-display text-lg font-bold text-[#0F2942] flex items-center gap-2">
-                <Plus className="h-5 w-5 text-[#FC8019]" /> Add New Dam or Sea Fish
-              </h2>
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-                <input
-                  required
-                  value={newFishName}
-                  onChange={(e) => setNewFishName(e.target.value)}
-                  placeholder="Fish Name (e.g., Sankara)"
-                  className="rounded-xl bg-slate-50 px-3 py-2 text-xs ring-1 ring-slate-200"
-                />
-                <input
-                  value={newFishTamil}
-                  onChange={(e) => setNewFishTamil(e.target.value)}
-                  placeholder="Tamil Name (சங்கரா)"
-                  className="rounded-xl bg-slate-50 px-3 py-2 text-xs ring-1 ring-slate-200"
-                />
-                <select
-                  value={newFishWater}
-                  onChange={(e) => setNewFishWater(e.target.value as WaterType)}
-                  className="rounded-xl bg-slate-50 px-3 py-2 text-xs ring-1 ring-slate-200"
-                >
-                  <option value="DAM FISH">DAM FISH</option>
-                  <option value="SEA FISH">SEA FISH</option>
-                </select>
-                <input
-                  type="number"
-                  value={newFishPrice}
-                  onChange={(e) => setNewFishPrice(e.target.value)}
-                  placeholder="₹ / kg"
-                  className="rounded-xl bg-slate-50 px-3 py-2 font-mono text-xs ring-1 ring-slate-200"
-                />
-                <select
-                  value={newFishImage}
-                  onChange={(e) => setNewFishImage(e.target.value)}
-                  className="rounded-xl bg-slate-50 px-3 py-2 text-xs ring-1 ring-slate-200"
-                >
-                  {PRESET_PHOTOS.map((p) => (
-                    <option key={p.url} value={p.url}>
-                      {p.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="flex items-center gap-3">
-                <input
-                  type="number"
-                  value={newFishStock}
-                  onChange={(e) => setNewFishStock(e.target.value)}
-                  placeholder="Initial stock (grams)"
-                  className="w-44 rounded-xl bg-slate-50 px-3 py-2 font-mono text-xs ring-1 ring-slate-200"
-                />
-                <button
-                  type="submit"
-                  className="rounded-xl bg-[#0F2942] px-5 py-2 text-xs font-bold text-white cursor-pointer"
-                >
-                  Add Fish Live
-                </button>
-              </div>
-            </form>
-
-            {/* Inline Daily Rates Table */}
-            <div className="space-y-3">
-              {myProducts.map((p) => (
-                <div
-                  key={p.id}
-                  className="rounded-2xl bg-white p-4 ring-1 ring-slate-200 shadow-xs flex flex-wrap items-center justify-between gap-4"
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="relative h-14 w-16 overflow-hidden rounded-xl ring-1 ring-slate-200">
-                      <Image src={p.imageUrl} alt={p.name} fill className="object-cover" />
-                    </div>
-                    <div>
-                      <span className="text-[10px] font-extrabold uppercase text-[#FC8019]">
-                        {p.waterType}
+                <div className="lg:col-span-7">
+                  <div
+                    className={`rounded-3xl bg-gradient-to-br ${posterThemeCfg.bgClass} p-6 sm:p-8 text-white shadow-xl space-y-5`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="font-display text-base font-extrabold uppercase tracking-wider">
+                        {myShop?.name}
                       </span>
-                      <h3 className="font-display text-sm font-bold text-[#0F2942]">{p.name}</h3>
-                      <p className="text-xs text-slate-500">{p.tamilName}</p>
+                      <span
+                        className={`rounded-full px-3 py-1 text-xs font-extrabold uppercase ${posterThemeCfg.badgeClass}`}
+                      >
+                        {posterValidity}
+                      </span>
                     </div>
-                  </div>
 
-                  <div className="flex flex-wrap items-center gap-3">
-                    <div>
-                      <span className="block text-[10px] text-slate-500">₹ / kg</span>
-                      <input
-                        type="number"
-                        defaultValue={p.pricePerKg}
-                        onBlur={(e) => {
-                          const val = Number(e.target.value);
-                          if (val > 0 && val !== p.pricePerKg) {
-                            void updateProduct(p.id, { pricePerKg: val });
-                          }
-                        }}
-                        aria-label={`Price per kg for ${p.name}`}
-                        className="w-24 rounded-xl bg-slate-50 px-3 py-1.5 font-mono text-sm ring-1 ring-slate-200"
-                      />
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => void updateProduct(p.id, { inStock: !p.inStock })}
-                      className={`rounded-xl px-3 py-1.5 text-xs font-bold cursor-pointer ${
-                        p.inStock
-                          ? "bg-emerald-50 text-[#16A34A] ring-1 ring-[#16A34A]/30"
-                          : "bg-rose-50 text-rose-600 ring-1 ring-rose-200"
-                      }`}
-                    >
-                      {p.inStock ? "In Stock" : "Sold Out"}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void updateProduct(p.id, { caughtToday: !p.caughtToday })}
-                      className={`rounded-xl px-3 py-1.5 text-xs font-bold cursor-pointer ${
-                        p.caughtToday
-                          ? "bg-orange-50 text-[#FC8019] ring-1 ring-[#FC8019]/30"
-                          : "bg-slate-100 text-slate-500"
-                      }`}
-                    >
-                      {p.caughtToday ? "Today's Catch ★" : "Standard"}
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* TAB 3: OFFER MANAGER */}
-        {tab === "offers" && (
-          <div className="grid gap-6 lg:grid-cols-12">
-            <form
-              onSubmit={handleCreateOffer}
-              className="lg:col-span-5 rounded-3xl bg-white p-6 ring-1 ring-slate-200 shadow-xs space-y-3"
-            >
-              <h2 className="font-display text-lg font-bold text-[#0F2942]">
-                Create Early-Bird or Bill Offer
-              </h2>
-              <input
-                required
-                value={offerTitle}
-                onChange={(e) => setOfferTitle(e.target.value)}
-                placeholder="Offer Title"
-                className="w-full rounded-xl bg-slate-50 px-3 py-2 text-xs ring-1 ring-slate-200"
-              />
-              <input
-                value={offerSubtitle}
-                onChange={(e) => setOfferSubtitle(e.target.value)}
-                placeholder="Subtitle"
-                className="w-full rounded-xl bg-slate-50 px-3 py-2 text-xs ring-1 ring-slate-200"
-              />
-              <div className="grid grid-cols-2 gap-2.5">
-                <input
-                  required
-                  value={offerCode}
-                  onChange={(e) => setOfferCode(e.target.value.toUpperCase())}
-                  placeholder="COUPON"
-                  className="rounded-xl bg-slate-50 px-3 py-2 font-mono text-xs ring-1 ring-slate-200"
-                />
-                <select
-                  value={offerType}
-                  onChange={(e) => setOfferType(e.target.value as DiscountType)}
-                  className="rounded-xl bg-slate-50 px-3 py-2 text-xs ring-1 ring-slate-200"
-                >
-                  <option value="percent">Percentage (%)</option>
-                  <option value="flat">Flat ₹ OFF</option>
-                  <option value="free_delivery">Free Delivery</option>
-                </select>
-              </div>
-              <div className="grid grid-cols-3 gap-2.5">
-                <input
-                  type="number"
-                  value={offerValue}
-                  onChange={(e) => setOfferValue(e.target.value)}
-                  placeholder="Value"
-                  className="rounded-xl bg-slate-50 px-3 py-2 font-mono text-xs ring-1 ring-slate-200"
-                />
-                <input
-                  type="number"
-                  value={offerMinBill}
-                  onChange={(e) => setOfferMinBill(e.target.value)}
-                  placeholder="Min Bill ₹"
-                  className="rounded-xl bg-slate-50 px-3 py-2 font-mono text-xs ring-1 ring-slate-200"
-                />
-                <input
-                  value={offerWindow}
-                  onChange={(e) => setOfferWindow(e.target.value)}
-                  placeholder="Time Window"
-                  className="rounded-xl bg-slate-50 px-3 py-2 text-xs ring-1 ring-slate-200"
-                />
-              </div>
-              <button
-                type="submit"
-                className="w-full rounded-2xl bg-[#FC8019] py-2.5 text-xs font-extrabold text-white cursor-pointer"
-              >
-                Publish Offer Live
-              </button>
-            </form>
-
-            <div className="lg:col-span-7 space-y-3">
-              {myOffers.map((off) => (
-                <div
-                  key={off.id}
-                  className="rounded-2xl bg-white p-4 ring-1 ring-slate-200 shadow-xs flex items-center justify-between gap-4"
-                >
-                  <div>
-                    <span className="font-mono text-xs font-extrabold text-[#FC8019]">
-                      {off.couponCode} • {off.timeWindow}
-                    </span>
-                    <h3 className="font-display text-sm font-bold text-[#0F2942]">{off.title}</h3>
-                    <p className="text-xs text-slate-500">
-                      {off.subtitle} (Min ₹{off.minBillAmount})
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => void toggleOffer(off.id)}
-                      className={`rounded-xl px-3 py-1.5 text-xs font-bold cursor-pointer ${
-                        off.active
-                          ? "bg-emerald-50 text-[#16A34A]"
-                          : "bg-slate-100 text-slate-500"
-                      }`}
-                    >
-                      {off.active ? "Active" : "Paused"}
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={`Delete ${off.title}`}
-                      onClick={() => void deleteOffer(off.id)}
-                      className="rounded-xl bg-rose-50 p-2 text-rose-500 cursor-pointer"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* TAB 4: 1-CLICK OFFER POSTER STUDIO */}
-        {tab === "poster" && (
-          <div className="grid gap-6 lg:grid-cols-12">
-            <div className="lg:col-span-5 rounded-3xl bg-white p-6 ring-1 ring-slate-200 shadow-xs space-y-4">
-              <h2 className="font-display text-lg font-bold text-[#0F2942]">
-                1-Click Offer Poster Studio
-              </h2>
-              <select
-                value={posterProductId}
-                onChange={(e) => {
-                  const found = myProducts.find((p) => p.id === e.target.value);
-                  setPosterProductId(e.target.value);
-                  if (found) setPosterPrice(String(found.pricePerKg));
-                }}
-                className="w-full rounded-xl bg-slate-50 px-3 py-2.5 text-xs ring-1 ring-slate-200"
-              >
-                {myProducts.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name} ({p.waterType})
-                  </option>
-                ))}
-              </select>
-              <input
-                value={posterHeadline}
-                onChange={(e) => setPosterHeadline(e.target.value)}
-                placeholder="Poster Headline"
-                className="w-full rounded-xl bg-slate-50 px-3 py-2.5 text-xs ring-1 ring-slate-200"
-              />
-              <div className="grid grid-cols-2 gap-2.5">
-                <input
-                  value={posterPrice}
-                  onChange={(e) => setPosterPrice(e.target.value)}
-                  placeholder="Offer Price ₹/kg"
-                  className="rounded-xl bg-slate-50 px-3 py-2.5 font-mono text-xs ring-1 ring-slate-200"
-                />
-                <input
-                  value={posterValidity}
-                  onChange={(e) => setPosterValidity(e.target.value)}
-                  placeholder="Validity Window"
-                  className="rounded-xl bg-slate-50 px-3 py-2.5 text-xs ring-1 ring-slate-200"
-                />
-              </div>
-
-              <div className="grid grid-cols-3 gap-2">
-                {(Object.keys(POSTER_THEMES) as PosterTemplate[]).map((tpl) => (
-                  <button
-                    key={tpl}
-                    type="button"
-                    onClick={() => setPosterTemplate(tpl)}
-                    className={`rounded-xl p-2 text-[11px] font-bold ring-1 cursor-pointer ${
-                      posterTemplate === tpl
-                        ? "bg-[#0F2942] text-white ring-[#0F2942]"
-                        : "bg-slate-50 text-slate-600 ring-slate-200"
-                    }`}
-                  >
-                    {POSTER_THEMES[tpl].name}
-                  </button>
-                ))}
-              </div>
-
-              <div className="grid grid-cols-2 gap-2.5 pt-2">
-                <button
-                  type="button"
-                  onClick={downloadPosterPng}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#FC8019] py-2.5 text-xs font-bold text-white cursor-pointer"
-                >
-                  <Download className="h-3.5 w-3.5" /> Download Poster PNG
-                </button>
-                <a
-                  href={`https://wa.me/?text=${encodeURIComponent(
-                    `*${myShop?.name}*\n${posterHeadline}\n${posterProd?.name} @ ₹${posterPrice}/kg (${posterValidity})\nOrder now: ${LIVE_SITE_URL}/s/${myShop?.slug}`
-                  )}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 py-2.5 text-xs font-bold text-white"
-                >
-                  <Share2 className="h-3.5 w-3.5" /> Share to WhatsApp
-                </a>
-              </div>
-            </div>
-
-            <div className="lg:col-span-7">
-              <div
-                className={`rounded-3xl bg-gradient-to-br ${posterThemeCfg.bgClass} p-6 sm:p-8 text-white shadow-xl space-y-5`}
-              >
-                <div className="flex items-center justify-between">
-                  <span className="font-display text-sm font-extrabold uppercase tracking-wider">
-                    {myShop?.name}
-                  </span>
-                  <span
-                    className={`rounded-full px-3 py-1 text-[10px] font-extrabold uppercase ${posterThemeCfg.badgeClass}`}
-                  >
-                    {posterValidity}
-                  </span>
-                </div>
-
-                <div className="grid sm:grid-cols-12 gap-5 items-center">
-                  <div className="sm:col-span-7 space-y-2">
-                    <h3 className="font-display text-2xl sm:text-3xl font-extrabold leading-tight">
-                      {posterHeadline}
-                    </h3>
-                    <p className="text-lg font-bold text-white/95">{posterProd?.name}</p>
-                    <p className="font-mono text-4xl font-extrabold">
-                      ₹{posterPrice}
-                      <span className="text-sm font-normal"> / kg</span>
-                    </p>
-                  </div>
-                  <div className="sm:col-span-5">
-                    {posterProd && (
-                      <div className="relative h-44 w-full overflow-hidden rounded-2xl ring-2 ring-white/25">
-                        <Image
-                          src={posterProd.imageUrl}
-                          alt={posterProd.name}
-                          fill
-                          className="object-cover"
-                        />
+                    <div className="grid sm:grid-cols-12 gap-5 items-center">
+                      <div className="sm:col-span-7 space-y-2">
+                        <h3 className="font-display text-2xl sm:text-3xl font-extrabold leading-tight">
+                          {posterHeadline}
+                        </h3>
+                        <p className="text-xl font-bold text-white/95">{posterProd?.name}</p>
+                        <p className="font-mono text-4xl font-extrabold">
+                          ₹{posterPrice}
+                          <span className="text-base font-normal"> / kg</span>
+                        </p>
                       </div>
-                    )}
+                      <div className="sm:col-span-5">
+                        {posterProd && (
+                          <div className="relative h-44 w-full overflow-hidden rounded-2xl ring-2 ring-white/25">
+                            <Image
+                              src={posterProd.imageUrl}
+                              alt={posterProd.name}
+                              fill
+                              className="object-cover"
+                            />
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="border-t border-white/20 pt-3 flex flex-wrap justify-between text-sm text-white/90">
+                      <span>WhatsApp: {myShop?.phone}</span>
+                      <span>{myShop?.address}</span>
+                    </div>
                   </div>
                 </div>
-
-                <div className="border-t border-white/20 pt-3 flex flex-wrap justify-between text-xs text-white/85">
-                  <span>WhatsApp: {myShop?.phone}</span>
-                  <span>{myShop?.address}</span>
-                </div>
               </div>
-            </div>
+            )}
           </div>
-        )}
-
-        {/* TAB: SHOP LOCATION & DETAILS */}
-        {tab === "location" && (
-          <OwnerShopLocationTab
-            shop={myShop}
-            customDraft={customDraft}
-            setCustomDraft={setCustomDraft}
-            onSave={saveShopCustomizer}
-          />
-        )}
-
-        {/* TAB: PAYMENT SETTINGS */}
-        {tab === "payments" && (
-          <OwnerPaymentSettingsTab
-            shop={myShop}
-            customDraft={customDraft}
-            setCustomDraft={setCustomDraft}
-            onSave={saveShopCustomizer}
-          />
         )}
       </main>
+
+      {/* Fixed Mobile Bottom Navigation (Above iPhone Home Bar) */}
+      <nav
+        aria-label="Mobile Owner Navigation"
+        className="fixed bottom-0 inset-x-0 z-40 border-t-2 border-slate-200 bg-white/98 backdrop-blur-md lg:hidden"
+        style={{ paddingBottom: "calc(0.5rem + env(safe-area-inset-bottom))" }}
+      >
+        <div className="grid grid-cols-5 gap-1 px-2 pt-1.5">
+          {(
+            [
+              { id: "today", label: t.navToday, icon: CalendarCheck2 },
+              { id: "items", label: t.navItems, icon: Fish },
+              { id: "orders", label: t.navOrders, icon: Package },
+              { id: "bills", label: t.navBills, icon: Receipt },
+              { id: "shop", label: t.navShop, icon: Store },
+            ] as const
+          ).map((item) => {
+            const Icon = item.icon;
+            const active = tab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setTab(item.id)}
+                className={`flex min-h-[54px] flex-col items-center justify-center rounded-2xl px-1 py-1.5 text-sm font-extrabold transition cursor-pointer ${
+                  active ? "bg-[#0F2942] text-white" : "text-[#0F2942]"
+                }`}
+              >
+                <Icon className={`h-5 w-5 ${active ? "text-[#FC8019]" : "text-[#0F2942]"}`} />
+                <span className="mt-0.5 leading-tight truncate max-w-full">{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+
+      {myShop && (
+        <OwnerAddItemModal
+          open={addModalOpen}
+          onClose={() => {
+            setAddModalOpen(false);
+            setEditingProduct(null);
+          }}
+          shopId={myShop.id}
+          lang={lang}
+          fishLibrary={fishLibrary}
+          editingProduct={editingProduct}
+          onSaved={(nextProducts, nextLib) => {
+            setProducts(nextProducts);
+            if (nextLib) setFishLibrary(nextLib);
+            setDraftPrices((prev) => {
+              const next = { ...prev };
+              for (const p of nextProducts) {
+                if (p.shopId === myShop.id) next[p.id] = String(p.pricePerKg);
+              }
+              return next;
+            });
+            notifyStorefront();
+          }}
+        />
+      )}
 
       <InvoiceModal order={invoiceOrder} shop={myShop} onClose={() => setInvoiceOrder(null)} />
       <ParcelGateAndDispatchModal

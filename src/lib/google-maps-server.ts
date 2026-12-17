@@ -1,4 +1,4 @@
-import { haversineKm } from "./marketplace-types";
+import { haversineKm, parseGoogleMapsCoords } from "./marketplace-types";
 
 export interface MapsSearchSuggestion {
   placeId: string;
@@ -234,4 +234,156 @@ export async function getRoadDistanceWithFallback(
   const distanceKm = haversineKm(originLat, originLng, destLat, destLng);
   const etaMins = Math.min(75, Math.max(16, Math.round(14 + distanceKm * 4.2)));
   return { distanceKm, etaMins, source: "haversine_fallback" };
+}
+
+const ALLOWED_MAPS_HOSTS = new Set([
+  "maps.app.goo.gl",
+  "goo.gl",
+  "g.co",
+  "maps.google.com",
+  "www.google.com",
+  "google.com",
+  "maps.google.co.in",
+  "www.google.co.in",
+]);
+
+function isAllowedMapsUrl(rawUrl: string): URL | null {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
+    if (ALLOWED_MAPS_HOSTS.has(parsed.hostname.toLowerCase())) return parsed;
+    if (/^(?:www\.)?google\.[a-z.]{2,}$/i.test(parsed.hostname)) return parsed;
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export async function resolveGoogleMapsLinkServer(rawInput: string): Promise<{
+  ok: true;
+  lat: number;
+  lng: number;
+  mapsUrl: string;
+  resolvedUrl: string;
+  street?: string;
+  city?: string;
+} | {
+  ok: false;
+  error: string;
+}> {
+  const input = rawInput.trim();
+  const direct = parseGoogleMapsCoords(input);
+  if (direct) {
+    const rev = await reverseGeocodeWithFallback(direct.lat, direct.lng);
+    return {
+      ok: true,
+      lat: direct.lat,
+      lng: direct.lng,
+      mapsUrl: `https://www.google.com/maps?q=${direct.lat.toFixed(6)},${direct.lng.toFixed(6)}`,
+      resolvedUrl: direct.mapsUrl,
+      street: rev?.street,
+      city: rev?.city,
+    };
+  }
+
+  let currentUrlObj = isAllowedMapsUrl(input);
+  if (!currentUrlObj) {
+    return {
+      ok: false,
+      error:
+        "Could not read that link. Paste a Google Maps share link (maps.app.goo.gl or google.com/maps) or drag the orange pin on the map instead.",
+    };
+  }
+
+  let currentUrl = currentUrlObj.toString();
+  let htmlSnippet = "";
+
+  try {
+    for (let hop = 0; hop < 6; hop += 1) {
+      const checkDirect = parseGoogleMapsCoords(currentUrl);
+      if (checkDirect) {
+        const rev = await reverseGeocodeWithFallback(checkDirect.lat, checkDirect.lng);
+        return {
+          ok: true,
+          lat: checkDirect.lat,
+          lng: checkDirect.lng,
+          mapsUrl: `https://www.google.com/maps?q=${checkDirect.lat.toFixed(6)},${checkDirect.lng.toFixed(6)}`,
+          resolvedUrl: currentUrl,
+          street: rev?.street,
+          city: rev?.city,
+        };
+      }
+
+      const res = await fetch(currentUrl, {
+        method: "GET",
+        redirect: "manual",
+        headers: {
+          "User-Agent":
+            "Mozilla/5.0 (compatible; FISHVERSE/1.0; +https://fishverse-aqua-marketplace.vercel.app)",
+        },
+        signal: AbortSignal.timeout(6000),
+      });
+
+      const locationHeader = res.headers.get("location");
+      if (locationHeader) {
+        const nextUrl = new URL(locationHeader, currentUrl).toString();
+        const parsedNext = parseGoogleMapsCoords(nextUrl);
+        if (parsedNext) {
+          const rev = await reverseGeocodeWithFallback(parsedNext.lat, parsedNext.lng);
+          return {
+            ok: true,
+            lat: parsedNext.lat,
+            lng: parsedNext.lng,
+            mapsUrl: `https://www.google.com/maps?q=${parsedNext.lat.toFixed(6)},${parsedNext.lng.toFixed(6)}`,
+            resolvedUrl: nextUrl,
+            street: rev?.street,
+            city: rev?.city,
+          };
+        }
+        const safeNext = isAllowedMapsUrl(nextUrl);
+        if (!safeNext) break;
+        currentUrl = safeNext.toString();
+        continue;
+      }
+
+      if (res.ok) {
+        htmlSnippet = (await res.text()).slice(0, 80_000);
+        const fromHtml =
+          parseGoogleMapsCoords(htmlSnippet) ||
+          (() => {
+            const m = htmlSnippet.match(
+              /content="https:\/\/maps\.google\.com\/maps\/api\/staticmap\?center=(-?\d+\.\d+)(?:%2C|,)(-?\d+\.\d+)/i
+            );
+            if (!m) return null;
+            const lat = Number(m[1]);
+            const lng = Number(m[2]);
+            if (Number.isFinite(lat) && Number.isFinite(lng)) {
+              return { lat, lng, mapsUrl: currentUrl };
+            }
+            return null;
+          })();
+        if (fromHtml) {
+          const rev = await reverseGeocodeWithFallback(fromHtml.lat, fromHtml.lng);
+          return {
+            ok: true,
+            lat: fromHtml.lat,
+            lng: fromHtml.lng,
+            mapsUrl: `https://www.google.com/maps?q=${fromHtml.lat.toFixed(6)},${fromHtml.lng.toFixed(6)}`,
+            resolvedUrl: currentUrl,
+            street: rev?.street,
+            city: rev?.city,
+          };
+        }
+      }
+      break;
+    }
+  } catch {
+    // Fall through cleanly to helpful error message
+  }
+
+  return {
+    ok: false,
+    error:
+      "Could not extract latitude/longitude from that Google Maps link. Please drag the pin on the map or tap 'Detect my shop location' instead.",
+  };
 }
