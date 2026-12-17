@@ -161,7 +161,6 @@ export function doesOrderBelongToCustomer(
   order: MarketplaceOrder,
   session: CustomerSessionPayload
 ): boolean {
-  if (order.id.startsWith("44444444-1111-4111-8111-")) return true;
   if (session.orderIds.includes(order.id)) return true;
   const d = digits10(order.customerPhone);
   return d.length === 10 && session.verifiedPhones.includes(d);
@@ -171,7 +170,20 @@ export function filterOrdersForCustomer(
   orders: MarketplaceOrder[],
   session: CustomerSessionPayload
 ): MarketplaceOrder[] {
-  return orders.filter((o) => doesOrderBelongToCustomer(o, session));
+  return orders.flatMap((o) => {
+    if (doesOrderBelongToCustomer(o, session)) return [o];
+    if (o.id.startsWith("44444444-1111-4111-8111-")) {
+      return [
+        {
+          ...o,
+          customerPhone: "Private (Shop Only)",
+          customerAltWhatsapp: undefined,
+          billToken: undefined,
+        },
+      ];
+    }
+    return [];
+  });
 }
 
 export function filterAddressesForCustomer(

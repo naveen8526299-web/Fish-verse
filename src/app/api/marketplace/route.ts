@@ -1749,7 +1749,7 @@ export async function PATCH(request: Request) {
       const auth = await requireOwnerForShop(state, shopId);
       if (!auth.ok) return auth.response;
       const mode = body.mode === "percent" ? "percent" : "flat_delta";
-      const amount = Number(body.amount || 0);
+      const amount = Number(body.amount ?? body.deltaPerKg ?? 0);
       if (!Number.isFinite(amount) || amount === 0) {
         return NextResponse.json(
           { error: "Enter a non-zero amount or percentage to update prices." },
@@ -1759,12 +1759,19 @@ export async function PATCH(request: Request) {
       const selectedIds = Array.isArray(body.productIds)
         ? new Set(body.productIds.map(String))
         : null;
+      const filterWater =
+        body.waterType === "DAM FISH" || body.waterType === "SEA FISH"
+          ? body.waterType
+          : null;
 
+      let updatedCount = 0;
       const saved = await writeMarketplace({
         ...state,
         products: state.products.map((p) => {
           if (p.shopId !== shopId) return p;
           if (selectedIds && selectedIds.size > 0 && !selectedIds.has(p.id)) return p;
+          if (filterWater && p.waterType !== filterWater) return p;
+          updatedCount += 1;
           const nextPrice =
             mode === "percent"
               ? Math.round(p.pricePerKg * (1 + amount / 100))
@@ -1777,6 +1784,7 @@ export async function PATCH(request: Request) {
         }),
       });
       return NextResponse.json({
+        updatedCount,
         products: saved.products.filter((p) => p.shopId === auth.owner.shopId),
       });
     }

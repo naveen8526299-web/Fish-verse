@@ -272,6 +272,16 @@ export async function resolveGoogleMapsLinkServer(rawInput: string): Promise<{
   error: string;
 }> {
   const input = rawInput.trim();
+  const looksLikeHttp = /^https?:\/\//i.test(input);
+  let currentUrlObj = isAllowedMapsUrl(input);
+  if (looksLikeHttp && !currentUrlObj) {
+    return {
+      ok: false,
+      error:
+        "Could not read that link. Paste a Google Maps share link (maps.app.goo.gl or google.com/maps) or drag the orange pin on the map instead.",
+    };
+  }
+
   const direct = parseGoogleMapsCoords(input);
   if (direct) {
     const rev = await reverseGeocodeWithFallback(direct.lat, direct.lng);
@@ -286,7 +296,6 @@ export async function resolveGoogleMapsLinkServer(rawInput: string): Promise<{
     };
   }
 
-  let currentUrlObj = isAllowedMapsUrl(input);
   if (!currentUrlObj) {
     return {
       ok: false,
