@@ -38,14 +38,15 @@ export function FishverseLogo({
         initial={shouldAnimate ? { opacity: 0, scale: 0.88 } : false}
         animate={{ opacity: 1, scale: 1 }}
         transition={{ duration: 0.75, ease: [0.32, 0.72, 0, 1] }}
-        className={`relative overflow-hidden rounded-xl bg-[#030E1C] ring-1 ring-[#22E4F5]/40 shadow-[0_0_24px_rgba(34,228,245,0.28)] shrink-0 ${iconSizes[size]}`}
+        className={`relative overflow-hidden rounded-2xl bg-[#041222] ring-1 ring-amber-400/50 shadow-[0_0_24px_rgba(251,191,36,0.22)] shrink-0 ${iconSizes[size]}`}
       >
         <Image
           src="/images/fishverse-logo.jpg"
           alt="FISHVERSE emblem"
           fill
           priority
-          className="object-cover scale-110 transition-transform duration-500 group-hover:scale-115"
+          sizes="56px"
+          className="object-cover transition-transform duration-500 group-hover:scale-105"
         />
       </motion.span>
       <span className="flex flex-col leading-none">

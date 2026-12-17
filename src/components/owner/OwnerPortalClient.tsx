@@ -342,8 +342,8 @@ export function OwnerPortalClient() {
         <div className="w-full max-w-md rounded-3xl bg-white p-7 shadow-2xl space-y-6">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <div className="relative h-10 w-10 overflow-hidden rounded-xl ring-1 ring-slate-200">
-                <Image src="/images/fishverse-logo.jpg" alt="FISHVERSE" fill className="object-cover" />
+              <div className="relative h-12 w-12 overflow-hidden rounded-2xl bg-[#041222] ring-1 ring-amber-400/55 shadow-md">
+                <Image src="/images/fishverse-logo.jpg" alt="FISHVERSE" fill sizes="48px" className="object-cover" />
               </div>
               <div>
                 <h1 className="font-display text-lg font-extrabold text-[#0F2942]">
@@ -757,8 +757,8 @@ export function OwnerPortalClient() {
       <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-md">
         <div className="mx-auto max-w-7xl px-4 py-3 sm:px-6 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="relative h-9 w-9 overflow-hidden rounded-xl ring-1 ring-slate-200">
-              <Image src="/images/fishverse-logo.jpg" alt="FISHVERSE" fill className="object-cover" />
+            <div className="relative h-11 w-11 overflow-hidden rounded-2xl bg-[#041222] ring-1 ring-amber-400/55 shadow-sm">
+              <Image src="/images/fishverse-logo.jpg" alt="FISHVERSE" fill sizes="44px" className="object-cover" />
             </div>
             <div>
               <h1 className="font-display text-base font-extrabold text-[#0F2942]">

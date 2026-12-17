@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Image from "next/image";
 import { toast } from "sonner";
 import {
   CheckCircle2,
@@ -176,8 +177,14 @@ export function InstallAppModal({
       <div className="w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-white p-5 sm:p-6 shadow-2xl space-y-5 text-[#0F2942]">
         <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-4">
           <div className="flex items-center gap-3">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#0F2942] text-white shadow-sm">
-              <Smartphone className="h-6 w-6 text-[#FFA352]" />
+            <div className="relative h-13 w-13 shrink-0 overflow-hidden rounded-2xl bg-[#041222] ring-1 ring-amber-400/55 shadow-md">
+              <Image
+                src="/icons/icon-192.png"
+                alt="FISHVERSE Mobile App Icon"
+                fill
+                sizes="52px"
+                className="object-cover"
+              />
             </div>
             <div>
               <h2 className="font-display text-lg font-extrabold text-[#0F2942]">

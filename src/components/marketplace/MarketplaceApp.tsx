@@ -374,21 +374,26 @@ export function MarketplaceApp({
       <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/95 backdrop-blur-md shadow-xs">
         <div className="mx-auto max-w-7xl px-3 sm:px-6 py-2.5 flex flex-wrap items-center gap-2 sm:gap-3 justify-between">
           {/* Left: Brand + Location Selector */}
-          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-            <Link href="/" className="flex items-center gap-2 shrink-0 min-h-[44px]">
-              <div className="relative h-9 w-9 overflow-hidden rounded-xl ring-1 ring-slate-200 shadow-xs">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+            <Link href="/" className="group flex items-center gap-2.5 shrink-0 min-h-[44px]">
+              <div className="relative h-11 w-11 sm:h-12 sm:w-12 overflow-hidden rounded-2xl bg-[#041222] ring-1 ring-amber-400/55 shadow-[0_6px_18px_rgba(6,21,38,0.2)] transition-transform duration-300 group-hover:scale-105">
                 <Image
                   src="/images/fishverse-logo.jpg"
                   alt="FISHVERSE Logo"
                   fill
                   priority
-                  sizes="36px"
+                  sizes="48px"
                   className="object-cover"
                 />
               </div>
-              <span className="hidden sm:inline font-display text-sm font-extrabold tracking-wide text-[#0F2942]">
-                FISHVERSE
-              </span>
+              <div className="hidden sm:flex flex-col leading-none">
+                <span className="font-display text-sm sm:text-base font-extrabold tracking-[0.06em] text-[#0F2942]">
+                  FISHVERSE
+                </span>
+                <span className="mt-0.5 text-[9px] font-extrabold tracking-[0.14em] text-[#C2410C] uppercase">
+                  Freshness. Delivered.
+                </span>
+              </div>
             </Link>
 
             <button
@@ -1346,16 +1351,28 @@ export function MarketplaceApp({
         <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 space-y-8">
           {/* Android & iOS Mobile App Download Strip */}
           <div className="rounded-3xl bg-white/8 border border-white/15 p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-            <div className="space-y-1">
-              <p className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-[#FFA352]">
-                <Smartphone className="h-4 w-4" /> Mobile App Available (No Store Wait)
-              </p>
-              <h2 className="font-display text-lg sm:text-xl font-extrabold text-white">
-                Download FISHVERSE App on Android &amp; iPhone
-              </h2>
-              <p className="text-xs text-slate-300">
-                1-tap mobile install directly from your browser with full-screen ordering, GPS delivery tracking, and instant bills.
-              </p>
+            <div className="flex items-start sm:items-center gap-4">
+              <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-2xl bg-[#041222] ring-1 ring-amber-400/55 shadow-lg">
+                <Image
+                  src="/icons/icon-192.png"
+                  alt="FISHVERSE Mobile App Icon"
+                  fill
+                  sizes="56px"
+                  loading="lazy"
+                  className="object-cover"
+                />
+              </div>
+              <div className="space-y-1">
+                <p className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-[#FFA352]">
+                  <Smartphone className="h-4 w-4" /> Mobile App Available (No Store Wait)
+                </p>
+                <h2 className="font-display text-lg sm:text-xl font-extrabold text-white">
+                  Download FISHVERSE App on Android &amp; iPhone
+                </h2>
+                <p className="text-xs text-slate-300">
+                  1-tap mobile install directly from your browser with full-screen ordering, GPS delivery tracking, and instant bills.
+                </p>
+              </div>
             </div>
             <div className="flex flex-wrap items-center gap-2.5 shrink-0">
               <button
@@ -1386,13 +1403,25 @@ export function MarketplaceApp({
           </div>
 
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6 border-t border-white/10 pt-6">
-            <div className="space-y-1.5">
-              <p className="font-display text-base font-extrabold text-white">
-                FISHVERSE Aqua Marketplace
-              </p>
-              <p className="text-xs text-slate-300">
-                Mobile-first Dam &amp; Sea Fish Delivery • Chennai, Tamil Nadu
-              </p>
+            <div className="flex items-center gap-3">
+              <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-xl bg-[#041222] ring-1 ring-amber-400/50 shadow">
+                <Image
+                  src="/images/fishverse-logo.jpg"
+                  alt="FISHVERSE Emblem"
+                  fill
+                  sizes="40px"
+                  loading="lazy"
+                  className="object-cover"
+                />
+              </div>
+              <div className="space-y-0.5">
+                <p className="font-display text-base font-extrabold text-white">
+                  FISHVERSE Aqua Marketplace
+                </p>
+                <p className="text-xs text-slate-300">
+                  Freshness. Delivered. • Mobile-first Dam &amp; Sea Fish Delivery • Chennai
+                </p>
+              </div>
             </div>
             <div className="flex flex-wrap items-center gap-4 text-xs font-semibold">
               <Link href="/seafood-intelligence" className="hover:text-white">
