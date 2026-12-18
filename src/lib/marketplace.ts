@@ -5,6 +5,7 @@ import { getDataPath } from "./data-dir";
 import { FishLibraryItem, MarketplaceState } from "./marketplace-types";
 import {
   isNeonConfigured,
+  mutateNeonMarketplaceState,
   readNeonMarketplaceState,
   writeNeonMarketplaceState,
 } from "./neon-db";
@@ -720,6 +721,7 @@ const INITIAL_MARKETPLACE: MarketplaceState = {
       name: "Karthik (Marina Fresh Catch)",
       email: "owner@marinafresh.in",
       passwordHash: hashPassword("fishverse123"),
+      role: "OWNER",
     },
     {
       id: "99999999-1111-4111-8111-000000000002",
@@ -727,8 +729,10 @@ const INITIAL_MARKETPLACE: MarketplaceState = {
       name: "Anand (Cauvery Dam Fresh)",
       email: "owner@cauverydam.in",
       passwordHash: hashPassword("fishverse123"),
+      role: "OWNER",
     },
   ],
+  staffMembers: [],
   addresses: [
     {
       id: "77777777-1111-4111-8111-000000000001",
@@ -1078,8 +1082,9 @@ function normalizeMarketplace(parsed: MarketplaceState): MarketplaceState {
           list.push(seedOwner);
         }
       }
-      return list;
+      return list.map((o) => ({ ...o, role: o.role || ("OWNER" as const) }));
     })(),
+    staffMembers: Array.isArray(parsed.staffMembers) ? parsed.staffMembers : [],
     orders: (parsed.orders || []).map((o) => ({
       ...o,
       orderType: o.orderType ?? (o.isWalkIn ? ("Walk-In" as const) : ("Delivery" as const)),
@@ -1214,6 +1219,38 @@ export async function readPublicMarketplaceSnapshot(opts?: {
       pincode: session.pincode,
     },
   };
+}
+
+let localMutationQueue: Promise<unknown> = Promise.resolve();
+
+/**
+ * Concurrency-safe marketplace state updater:
+ * Uses Postgres versioned Compare-And-Swap when Neon is configured,
+ * and an in-process async mutex queue in local file mode.
+ */
+export async function mutateMarketplace(
+  mutator: (latest: MarketplaceState) => Promise<MarketplaceState> | MarketplaceState
+): Promise<MarketplaceState> {
+  if (isNeonConfigured()) {
+    const committed = await mutateNeonMarketplaceState(INITIAL_MARKETPLACE, async (raw) => {
+      const normalized = normalizeMarketplace(raw);
+      const next = await mutator(normalized);
+      return normalizeMarketplace(next);
+    });
+    marketplaceMemCache = { state: committed, expiresAt: Date.now() + MEMORY_CACHE_TTL_MS };
+    return committed;
+  }
+
+  let out!: MarketplaceState;
+  const run = localMutationQueue.then(async () => {
+    marketplaceMemCache = null;
+    const latest = await readMarketplace();
+    const next = await mutator(latest);
+    out = await writeMarketplace(normalizeMarketplace(next));
+  });
+  localMutationQueue = run.catch(() => {});
+  await run;
+  return out;
 }
 
 export async function writeMarketplace(next: MarketplaceState): Promise<MarketplaceState> {

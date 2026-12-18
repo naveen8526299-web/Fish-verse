@@ -41,6 +41,7 @@ import {
   AlertTriangle,
   CheckCircle2,
   XCircle,
+  Users,
 } from "lucide-react";
 import type {
   BulkInquiry,
@@ -56,6 +57,8 @@ import type {
   MarketplaceShop,
   OrderStatus,
   PaymentEventLog,
+  StaffMember,
+  StaffRole,
   WaterType,
   WholesaleProfitBatch,
 } from "@/lib/marketplace-types";
@@ -79,6 +82,7 @@ import { OwnerAddItemModal } from "./OwnerAddItemModal";
 import {
   OwnerPaymentSettingsTab,
   OwnerShopLocationTab,
+  OwnerStaffTeamTab,
   OwnerVerifyPaymentsTab,
 } from "./OwnerV2Panels";
 import {
@@ -95,11 +99,12 @@ interface OwnerUser {
   shopId: string;
   name: string;
   email: string;
+  role?: StaffRole;
 }
 
 type OwnerTab = "today" | "items" | "orders" | "bills" | "shop";
 type OrdersSubTab = "queue" | "verify" | "delivery" | "profit" | "leads";
-type ShopSubTab = "location" | "payments" | "offers" | "poster";
+type ShopSubTab = "location" | "payments" | "team" | "offers" | "poster";
 type PosterTemplate = "ocean_blue" | "coral_flash" | "golden_feast";
 
 const PRESET_PHOTOS = [
@@ -166,6 +171,7 @@ export function OwnerPortalClient() {
   const [shops, setShops] = useState<MarketplaceShop[]>([]);
   const [products, setProducts] = useState<MarketplaceProduct[]>([]);
   const [fishLibrary, setFishLibrary] = useState<FishLibraryItem[]>([]);
+  const [staffMembers, setStaffMembers] = useState<Array<Omit<StaffMember, "passwordHash">>>([]);
   const [offers, setOffers] = useState<MarketplaceOffer[]>([]);
   const [orders, setOrders] = useState<MarketplaceOrder[]>([]);
   const [paymentEvents, setPaymentEvents] = useState<PaymentEventLog[]>([]);
@@ -239,6 +245,7 @@ export function OwnerPortalClient() {
       setShops(data.shops || []);
       setProducts(data.products || []);
       setFishLibrary(data.fishLibrary || []);
+      if (Array.isArray(data.staffMembers)) setStaffMembers(data.staffMembers);
       setOffers(data.offers || []);
       setOrders(data.orders || []);
       setPaymentEvents(data.paymentEvents || []);
@@ -961,7 +968,7 @@ export function OwnerPortalClient() {
                 {myShop?.name ?? t.portalTitle}
               </h1>
               <p className="text-sm font-semibold text-slate-600 truncate">
-                {owner.name} • {t.portalTitle}
+                {owner.name} • {owner.role || "OWNER"}
               </p>
             </div>
           </div>
@@ -1925,6 +1932,7 @@ export function OwnerPortalClient() {
                 [
                   { id: "location", label: "Location & Shop Details", icon: MapPin },
                   { id: "payments", label: "UPI QR & Payments", icon: Wallet },
+                  { id: "team", label: `Staff & Team (${staffMembers.length})`, icon: Users },
                   { id: "offers", label: "Offers", icon: Tag },
                   { id: "poster", label: "Offer Poster", icon: Sparkles },
                 ] as const
@@ -1964,6 +1972,15 @@ export function OwnerPortalClient() {
                 customDraft={customDraft}
                 setCustomDraft={setCustomDraft}
                 onSave={saveShopCustomizer}
+              />
+            )}
+
+            {shopSub === "team" && (
+              <OwnerStaffTeamTab
+                shopId={myShop?.id}
+                staffMembers={staffMembers}
+                currentRole={owner.role}
+                onUpdated={(next) => setStaffMembers(next)}
               />
             )}
 

@@ -1,35 +1,41 @@
 import crypto from "node:crypto";
-import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import {
   hashPassword,
   MarketplaceShop,
+  mutateMarketplace,
   readMarketplace,
-  writeMarketplace,
+  StaffMember,
 } from "@/lib/marketplace";
+import {
+  getAuthenticatedOwner,
+  OWNER_COOKIE_NAME,
+  requireOwnerForShop,
+} from "@/lib/owner-auth";
 
-const COOKIE_NAME = "fv_owner_id";
+const COOKIE_NAME = OWNER_COOKIE_NAME;
+const MAX_STAFF_PER_SHOP = 50;
+
+function sanitizeStaff(list: StaffMember[], shopId: string) {
+  return list
+    .filter((s) => s.shopId === shopId)
+    .map(({ passwordHash: _pw, ...safe }) => safe);
+}
 
 export async function GET() {
-  const cookieStore = await cookies();
-  const ownerId = cookieStore.get(COOKIE_NAME)?.value;
   const state = await readMarketplace();
-
-  if (!ownerId) {
-    return NextResponse.json({ owner: null });
-  }
-
-  const owner = state.owners.find((o) => o.id === ownerId);
-  if (!owner) {
+  const account = await getAuthenticatedOwner(state);
+  if (!account) {
     return NextResponse.json({ owner: null });
   }
 
   return NextResponse.json({
     owner: {
-      id: owner.id,
-      shopId: owner.shopId,
-      name: owner.name,
-      email: owner.email,
+      id: account.id,
+      shopId: account.shopId,
+      name: account.name,
+      email: account.email,
+      role: account.role,
     },
   });
 }
@@ -71,27 +77,136 @@ export async function POST(request: Request) {
     if (action === "login") {
       const email = String(body.email || "").trim().toLowerCase();
       const password = String(body.password || "");
+      const pwHash = hashPassword(password);
+
       const owner = state.owners.find(
-        (o) => o.email.toLowerCase() === email && o.passwordHash === hashPassword(password)
+        (o) => o.email.toLowerCase() === email && o.passwordHash === pwHash
       );
-      if (!owner) {
+      const staff = !owner
+        ? (state.staffMembers || []).find(
+            (s) => s.email.toLowerCase() === email && s.passwordHash === pwHash
+          )
+        : undefined;
+
+      if (staff && !staff.active) {
+        return NextResponse.json(
+          { error: "This staff account is paused. Ask your Shop Owner to re-activate it." },
+          { status: 403 }
+        );
+      }
+
+      const account = owner
+        ? { id: owner.id, shopId: owner.shopId, name: owner.name, email: owner.email, role: owner.role || "OWNER" }
+        : staff
+        ? { id: staff.id, shopId: staff.shopId, name: staff.name, email: staff.email, role: staff.role }
+        : null;
+
+      if (!account) {
         return NextResponse.json({ error: "Invalid email or password." }, { status: 401 });
       }
-      const res = NextResponse.json({
-        owner: {
-          id: owner.id,
-          shopId: owner.shopId,
-          name: owner.name,
-          email: owner.email,
-        },
-      });
-      res.cookies.set(COOKIE_NAME, owner.id, {
+      const res = NextResponse.json({ owner: account });
+      res.cookies.set(COOKIE_NAME, account.id, {
         httpOnly: true,
         sameSite: "lax",
         path: "/",
         maxAge: 60 * 60 * 24 * 7,
       });
       return res;
+    }
+
+    if (action === "add_staff") {
+      const shopId = String(body.shopId || "");
+      const auth = await requireOwnerForShop(state, shopId, ["OWNER", "MANAGER"]);
+      if (!auth.ok) return auth.response;
+
+      const name = String(body.name || "").trim();
+      const email = String(body.email || "").trim().toLowerCase();
+      const phone = String(body.phone || "").trim();
+      const password = String(body.password || "");
+      const rawRole = String(body.role || "BILLING");
+      const role: StaffMember["role"] =
+        rawRole === "MANAGER" || rawRole === "CUTTING_DESK" || rawRole === "DISPATCH"
+          ? rawRole
+          : "BILLING";
+
+      if (name.length < 2 || !email.includes("@") || password.length < 6) {
+        return NextResponse.json(
+          { error: "Staff name, valid email, and 6+ character password are required." },
+          { status: 400 }
+        );
+      }
+
+      let errorMsg: string | null = null;
+      const saved = await mutateMarketplace((latest) => {
+        const shopStaff = (latest.staffMembers || []).filter((s) => s.shopId === shopId);
+        if (shopStaff.length >= MAX_STAFF_PER_SHOP) {
+          errorMsg = `Staff limit reached (${MAX_STAFF_PER_SHOP} staff per shop). Remove inactive staff first.`;
+          return latest;
+        }
+        const emailExists =
+          latest.owners.some((o) => o.email.toLowerCase() === email) ||
+          (latest.staffMembers || []).some((s) => s.email.toLowerCase() === email);
+        if (emailExists) {
+          errorMsg = "This email already belongs to another owner or staff account.";
+          return latest;
+        }
+        const newStaff: StaffMember = {
+          id: crypto.randomUUID(),
+          shopId,
+          name,
+          email,
+          phone: phone || undefined,
+          passwordHash: hashPassword(password),
+          role,
+          active: true,
+          createdAt: new Date().toISOString(),
+        };
+        return {
+          ...latest,
+          staffMembers: [newStaff, ...(latest.staffMembers || [])],
+        };
+      });
+
+      if (errorMsg) {
+        return NextResponse.json({ error: errorMsg }, { status: 409 });
+      }
+      return NextResponse.json({
+        staffMembers: sanitizeStaff(saved.staffMembers, shopId),
+      });
+    }
+
+    if (action === "toggle_staff") {
+      const shopId = String(body.shopId || "");
+      const staffId = String(body.staffId || "");
+      const auth = await requireOwnerForShop(state, shopId, ["OWNER", "MANAGER"]);
+      if (!auth.ok) return auth.response;
+
+      const saved = await mutateMarketplace((latest) => ({
+        ...latest,
+        staffMembers: (latest.staffMembers || []).map((s) =>
+          s.id === staffId && s.shopId === shopId ? { ...s, active: !s.active } : s
+        ),
+      }));
+      return NextResponse.json({
+        staffMembers: sanitizeStaff(saved.staffMembers, shopId),
+      });
+    }
+
+    if (action === "delete_staff") {
+      const shopId = String(body.shopId || "");
+      const staffId = String(body.staffId || "");
+      const auth = await requireOwnerForShop(state, shopId, ["OWNER", "MANAGER"]);
+      if (!auth.ok) return auth.response;
+
+      const saved = await mutateMarketplace((latest) => ({
+        ...latest,
+        staffMembers: (latest.staffMembers || []).filter(
+          (s) => !(s.id === staffId && s.shopId === shopId)
+        ),
+      }));
+      return NextResponse.json({
+        staffMembers: sanitizeStaff(saved.staffMembers, shopId),
+      });
     }
 
     if (action === "signup") {
@@ -162,20 +277,37 @@ export async function POST(request: Request) {
       };
 
       const ownerId = crypto.randomUUID();
-      await writeMarketplace({
-        ...state,
-        shops: [...state.shops, newShop],
-        owners: [
-          ...state.owners,
-          {
-            id: ownerId,
-            shopId,
-            name: ownerName,
-            email,
-            passwordHash: hashPassword(password),
-          },
-        ],
+      let conflict = false;
+      await mutateMarketplace((latest) => {
+        const dup =
+          latest.owners.some((o) => o.email.toLowerCase() === email) ||
+          (latest.staffMembers || []).some((s) => s.email.toLowerCase() === email);
+        if (dup) {
+          conflict = true;
+          return latest;
+        }
+        return {
+          ...latest,
+          shops: [...latest.shops, newShop],
+          owners: [
+            ...latest.owners,
+            {
+              id: ownerId,
+              shopId,
+              name: ownerName,
+              email,
+              passwordHash: hashPassword(password),
+              role: "OWNER",
+            },
+          ],
+        };
       });
+      if (conflict) {
+        return NextResponse.json(
+          { error: "An account with this email already exists." },
+          { status: 409 }
+        );
+      }
 
       const res = NextResponse.json({
         owner: {
@@ -183,6 +315,7 @@ export async function POST(request: Request) {
           shopId,
           name: ownerName,
           email,
+          role: "OWNER",
         },
       });
       res.cookies.set(COOKIE_NAME, ownerId, {

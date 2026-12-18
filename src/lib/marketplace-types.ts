@@ -377,12 +377,43 @@ export interface MarketplaceReview {
   createdAt: string;
 }
 
+export type StaffRole = "OWNER" | "MANAGER" | "BILLING" | "CUTTING_DESK" | "DISPATCH";
+
 export interface OwnerAccount {
   id: string;
   shopId: string;
   name: string;
   email: string;
   passwordHash: string;
+  role?: StaffRole;
+}
+
+export interface StaffMember {
+  id: string;
+  shopId: string;
+  name: string;
+  email: string;
+  phone?: string;
+  passwordHash: string;
+  role: Exclude<StaffRole, "OWNER">;
+  active: boolean;
+  createdAt: string;
+}
+
+export interface CapacityMetrics {
+  customersCount: number;
+  ordersIndexedCount: number;
+  addressesIndexedCount: number;
+  shopsCount: number;
+  ownersCount: number;
+  staffMembersCount: number;
+  activeStaffCount: number;
+  productsCount: number;
+  mediaAssetsCount: number;
+  mediaTotalBytes: number;
+  storageBackend: "supabase" | "neon-postgres" | "local";
+  concurrencyMode: "pg-optimistic-cas" | "local-queue";
+  stateVersion: number;
 }
 
 export interface PaymentEventLog {
@@ -410,6 +441,7 @@ export interface MarketplaceState {
   orders: MarketplaceOrder[];
   reviews: MarketplaceReview[];
   owners: OwnerAccount[];
+  staffMembers: StaffMember[];
   addresses: CustomerSavedAddress[];
   paymentEvents: PaymentEventLog[];
   deliverySettings: DeliverySettings[];

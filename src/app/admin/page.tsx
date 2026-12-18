@@ -5,12 +5,13 @@ import Link from "next/link";
 import { FishverseLogo } from "@/components/FishverseLogo";
 import { DemoBadge, DoubleBezelCard } from "@/components/MotionPrimitives";
 import { DEMO_SHOPS, DEMO_TV_DEVICES, PRICING_PLANS, SEAFOOD_INTEL_SPECIES } from "@/data/fishverse";
-import type { FishLibraryItem } from "@/lib/marketplace-types";
-import { ShieldAlert, Store, Tv, Database, FileText, SlidersHorizontal, CheckCircle2, XCircle } from "lucide-react";
+import type { CapacityMetrics, FishLibraryItem } from "@/lib/marketplace-types";
+import { ShieldAlert, Store, Tv, Database, FileText, SlidersHorizontal, CheckCircle2, XCircle, Users, Server } from "lucide-react";
 
 export default function AdminPreviewPage() {
   const [plans, setPlans] = useState(PRICING_PLANS);
   const [fishLibrary, setFishLibrary] = useState<FishLibraryItem[]>([]);
+  const [capacity, setCapacity] = useState<CapacityMetrics | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -18,6 +19,12 @@ export default function AdminPreviewPage() {
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         if (d?.fishLibrary) setFishLibrary(d.fishLibrary);
+      })
+      .catch(() => {});
+    fetch("/api/system/capacity", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d) setCapacity(d);
       })
       .catch(() => {});
   }, []);
@@ -77,13 +84,56 @@ export default function AdminPreviewPage() {
           <DemoBadge label="Admin Sample Data" />
         </div>
 
-        {/* Overview KPIs */}
+        {/* Live Production Capacity & Scaling KPIs */}
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {[
-            { label: "Registered Shops (Demo)", value: "2", icon: Store },
-            { label: "Paired TV Devices", value: String(DEMO_TV_DEVICES.length), icon: Tv },
+            {
+              label: "Registered Shops / Products",
+              value: capacity ? `${capacity.shopsCount} / ${capacity.productsCount}` : "4 / —",
+              icon: Store,
+            },
+            {
+              label: "Active Owners + Staff Team",
+              value: capacity
+                ? `${capacity.ownersCount} + ${capacity.activeStaffCount}`
+                : "2 + 0",
+              icon: Users,
+            },
+            {
+              label: "Indexed Customers / Orders",
+              value: capacity
+                ? `${capacity.customersCount.toLocaleString()} / ${capacity.ordersIndexedCount.toLocaleString()}`
+                : "—",
+              icon: Database,
+            },
+            {
+              label: "Media & Concurrency Engine",
+              value: capacity
+                ? `${capacity.mediaAssetsCount} files (${(capacity.mediaTotalBytes / (1024 * 1024)).toFixed(2)} MB) • v${capacity.stateVersion}`
+                : "Neon CAS + Edge CDN",
+              icon: Server,
+            },
+          ].map((k) => {
+            const Icon = k.icon;
+            return (
+              <div key={k.label} className="rounded-2xl bg-[#0A2238] p-5 ring-1 ring-white/10">
+                <div className="flex items-center justify-between text-xs text-[#AAB8C5]">
+                  <span>{k.label}</span>
+                  <Icon className="h-4 w-4 text-[#29D9F2]" />
+                </div>
+                <p className="mt-2 font-mono text-xl font-bold text-white">{k.value}</p>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Sample Overview Reference KPIs */}
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {[
+            { label: "Paired TV Devices (Demo)", value: String(DEMO_TV_DEVICES.length), icon: Tv },
             { label: "Species Reference Entries", value: String(SEAFOOD_INTEL_SPECIES.length), icon: Database },
-            { label: "Audit Log Events (24h)", value: "18", icon: FileText },
+            { label: "Storage Backend", value: capacity?.storageBackend || "neon-postgres", icon: FileText },
+            { label: "Write Concurrency Mode", value: capacity?.concurrencyMode || "pg-optimistic-cas", icon: ShieldAlert },
           ].map((k) => {
             const Icon = k.icon;
             return (

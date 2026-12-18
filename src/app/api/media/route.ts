@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { NextResponse } from "next/server";
@@ -55,6 +56,7 @@ export async function POST(request: Request) {
 
     const filename = `${Date.now()}-${baseName}.${ext}`;
     const buffer = Buffer.from(await file.arrayBuffer());
+    const sha256 = crypto.createHash("sha256").update(buffer).digest("hex");
 
     // Prefer Supabase Storage bucket when configured
     const supabaseUpload = await uploadToSupabaseBucket({
@@ -73,25 +75,26 @@ export async function POST(request: Request) {
       });
     }
 
-    const url = `/api/media/${filename}?bucket=${bucket}`;
-
-    // Persist uploaded images permanently in Neon Postgres when configured
+    // Persist uploaded images permanently in Neon Postgres with SHA-256 deduplication
     if (isNeonConfigured()) {
       const savedInNeon = await saveNeonMediaAsset({
         filename,
         bucket,
         contentType: file.type,
         buffer,
+        sha256,
       });
-      if (savedInNeon) {
-        return NextResponse.json({
-          filename,
-          bucket,
-          storage: "neon-postgres",
-          url,
-        });
-      }
+      const finalName = savedInNeon.filename;
+      return NextResponse.json({
+        filename: finalName,
+        bucket,
+        storage: "neon-postgres",
+        deduplicated: savedInNeon.deduplicated,
+        url: `/api/media/${finalName}?bucket=${bucket}`,
+      });
     }
+
+    const url = `/api/media/${filename}?bucket=${bucket}`;
 
     // Serverless-safe /tmp or local .data fallback
     const uploadDir = getDataPath("uploads", bucket);

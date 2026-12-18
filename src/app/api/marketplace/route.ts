@@ -19,6 +19,7 @@ import {
   MarketplaceOrder,
   MarketplaceProduct,
   MarketplaceReview,
+  mutateMarketplace,
   OrderLineItem,
   OrderStatus,
   PaymentMethod,
@@ -33,7 +34,12 @@ import { executeProviderBooking } from "@/lib/delivery-server";
 import { getRoadDistanceWithFallback } from "@/lib/google-maps-server";
 import { getAuthenticatedOwner, requireOwnerForShop } from "@/lib/owner-auth";
 import { makePaymentEvent } from "@/lib/razorpay-server";
-import { syncNeonOrderAndCustomer } from "@/lib/neon-db";
+import {
+  deleteNeonAddress,
+  queryNeonShopOrders,
+  syncNeonAddress,
+  syncNeonOrderAndCustomer,
+} from "@/lib/neon-db";
 import {
   attachCustomerSessionCookie,
   doesOrderBelongToCustomer,
@@ -57,13 +63,28 @@ export async function GET(request: Request) {
     const auth = await requireOwnerForShop(state);
     if (!auth.ok) return auth.response;
     const sid = auth.owner.shopId;
+    const hotOrders = state.orders.filter((o) => o.shopId === sid);
+    let mergedOrders = hotOrders;
+    try {
+      const dbOrders = await queryNeonShopOrders(sid, 250);
+      if (dbOrders.length > 0) {
+        const seen = new Set(hotOrders.map((o) => o.id));
+        mergedOrders = [...hotOrders, ...dbOrders.filter((o) => !seen.has(o.id))];
+      }
+    } catch {
+      // Fallback to hotOrders
+    }
     return NextResponse.json(
       {
         updatedAt: state.updatedAt,
+        currentRole: auth.owner.role,
         shops: state.shops,
         products: state.products.filter((p) => p.shopId === sid),
         offers: state.offers.filter((o) => o.shopId === sid),
-        orders: state.orders.filter((o) => o.shopId === sid),
+        orders: mergedOrders,
+        staffMembers: (state.staffMembers || [])
+          .filter((s) => s.shopId === sid)
+          .map(({ passwordHash: _pw, ...safe }) => safe),
         reviews: state.reviews.filter((r) => r.shopId === sid),
         addresses: [],
         paymentEvents: state.paymentEvents.filter((e) => e.shopId === sid),
@@ -591,7 +612,7 @@ export async function POST(request: Request) {
         createdAt: new Date().toISOString(),
       };
 
-      let nextSubscriptions = state.subscriptions;
+      let createdSubscription: CatchSubscription | null = null;
       let createdSubscriptionId: string | undefined;
       if (
         (body.subscriptionFrequency === "weekly_sunday" ||
@@ -618,8 +639,8 @@ export async function POST(request: Request) {
             .slice(0, 10),
           createdAt: new Date().toISOString(),
         };
+        createdSubscription = sub;
         createdSubscriptionId = sub.id;
-        nextSubscriptions = [sub, ...state.subscriptions].slice(0, 100);
       }
 
       const orderEvent = makePaymentEvent({
@@ -636,12 +657,14 @@ export async function POST(request: Request) {
         notes: `${orderType} bill ₹${grandTotal} initialized (${paymentMethod}).`,
       });
 
-      await writeMarketplace({
-        ...state,
-        orders: [order, ...state.orders].slice(0, 120),
-        paymentEvents: [orderEvent, ...state.paymentEvents].slice(0, 200),
-        subscriptions: nextSubscriptions,
-      });
+      const savedAfterCreate = await mutateMarketplace((latest) => ({
+        ...latest,
+        orders: [order, ...latest.orders].slice(0, 250),
+        paymentEvents: [orderEvent, ...latest.paymentEvents].slice(0, 250),
+        subscriptions: createdSubscription
+          ? [createdSubscription, ...latest.subscriptions].slice(0, 250)
+          : latest.subscriptions,
+      }));
 
       try {
         await syncNeonOrderAndCustomer(order);
@@ -658,7 +681,7 @@ export async function POST(request: Request) {
       };
       const res = NextResponse.json({
         order,
-        subscriptions: filterSubscriptionsForCustomer(nextSubscriptions, nextSessionPreview),
+        subscriptions: filterSubscriptionsForCustomer(savedAfterCreate.subscriptions, nextSessionPreview),
       });
       attachCustomerSessionCookie(res, customerSession, {
         orderId: order.id,
@@ -894,11 +917,15 @@ export async function POST(request: Request) {
         createdAt: new Date().toISOString(),
       };
 
-      const filtered = state.addresses.filter((a) => a.id !== addr.id);
-      const saved = await writeMarketplace({
-        ...state,
-        addresses: [addr, ...filtered].slice(0, 40),
-      });
+      const saved = await mutateMarketplace((latest) => ({
+        ...latest,
+        addresses: [addr, ...latest.addresses.filter((a) => a.id !== addr.id)].slice(0, 250),
+      }));
+      try {
+        await syncNeonAddress(addr);
+      } catch {
+        // Non-blocking indexed address write
+      }
       const nextSessionPreview = {
         ...customerSession,
         addressIds: [addr.id, ...customerSession.addressIds],
@@ -924,11 +951,18 @@ export async function POST(request: Request) {
               extractIndian10Digits(target.customerPhone) || ""
             )));
       const saved = canDelete
-        ? await writeMarketplace({
-            ...state,
-            addresses: state.addresses.filter((a) => a.id !== body.addressId),
-          })
+        ? await mutateMarketplace((latest) => ({
+            ...latest,
+            addresses: latest.addresses.filter((a) => a.id !== body.addressId),
+          }))
         : state;
+      if (canDelete) {
+        try {
+          await deleteNeonAddress(String(body.addressId));
+        } catch {
+          // Ignore non-blocking delete
+        }
+      }
       return NextResponse.json({
         addresses: filterAddressesForCustomer(saved.addresses, customerSession),
       });
@@ -1202,18 +1236,33 @@ export async function PATCH(request: Request) {
         }
       }
 
-      const saved = await writeMarketplace({
-        ...state,
-        orders: state.orders.map((o) => {
+      const saved = await mutateMarketplace((latest) => ({
+        ...latest,
+        orders: latest.orders.map((o) => {
           if (o.id !== body.orderId) return o;
           return {
             ...o,
             orderStatus: nextStatus,
           };
         }),
-        deliveryBookings: nextBookings,
-        deliveryEvents: nextEvents,
-      });
+        deliveryBookings: autoBookedBooking
+          ? [autoBookedBooking, ...latest.deliveryBookings].slice(0, 200)
+          : latest.deliveryBookings,
+        deliveryEvents: autoBookedBooking
+          ? [
+              ...(nextEvents.slice(0, 1)),
+              ...latest.deliveryEvents,
+            ].slice(0, 250)
+          : latest.deliveryEvents,
+      }));
+      const updatedOrd = saved.orders.find((o) => o.id === body.orderId);
+      if (updatedOrd) {
+        try {
+          await syncNeonOrderAndCustomer(updatedOrd);
+        } catch {
+          // Non-blocking sync
+        }
+      }
       return NextResponse.json({
         orders: saved.orders.filter((o) => o.shopId === auth.owner.shopId),
         deliveryBookings: saved.deliveryBookings.filter((b) => b.shopId === auth.owner.shopId),
@@ -1350,9 +1399,9 @@ export async function PATCH(request: Request) {
       const pause = Boolean(body.pause);
       const mins = Math.max(10, Math.min(120, Math.round(Number(body.minutes || 30))));
       const rushUntil = pause ? new Date(Date.now() + mins * 60000).toISOString() : undefined;
-      const saved = await writeMarketplace({
-        ...state,
-        shops: state.shops.map((s) =>
+      const saved = await mutateMarketplace((latest) => ({
+        ...latest,
+        shops: latest.shops.map((s) =>
           s.id === body.shopId
             ? {
                 ...s,
@@ -1364,7 +1413,7 @@ export async function PATCH(request: Request) {
               }
             : s
         ),
-      });
+      }));
       return NextResponse.json({ shops: saved.shops });
     }
 
@@ -1489,9 +1538,9 @@ export async function PATCH(request: Request) {
       }
       const auth = await requireOwnerForShop(state, targetProd.shopId);
       if (!auth.ok) return auth.response;
-      const saved = await writeMarketplace({
-        ...state,
-        products: state.products.map((p) => {
+      const saved = await mutateMarketplace((latest) => ({
+        ...latest,
+        products: latest.products.map((p) => {
           if (p.id !== pid) return p;
           return {
             ...p,
@@ -1508,7 +1557,7 @@ export async function PATCH(request: Request) {
             caughtToday: typeof body.caughtToday === "boolean" ? body.caughtToday : p.caughtToday,
           };
         }),
-      });
+      }));
       return NextResponse.json({
         products: saved.products.filter((p) => p.shopId === auth.owner.shopId),
       });
@@ -1549,10 +1598,10 @@ export async function PATCH(request: Request) {
           libraryApprovalStatus: libItem.status,
           libraryItemId: libItem.id,
         };
-        const saved = await writeMarketplace({
-          ...state,
-          products: [newProduct, ...state.products],
-        });
+        const saved = await mutateMarketplace((latest) => ({
+          ...latest,
+          products: [newProduct, ...latest.products],
+        }));
         return NextResponse.json({
           product: newProduct,
           products: saved.products.filter((p) => p.shopId === auth.owner.shopId),
@@ -1619,11 +1668,11 @@ export async function PATCH(request: Request) {
         libraryItemId: customLibEntry.id,
       };
 
-      const saved = await writeMarketplace({
-        ...state,
-        products: [newProduct, ...state.products],
-        fishLibrary: [customLibEntry, ...state.fishLibrary],
-      });
+      const saved = await mutateMarketplace((latest) => ({
+        ...latest,
+        products: [newProduct, ...latest.products],
+        fishLibrary: [customLibEntry, ...latest.fishLibrary],
+      }));
       return NextResponse.json({
         product: newProduct,
         products: saved.products.filter((p) => p.shopId === auth.owner.shopId),
@@ -1656,9 +1705,9 @@ export async function PATCH(request: Request) {
           ? body.cutOptions.map(String)
           : targetProd.cutOptions;
 
-      const saved = await writeMarketplace({
-        ...state,
-        products: state.products.map((p) => {
+      const saved = await mutateMarketplace((latest) => ({
+        ...latest,
+        products: latest.products.map((p) => {
           if (p.id !== pid) return p;
           return {
             ...p,
@@ -1691,7 +1740,7 @@ export async function PATCH(request: Request) {
             inStock: typeof body.inStock === "boolean" ? body.inStock : p.inStock,
           };
         }),
-      });
+      }));
       return NextResponse.json({
         products: saved.products.filter((p) => p.shopId === auth.owner.shopId),
       });
@@ -1708,10 +1757,10 @@ export async function PATCH(request: Request) {
       }
       const auth = await requireOwnerForShop(state, targetProd.shopId);
       if (!auth.ok) return auth.response;
-      const saved = await writeMarketplace({
-        ...state,
-        products: state.products.filter((p) => p.id !== pid),
-      });
+      const saved = await mutateMarketplace((latest) => ({
+        ...latest,
+        products: latest.products.filter((p) => p.id !== pid),
+      }));
       return NextResponse.json({
         products: saved.products.filter((p) => p.shopId === auth.owner.shopId),
       });
@@ -1734,10 +1783,10 @@ export async function PATCH(request: Request) {
         name: `${targetProd.name} (Copy)`,
         isSample: false,
       };
-      const saved = await writeMarketplace({
-        ...state,
-        products: [clone, ...state.products],
-      });
+      const saved = await mutateMarketplace((latest) => ({
+        ...latest,
+        products: [clone, ...latest.products],
+      }));
       return NextResponse.json({
         product: clone,
         products: saved.products.filter((p) => p.shopId === auth.owner.shopId),
@@ -1765,23 +1814,26 @@ export async function PATCH(request: Request) {
           : null;
 
       let updatedCount = 0;
-      const saved = await writeMarketplace({
-        ...state,
-        products: state.products.map((p) => {
-          if (p.shopId !== shopId) return p;
-          if (selectedIds && selectedIds.size > 0 && !selectedIds.has(p.id)) return p;
-          if (filterWater && p.waterType !== filterWater) return p;
-          updatedCount += 1;
-          const nextPrice =
-            mode === "percent"
-              ? Math.round(p.pricePerKg * (1 + amount / 100))
-              : Math.round(p.pricePerKg + amount);
-          return {
-            ...p,
-            isSample: false,
-            pricePerKg: Math.max(50, nextPrice),
-          };
-        }),
+      const saved = await mutateMarketplace((latest) => {
+        updatedCount = 0;
+        return {
+          ...latest,
+          products: latest.products.map((p) => {
+            if (p.shopId !== shopId) return p;
+            if (selectedIds && selectedIds.size > 0 && !selectedIds.has(p.id)) return p;
+            if (filterWater && p.waterType !== filterWater) return p;
+            updatedCount += 1;
+            const nextPrice =
+              mode === "percent"
+                ? Math.round(p.pricePerKg * (1 + amount / 100))
+                : Math.round(p.pricePerKg + amount);
+            return {
+              ...p,
+              isSample: false,
+              pricePerKg: Math.max(50, nextPrice),
+            };
+          }),
+        };
       });
       return NextResponse.json({
         updatedCount,
@@ -1810,10 +1862,10 @@ export async function PATCH(request: Request) {
         timeWindow: typeof body.timeWindow === "string" ? body.timeWindow : "All Day",
         active: true,
       };
-      const saved = await writeMarketplace({
-        ...state,
-        offers: [offer, ...state.offers],
-      });
+      const saved = await mutateMarketplace((latest) => ({
+        ...latest,
+        offers: [offer, ...latest.offers],
+      }));
       return NextResponse.json({
         offer,
         offers: saved.offers.filter((o) => o.shopId === auth.owner.shopId),
@@ -1827,12 +1879,12 @@ export async function PATCH(request: Request) {
       }
       const auth = await requireOwnerForShop(state, targetOffer.shopId);
       if (!auth.ok) return auth.response;
-      const saved = await writeMarketplace({
-        ...state,
-        offers: state.offers.map((o) =>
+      const saved = await mutateMarketplace((latest) => ({
+        ...latest,
+        offers: latest.offers.map((o) =>
           o.id === body.offerId ? { ...o, active: !o.active } : o
         ),
-      });
+      }));
       return NextResponse.json({
         offers: saved.offers.filter((o) => o.shopId === auth.owner.shopId),
       });
@@ -1845,17 +1897,17 @@ export async function PATCH(request: Request) {
       }
       const auth = await requireOwnerForShop(state, targetOffer.shopId);
       if (!auth.ok) return auth.response;
-      const saved = await writeMarketplace({
-        ...state,
-        offers: state.offers.filter((o) => o.id !== body.offerId),
-      });
+      const saved = await mutateMarketplace((latest) => ({
+        ...latest,
+        offers: latest.offers.filter((o) => o.id !== body.offerId),
+      }));
       return NextResponse.json({
         offers: saved.offers.filter((o) => o.shopId === auth.owner.shopId),
       });
     }
 
     if (body.action === "update_shop" && typeof body.shopId === "string") {
-      const auth = await requireOwnerForShop(state, String(body.shopId));
+      const auth = await requireOwnerForShop(state, String(body.shopId), ["OWNER", "MANAGER"]);
       if (!auth.ok) return auth.response;
       const str = (key: string, fallback: string) =>
         typeof body[key] === "string" && (body[key] as string).trim()
@@ -1868,9 +1920,9 @@ export async function PATCH(request: Request) {
           ? (body[key] as number)
           : fallback;
 
-      const saved = await writeMarketplace({
-        ...state,
-        shops: state.shops.map((s) => {
+      const saved = await mutateMarketplace((latest) => ({
+        ...latest,
+        shops: latest.shops.map((s) => {
           if (s.id !== body.shopId) return s;
           return {
             ...s,
@@ -1921,7 +1973,7 @@ export async function PATCH(request: Request) {
             slotTimings: str("slotTimings", s.slotTimings),
           };
         }),
-      });
+      }));
       return NextResponse.json({ shops: saved.shops });
     }
 

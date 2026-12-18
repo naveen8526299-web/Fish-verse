@@ -22,11 +22,15 @@ import {
   ExternalLink,
   Loader2,
   Image as ImageIcon,
+  Users,
+  UserPlus,
+  Trash2,
 } from "lucide-react";
 import type {
   MarketplaceOrder,
   MarketplaceShop,
   PaymentEventLog,
+  StaffMember,
 } from "@/lib/marketplace-types";
 import {
   parseGoogleMapsCoords,
@@ -1311,5 +1315,248 @@ export function OwnerPaymentSettingsTab({
         </div>
       </div>
     </form>
+  );
+}
+
+const ROLE_LABELS: Record<StaffMember["role"], { title: string; desc: string }> = {
+  MANAGER: {
+    title: "Shop Manager",
+    desc: "Can edit prices, items, orders, bills, shop details, and team.",
+  },
+  BILLING: {
+    title: "Billing & POS Desk",
+    desc: "Can update today's rates, create walk-in bills, and verify UPI payments.",
+  },
+  CUTTING_DESK: {
+    title: "Cutting Counter Staff",
+    desc: "Can mark fish Available/Sold Out and advance orders (Cutting -> Packed).",
+  },
+  DISPATCH: {
+    title: "Dispatch & Rider Desk",
+    desc: "Can book Rapido/Porter/Own riders and verify Pickup/Drop OTP.",
+  },
+};
+
+export function OwnerStaffTeamTab({
+  shopId,
+  staffMembers,
+  currentRole,
+  onUpdated,
+}: {
+  shopId?: string;
+  staffMembers: Array<Omit<StaffMember, "passwordHash">>;
+  currentRole?: string;
+  onUpdated: (nextStaff: Array<Omit<StaffMember, "passwordHash">>) => void;
+}) {
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
+  const [password, setPassword] = useState("");
+  const [role, setRole] = useState<StaffMember["role"]>("BILLING");
+  const [saving, setSaving] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const canManageTeam = !currentRole || currentRole === "OWNER" || currentRole === "MANAGER";
+
+  const handleAddStaff = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!shopId) return;
+    setErrorMsg(null);
+    setSaving(true);
+    try {
+      const res = await fetch("/api/owner", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "add_staff",
+          shopId,
+          name,
+          email,
+          phone,
+          password,
+          role,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setErrorMsg(data.error || "Could not create staff login.");
+        return;
+      }
+      onUpdated(data.staffMembers || []);
+      setName("");
+      setEmail("");
+      setPhone("");
+      setPassword("");
+      toast.success("Staff account created! They can log in simultaneously at /owner.");
+    } catch {
+      setErrorMsg("Network error creating staff account. Try again.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleToggle = async (staffId: string) => {
+    if (!shopId) return;
+    const res = await fetch("/api/owner", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "toggle_staff", shopId, staffId }),
+    });
+    const data = await res.json();
+    if (res.ok) {
+      onUpdated(data.staffMembers || []);
+      toast.success("Staff status updated.");
+    }
+  };
+
+  const handleDelete = async (staffId: string) => {
+    if (!shopId) return;
+    const res = await fetch("/api/owner", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "delete_staff", shopId, staffId }),
+    });
+    const data = await res.json();
+    if (res.ok) {
+      onUpdated(data.staffMembers || []);
+      toast.info("Staff account removed.");
+    }
+  };
+
+  return (
+    <div className="grid gap-6 lg:grid-cols-12 max-w-5xl">
+      <div className="lg:col-span-5 rounded-3xl bg-white p-6 ring-2 ring-slate-200 shadow-xs space-y-4">
+        <h2 className="font-display text-xl font-extrabold text-[#0F2942] flex items-center gap-2">
+          <UserPlus className="h-6 w-6 text-[#FC8019]" />
+          Add Shop Staff Login (Up to 50)
+        </h2>
+        <p className="text-base text-slate-600">
+          Each staff member logs in on their own phone at /owner simultaneously without overwriting each other&apos;s work.
+        </p>
+
+        {!canManageTeam ? (
+          <div className="rounded-2xl bg-amber-50 p-4 ring-1 ring-amber-300 text-base font-bold text-amber-950">
+            Signed in as {currentRole}. Only the Shop Owner or Manager can add or remove staff accounts.
+          </div>
+        ) : (
+          <form onSubmit={handleAddStaff} className="space-y-3">
+            {errorMsg && (
+              <p role="alert" className="rounded-xl bg-rose-50 px-3.5 py-2.5 text-base font-bold text-rose-800 ring-1 ring-rose-300">
+                {errorMsg}
+              </p>
+            )}
+            <input
+              required
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Staff Full Name (e.g., Murugan)"
+              className="w-full min-h-[50px] rounded-xl bg-slate-50 px-3.5 py-2 text-lg ring-1 ring-slate-300"
+            />
+            <input
+              required
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="Login Email (e.g., billing@myshop.in)"
+              className="w-full min-h-[50px] rounded-xl bg-slate-50 px-3.5 py-2 text-lg ring-1 ring-slate-300"
+            />
+            <input
+              type="tel"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              placeholder="Phone (+91 Optional)"
+              className="w-full min-h-[50px] rounded-xl bg-slate-50 px-3.5 py-2 font-mono text-lg ring-1 ring-slate-300"
+            />
+            <input
+              required
+              type="password"
+              minLength={6}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Password (min 6 characters)"
+              className="w-full min-h-[50px] rounded-xl bg-slate-50 px-3.5 py-2 text-lg ring-1 ring-slate-300"
+            />
+            <div>
+              <label className="block text-base font-bold text-[#0F2942] mb-1">Staff Role</label>
+              <select
+                value={role}
+                onChange={(e) => setRole(e.target.value as StaffMember["role"])}
+                className="w-full min-h-[50px] rounded-xl bg-slate-50 px-3.5 py-2 text-base font-bold ring-1 ring-slate-300"
+              >
+                <option value="BILLING">Billing &amp; POS Desk</option>
+                <option value="CUTTING_DESK">Cutting Counter Staff</option>
+                <option value="DISPATCH">Dispatch &amp; Rider Desk</option>
+                <option value="MANAGER">Shop Manager</option>
+              </select>
+              <p className="text-sm text-slate-600 mt-1">{ROLE_LABELS[role].desc}</p>
+            </div>
+            <button
+              type="submit"
+              disabled={saving}
+              className="w-full min-h-[54px] rounded-2xl bg-[#16A34A] py-3 text-lg font-extrabold text-white hover:bg-[#15803d] disabled:opacity-60 cursor-pointer"
+            >
+              {saving ? "Creating..." : "Create Staff Account"}
+            </button>
+          </form>
+        )}
+      </div>
+
+      <div className="lg:col-span-7 space-y-3">
+        <div className="flex items-center justify-between">
+          <h3 className="font-display text-xl font-extrabold text-[#0F2942] flex items-center gap-2">
+            <Users className="h-5 w-5 text-[#FC8019]" />
+            Active Shop Team ({staffMembers.length} / 50)
+          </h3>
+        </div>
+        {staffMembers.length === 0 ? (
+          <div className="rounded-3xl bg-white p-6 ring-2 ring-slate-200 text-lg text-slate-600">
+            No extra staff accounts added yet. Add separate logins for your billing counter, cutting table, or delivery staff.
+          </div>
+        ) : (
+          staffMembers.map((st) => (
+            <div
+              key={st.id}
+              className="rounded-3xl bg-white p-5 ring-2 ring-slate-200 shadow-xs flex flex-wrap items-center justify-between gap-4"
+            >
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="rounded-full bg-[#0F2942] px-3 py-0.5 text-xs font-extrabold text-white">
+                    {ROLE_LABELS[st.role].title}
+                  </span>
+                  <span
+                    className={`rounded-full px-3 py-0.5 text-xs font-extrabold ${
+                      st.active ? "bg-emerald-50 text-[#16A34A]" : "bg-rose-50 text-rose-700"
+                    }`}
+                  >
+                    {st.active ? "Active" : "Paused"}
+                  </span>
+                </div>
+                <p className="font-display text-lg font-extrabold text-[#0F2942] mt-1">{st.name}</p>
+                <p className="text-base text-slate-600 font-mono">{st.email}</p>
+              </div>
+              {canManageTeam && (
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void handleToggle(st.id)}
+                    className="min-h-[48px] rounded-xl bg-slate-100 px-4 py-2 text-base font-extrabold text-[#0F2942] ring-1 ring-slate-300 cursor-pointer"
+                  >
+                    {st.active ? "Pause" : "Activate"}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Remove ${st.name}`}
+                    onClick={() => void handleDelete(st.id)}
+                    className="min-h-[48px] min-w-[48px] flex items-center justify-center rounded-xl bg-rose-50 text-rose-700 ring-1 ring-rose-200 cursor-pointer"
+                  >
+                    <Trash2 className="h-5 w-5" />
+                  </button>
+                </div>
+              )}
+            </div>
+          ))
+        )}
+      </div>
+    </div>
   );
 }
