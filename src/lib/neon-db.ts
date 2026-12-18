@@ -52,6 +52,9 @@ export async function ensureNeonSchema(): Promise<void> {
       CREATE TABLE IF NOT EXISTS fv_customers (
         phone_10 TEXT PRIMARY KEY,
         full_name TEXT NOT NULL,
+        email TEXT,
+        email_verified BOOLEAN NOT NULL DEFAULT FALSE,
+        phone_verified BOOLEAN NOT NULL DEFAULT FALSE,
         last_address TEXT,
         last_lat DOUBLE PRECISION,
         last_lng DOUBLE PRECISION,
@@ -59,6 +62,27 @@ export async function ensureNeonSchema(): Promise<void> {
         last_order_at TIMESTAMPTZ,
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       )
+    `;
+    await sql`ALTER TABLE fv_customers ADD COLUMN IF NOT EXISTS email TEXT`;
+    await sql`ALTER TABLE fv_customers ADD COLUMN IF NOT EXISTS email_verified BOOLEAN NOT NULL DEFAULT FALSE`;
+    await sql`ALTER TABLE fv_customers ADD COLUMN IF NOT EXISTS phone_verified BOOLEAN NOT NULL DEFAULT FALSE`;
+    await sql`CREATE INDEX IF NOT EXISTS idx_fv_customers_email ON fv_customers (email)`;
+    await sql`
+      CREATE TABLE IF NOT EXISTS fv_otp_verifications (
+        id TEXT PRIMARY KEY,
+        channel TEXT NOT NULL,
+        destination TEXT NOT NULL,
+        purpose TEXT NOT NULL,
+        code_hash TEXT NOT NULL,
+        expires_at TIMESTAMPTZ NOT NULL,
+        attempts INT NOT NULL DEFAULT 0,
+        verified_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `;
+    await sql`
+      CREATE INDEX IF NOT EXISTS idx_fv_otp_lookup
+      ON fv_otp_verifications (destination, purpose, created_at DESC)
     `;
     await sql`
       CREATE TABLE IF NOT EXISTS fv_customer_addresses (
@@ -394,4 +418,160 @@ export async function readNeonMediaAsset(
     contentType: row.content_type,
     buffer: Buffer.from(row.data_base64, "base64"),
   };
+}
+
+export async function upsertVerifiedCustomerAccount(params: {
+  phone10?: string;
+  email?: string;
+  fullName: string;
+  emailVerified?: boolean;
+  phoneVerified?: boolean;
+}): Promise<{
+  phone10: string;
+  fullName: string;
+  email?: string;
+  emailVerified: boolean;
+  phoneVerified: boolean;
+}> {
+  const cleanEmail = params.email?.trim().toLowerCase() || undefined;
+  const cleanPhone10 = params.phone10?.replace(/\D/g, "").slice(-10) || "";
+  const primaryKey = cleanPhone10.length === 10 ? cleanPhone10 : `email:${cleanEmail}`;
+  const fullName = params.fullName.trim() || cleanEmail?.split("@")[0] || "Customer";
+
+  if (!isNeonConfigured()) {
+    return {
+      phone10: cleanPhone10,
+      fullName,
+      email: cleanEmail,
+      emailVerified: Boolean(params.emailVerified),
+      phoneVerified: Boolean(params.phoneVerified),
+    };
+  }
+
+  await ensureNeonSchema();
+  const sql = getSql();
+
+  // If signing in with email only, check if a phone account already exists for that email
+  let existingRow:
+    | {
+        phone_10: string;
+        full_name: string;
+        email: string | null;
+        email_verified: boolean;
+        phone_verified: boolean;
+      }
+    | undefined;
+
+  if (cleanPhone10.length === 10) {
+    const r = await sql`
+      SELECT phone_10, full_name, email, email_verified, phone_verified
+      FROM fv_customers WHERE phone_10 = ${cleanPhone10} LIMIT 1
+    `;
+    existingRow = r?.[0] as typeof existingRow;
+  } else if (cleanEmail) {
+    const r = await sql`
+      SELECT phone_10, full_name, email, email_verified, phone_verified
+      FROM fv_customers WHERE LOWER(email) = ${cleanEmail} ORDER BY updated_at DESC LIMIT 1
+    `;
+    existingRow = r?.[0] as typeof existingRow;
+  }
+
+  const keyToWrite = existingRow?.phone_10 || primaryKey;
+  const nextEmailVerified = Boolean(existingRow?.email_verified || params.emailVerified);
+  const nextPhoneVerified = Boolean(existingRow?.phone_verified || params.phoneVerified);
+  const nextName =
+    existingRow?.full_name && existingRow.full_name !== "Customer"
+      ? existingRow.full_name
+      : fullName;
+
+  await sql`
+    INSERT INTO fv_customers (
+      phone_10, full_name, email, email_verified, phone_verified, total_orders, updated_at
+    )
+    VALUES (
+      ${keyToWrite},
+      ${nextName},
+      ${cleanEmail || existingRow?.email || null},
+      ${nextEmailVerified},
+      ${nextPhoneVerified},
+      0,
+      NOW()
+    )
+    ON CONFLICT (phone_10) DO UPDATE SET
+      full_name = CASE WHEN fv_customers.full_name = '' OR fv_customers.full_name = 'Customer' THEN EXCLUDED.full_name ELSE fv_customers.full_name END,
+      email = COALESCE(EXCLUDED.email, fv_customers.email),
+      email_verified = fv_customers.email_verified OR EXCLUDED.email_verified,
+      phone_verified = fv_customers.phone_verified OR EXCLUDED.phone_verified,
+      updated_at = NOW()
+  `;
+
+  return {
+    phone10: keyToWrite.startsWith("email:") ? "" : keyToWrite,
+    fullName: nextName,
+    email: cleanEmail || existingRow?.email || undefined,
+    emailVerified: nextEmailVerified,
+    phoneVerified: nextPhoneVerified,
+  };
+}
+
+export async function createNeonOtpChallenge(params: {
+  id: string;
+  channel: string;
+  destination: string;
+  purpose: string;
+  codeHash: string;
+  expiresAtIso: string;
+}): Promise<{ tooSoon: boolean }> {
+  if (!isNeonConfigured()) return { tooSoon: false };
+  await ensureNeonSchema();
+  const sql = getSql();
+  const recent = await sql`
+    SELECT created_at FROM fv_otp_verifications
+    WHERE destination = ${params.destination}
+      AND purpose = ${params.purpose}
+      AND created_at > NOW() - INTERVAL '25 seconds'
+    ORDER BY created_at DESC LIMIT 1
+  `;
+  if (recent && recent.length > 0) {
+    return { tooSoon: true };
+  }
+  await sql`
+    INSERT INTO fv_otp_verifications (id, channel, destination, purpose, code_hash, expires_at)
+    VALUES (${params.id}, ${params.channel}, ${params.destination}, ${params.purpose}, ${params.codeHash}, ${params.expiresAtIso}::timestamptz)
+  `;
+  return { tooSoon: false };
+}
+
+export async function verifyNeonOtpChallenge(params: {
+  destination: string;
+  purpose: string;
+  codeHash: string;
+}): Promise<"ok" | "expired" | "mismatch" | "too_many_attempts" | "not_found"> {
+  if (!isNeonConfigured()) return "not_found";
+  await ensureNeonSchema();
+  const sql = getSql();
+  const rows = await sql`
+    SELECT id, code_hash, expires_at, attempts, verified_at
+    FROM fv_otp_verifications
+    WHERE destination = ${params.destination}
+      AND purpose = ${params.purpose}
+      AND verified_at IS NULL
+    ORDER BY created_at DESC
+    LIMIT 1
+  `;
+  if (!rows || rows.length === 0) return "not_found";
+  const row = rows[0] as {
+    id: string;
+    code_hash: string;
+    expires_at: string;
+    attempts: number;
+  };
+  if (row.attempts >= 5) return "too_many_attempts";
+  if (new Date(row.expires_at).getTime() < Date.now()) return "expired";
+  if (row.code_hash !== params.codeHash) {
+    await sql`UPDATE fv_otp_verifications SET attempts = attempts + 1 WHERE id = ${row.id}`;
+    return "mismatch";
+  }
+  await sql`UPDATE fv_otp_verifications SET verified_at = NOW() WHERE id = ${row.id}`;
+  return "ok";
 }

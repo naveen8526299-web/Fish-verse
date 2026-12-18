@@ -1,0 +1,448 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { toast } from "sonner";
+import {
+  CheckCircle2,
+  KeyRound,
+  Mail,
+  MessageSquare,
+  Phone,
+  RefreshCw,
+  ShieldCheck,
+  Sparkles,
+} from "lucide-react";
+import type { OtpChannel, OtpPurpose } from "@/lib/otp-service";
+
+export interface OtpVerifySuccessPayload {
+  customer?: {
+    name: string;
+    email?: string;
+    phone?: string;
+    emailVerified: boolean;
+    phoneVerified: boolean;
+  };
+  owner?: {
+    id: string;
+    shopId: string;
+    name: string;
+    email: string;
+    role?: string;
+  };
+  shop?: {
+    id: string;
+    slug: string;
+    name: string;
+  };
+}
+
+export function OtpAuthWidget({
+  purpose,
+  defaultChannel = "email",
+  defaultDestination = "",
+  showNameField = false,
+  showShopFields = false,
+  tone = "light",
+  submitLabel = "Verify & Continue",
+  onSuccess,
+}: {
+  purpose: OtpPurpose;
+  defaultChannel?: OtpChannel;
+  defaultDestination?: string;
+  showNameField?: boolean;
+  showShopFields?: boolean;
+  tone?: "light" | "dark";
+  submitLabel?: string;
+  onSuccess: (payload: OtpVerifySuccessPayload) => void;
+}) {
+  const [channel, setChannel] = useState<OtpChannel>(defaultChannel);
+  const [destination, setDestination] = useState(defaultDestination);
+  const [name, setName] = useState("");
+  const [shopName, setShopName] = useState("");
+  const [city, setCity] = useState("Chennai");
+  const [extraEmail, setExtraEmail] = useState("");
+  const [extraPhone, setExtraPhone] = useState("");
+  const [password, setPassword] = useState("");
+
+  const [step, setStep] = useState<"enter" | "verify">("enter");
+  const [otpCode, setOtpCode] = useState("");
+  const [cooldown, setCooldown] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [sentInfo, setSentInfo] = useState<{
+    maskedDestination: string;
+    deliveryMode: "live" | "demo_preview";
+    provider: string;
+    previewOtp?: string;
+    setupHint?: string;
+  } | null>(null);
+
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const t = setTimeout(() => setCooldown((c) => Math.max(0, c - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [cooldown]);
+
+  const sendOtp = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    setErrorMsg(null);
+    if (showShopFields && (name.trim().length < 2 || shopName.trim().length < 2)) {
+      setErrorMsg("Enter your Owner Name and Fish Shop Name first.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const res = await fetch("/api/auth/otp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "send",
+          channel,
+          destination,
+          purpose,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setErrorMsg(data.error || "Could not send OTP. Check details and try again.");
+        return;
+      }
+      setSentInfo(data);
+      setStep("verify");
+      setCooldown(25);
+      toast.success(
+        data.deliveryMode === "live"
+          ? `OTP sent via ${data.provider} to ${data.maskedDestination}`
+          : `Test OTP ready for ${data.maskedDestination}`
+      );
+    } catch {
+      setErrorMsg("Network error sending OTP. Please check internet connection.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const verifyOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg(null);
+    setBusy(true);
+    try {
+      const res = await fetch("/api/auth/otp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "verify",
+          channel,
+          destination,
+          purpose,
+          code: otpCode,
+          name: name.trim() || undefined,
+          shopName: shopName.trim() || undefined,
+          city: city.trim() || undefined,
+          email: extraEmail.trim() || undefined,
+          phone: extraPhone.trim() || undefined,
+          password: password.trim() || undefined,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setErrorMsg(data.error || "Invalid OTP code.");
+        return;
+      }
+      toast.success("Verified! Signed in cleanly.");
+      onSuccess(data);
+    } catch {
+      setErrorMsg("Network error verifying OTP. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const isDark = tone === "dark";
+  const inputCls = isDark
+    ? "w-full min-h-[48px] rounded-xl bg-[#0A2238] px-4 py-2.5 text-base text-white ring-1 ring-white/15 focus:outline-none focus:ring-2 focus:ring-[#29D9F2]"
+    : "w-full min-h-[50px] rounded-2xl bg-slate-50 px-4 py-2.5 text-base font-semibold text-[#0F2942] ring-1 ring-slate-300 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#FC8019]";
+  const labelCls = isDark
+    ? "block text-xs font-bold uppercase tracking-wider text-[#AAB8C5] mb-1.5"
+    : "block text-sm font-bold text-[#0F2942] mb-1.5";
+
+  return (
+    <div className="space-y-4">
+      {/* Delivery Channel Selector: Email OTP vs SMS Message OTP vs WhatsApp OTP */}
+      <div
+        className={`grid grid-cols-3 gap-1.5 rounded-2xl p-1 ${
+          isDark ? "bg-white/[0.05] ring-1 ring-white/10" : "bg-slate-100"
+        }`}
+      >
+        {(
+          [
+            { id: "email", label: "Email OTP", icon: Mail },
+            { id: "sms", label: "SMS OTP", icon: Phone },
+            { id: "whatsapp", label: "Message OTP", icon: MessageSquare },
+          ] as const
+        ).map((ch) => {
+          const Icon = ch.icon;
+          const active = channel === ch.id;
+          return (
+            <button
+              key={ch.id}
+              type="button"
+              onClick={() => {
+                setChannel(ch.id);
+                setStep("enter");
+                setErrorMsg(null);
+                setSentInfo(null);
+              }}
+              className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-xs sm:text-sm font-extrabold cursor-pointer transition ${
+                active
+                  ? isDark
+                    ? "bg-[#29D9F2] text-[#061526]"
+                    : "bg-white text-[#0F2942] shadow-xs"
+                  : isDark
+                  ? "text-[#AAB8C5] hover:text-white"
+                  : "text-slate-600"
+              }`}
+            >
+              <Icon className="h-4 w-4 shrink-0" />
+              <span className="truncate">{ch.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {errorMsg && (
+        <div
+          role="alert"
+          className={`rounded-2xl px-4 py-3 text-sm sm:text-base font-bold ${
+            isDark
+              ? "bg-rose-500/15 text-rose-200 ring-1 ring-rose-400/40"
+              : "bg-rose-50 text-rose-800 ring-1 ring-rose-300"
+          }`}
+        >
+          {errorMsg}
+        </div>
+      )}
+
+      {step === "enter" ? (
+        <form onSubmit={sendOtp} className="space-y-3">
+          {showShopFields && (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className={labelCls}>Owner Full Name *</label>
+                <input
+                  required
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="Karthik"
+                  className={inputCls}
+                />
+              </div>
+              <div>
+                <label className={labelCls}>Fish Shop Name *</label>
+                <input
+                  required
+                  value={shopName}
+                  onChange={(e) => setShopName(e.target.value)}
+                  placeholder="Marina Fresh Catch"
+                  className={inputCls}
+                />
+              </div>
+              <div>
+                <label className={labelCls}>City</label>
+                <input
+                  value={city}
+                  onChange={(e) => setCity(e.target.value)}
+                  placeholder="Chennai"
+                  className={inputCls}
+                />
+              </div>
+              <div>
+                <label className={labelCls}>Password (optional with OTP)</label>
+                <input
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Min 6 characters"
+                  className={inputCls}
+                />
+              </div>
+            </div>
+          )}
+
+          {showNameField && !showShopFields && (
+            <div>
+              <label className={labelCls}>Your Name (for new accounts)</label>
+              <input
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Aravind / Shopkeeper Name"
+                className={inputCls}
+              />
+            </div>
+          )}
+
+          <div>
+            <label className={labelCls}>
+              {channel === "email"
+                ? "Email Address *"
+                : "10-Digit Mobile / WhatsApp Number (+91) *"}
+            </label>
+            <input
+              required
+              type={channel === "email" ? "email" : "tel"}
+              inputMode={channel === "email" ? "email" : "tel"}
+              value={destination}
+              onChange={(e) => setDestination(e.target.value)}
+              placeholder={
+                channel === "email" ? "owner@marinafresh.in" : "9840155214"
+              }
+              className={inputCls}
+            />
+          </div>
+
+          {showShopFields && channel !== "email" && (
+            <div>
+              <label className={labelCls}>Shop Email (for bills & login) *</label>
+              <input
+                required
+                type="email"
+                value={extraEmail}
+                onChange={(e) => setExtraEmail(e.target.value)}
+                placeholder="shop@fishverse.in"
+                className={inputCls}
+              />
+            </div>
+          )}
+
+          {showShopFields && channel === "email" && (
+            <div>
+              <label className={labelCls}>Shop Phone / WhatsApp (+91)</label>
+              <input
+                type="tel"
+                value={extraPhone}
+                onChange={(e) => setExtraPhone(e.target.value)}
+                placeholder="9840012345"
+                className={inputCls}
+              />
+            </div>
+          )}
+
+          <button
+            type="submit"
+            disabled={busy}
+            className={`w-full min-h-[52px] rounded-2xl px-5 py-3 text-base font-extrabold cursor-pointer transition disabled:opacity-60 ${
+              isDark
+                ? "bg-gradient-to-r from-[#00C9B7] to-[#29D9F2] text-[#061526]"
+                : "bg-[#FC8019] text-white hover:bg-[#e8700d]"
+            }`}
+          >
+            {busy
+              ? "Sending OTP..."
+              : channel === "email"
+              ? "Send Email OTP"
+              : channel === "sms"
+              ? "Send SMS Message OTP"
+              : "Send Message OTP"}
+          </button>
+        </form>
+      ) : (
+        <form onSubmit={verifyOtp} className="space-y-4">
+          {sentInfo && (
+            <div
+              className={`rounded-2xl p-4 text-sm space-y-2 ${
+                sentInfo.deliveryMode === "live"
+                  ? isDark
+                    ? "bg-emerald-500/15 text-emerald-200 ring-1 ring-emerald-400/40"
+                    : "bg-emerald-50 text-emerald-950 ring-1 ring-emerald-300"
+                  : isDark
+                  ? "bg-amber-500/15 text-amber-200 ring-1 ring-amber-400/40"
+                  : "bg-amber-50 text-amber-950 ring-1 ring-amber-300"
+              }`}
+            >
+              <div className="flex items-center gap-2 font-extrabold">
+                {sentInfo.deliveryMode === "live" ? (
+                  <CheckCircle2 className="h-4 w-4 shrink-0" />
+                ) : (
+                  <Sparkles className="h-4 w-4 shrink-0" />
+                )}
+                <span>
+                  {sentInfo.deliveryMode === "live"
+                    ? `Live OTP sent via ${sentInfo.provider} to ${sentInfo.maskedDestination}`
+                    : `Sandbox Verification Mode (${sentInfo.maskedDestination})`}
+                </span>
+              </div>
+              {sentInfo.previewOtp && (
+                <div className="rounded-xl bg-black/10 px-3 py-2 font-mono text-base font-extrabold tracking-widest flex items-center justify-between">
+                  <span>Test OTP: {sentInfo.previewOtp}</span>
+                  <button
+                    type="button"
+                    onClick={() => setOtpCode(sentInfo.previewOtp || "")}
+                    className="rounded-lg bg-white/90 px-2.5 py-1 text-xs font-extrabold text-[#0F2942] cursor-pointer"
+                  >
+                    Fill
+                  </button>
+                </div>
+              )}
+              {sentInfo.setupHint && (
+                <p className="text-xs opacity-90">{sentInfo.setupHint}</p>
+              )}
+            </div>
+          )}
+
+          <div>
+            <label className={labelCls}>Enter 6-Digit OTP Code *</label>
+            <div className="relative">
+              <KeyRound className="absolute left-3.5 top-3.5 h-5 w-5 text-slate-400" />
+              <input
+                required
+                type="text"
+                inputMode="numeric"
+                maxLength={6}
+                value={otpCode}
+                onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                placeholder="123456"
+                className={`${inputCls} pl-11 font-mono text-xl font-extrabold tracking-[0.3em]`}
+              />
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            disabled={busy || otpCode.length !== 6}
+            className={`w-full min-h-[52px] inline-flex items-center justify-center gap-2 rounded-2xl px-5 py-3 text-base font-extrabold cursor-pointer disabled:opacity-60 ${
+              isDark
+                ? "bg-gradient-to-r from-[#00C9B7] to-[#29D9F2] text-[#061526]"
+                : "bg-[#16A34A] text-white hover:bg-[#15803d]"
+            }`}
+          >
+            <ShieldCheck className="h-5 w-5" />
+            {busy ? "Verifying..." : submitLabel}
+          </button>
+
+          <div className="flex items-center justify-between text-xs sm:text-sm">
+            <button
+              type="button"
+              onClick={() => {
+                setStep("enter");
+                setOtpCode("");
+                setErrorMsg(null);
+              }}
+              className="font-bold underline cursor-pointer opacity-80 hover:opacity-100"
+            >
+              Change email / phone
+            </button>
+            <button
+              type="button"
+              disabled={cooldown > 0 || busy}
+              onClick={() => void sendOtp()}
+              className="inline-flex items-center gap-1 font-bold disabled:opacity-50 cursor-pointer"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              {cooldown > 0 ? `Resend in ${cooldown}s` : "Resend OTP"}
+            </button>
+          </div>
+        </form>
+      )}
+    </div>
+  );
+}

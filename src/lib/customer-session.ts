@@ -18,6 +18,9 @@ export interface CustomerSessionPayload {
   addressIds: string[];
   subscriptionIds: string[];
   verifiedPhones: string[];
+  verifiedEmails?: string[];
+  customerName?: string;
+  customerEmail?: string;
   lang?: "en" | "ta";
   locationPrompted?: boolean;
   areaLabel?: string;
@@ -81,6 +84,9 @@ export function decodeCustomerSession(token: string | undefined): CustomerSessio
       addressIds: Array.isArray(parsed.addressIds) ? parsed.addressIds.slice(0, 20) : [],
       subscriptionIds: Array.isArray(parsed.subscriptionIds) ? parsed.subscriptionIds.slice(0, 20) : [],
       verifiedPhones: Array.isArray(parsed.verifiedPhones) ? parsed.verifiedPhones.slice(0, 10) : [],
+      verifiedEmails: Array.isArray(parsed.verifiedEmails) ? parsed.verifiedEmails.slice(0, 10) : [],
+      customerName: typeof parsed.customerName === "string" ? parsed.customerName : undefined,
+      customerEmail: typeof parsed.customerEmail === "string" ? parsed.customerEmail : undefined,
       lang: parsed.lang === "ta" ? "ta" : "en",
       locationPrompted: Boolean(parsed.locationPrompted),
       areaLabel: typeof parsed.areaLabel === "string" ? parsed.areaLabel : undefined,
@@ -111,6 +117,8 @@ export function attachCustomerSessionCookie(
     addressId?: string;
     subscriptionId?: string;
     phone?: string;
+    email?: string;
+    customerName?: string;
     lang?: "en" | "ta";
     locationPrompted?: boolean;
     areaLabel?: string;
@@ -125,6 +133,7 @@ export function attachCustomerSessionCookie(
   };
 
   const phoneDigits = additions.phone ? digits10(additions.phone) : "";
+  const cleanEmail = additions.email ? additions.email.trim().toLowerCase() : "";
   const updated: CustomerSessionPayload = {
     customerId: current.customerId || crypto.randomUUID(),
     orderIds: uniq(current.orderIds, additions.orderId, 40),
@@ -135,6 +144,13 @@ export function attachCustomerSessionCookie(
       phoneDigits.length === 10 ? phoneDigits : undefined,
       10
     ),
+    verifiedEmails: uniq(
+      current.verifiedEmails || [],
+      cleanEmail.includes("@") ? cleanEmail : undefined,
+      10
+    ),
+    customerName: additions.customerName ?? current.customerName,
+    customerEmail: cleanEmail || current.customerEmail,
     lang: additions.lang ?? current.lang ?? "en",
     locationPrompted: additions.locationPrompted ?? current.locationPrompted ?? false,
     areaLabel: additions.areaLabel ?? current.areaLabel,

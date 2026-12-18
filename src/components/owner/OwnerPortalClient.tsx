@@ -79,6 +79,7 @@ import {
   shareOrderBill,
 } from "@/components/marketplace/InvoiceAndBillsModal";
 import { OwnerAddItemModal } from "./OwnerAddItemModal";
+import { OtpAuthWidget } from "@/components/auth/OtpAuthWidget";
 import {
   OwnerPaymentSettingsTab,
   OwnerShopLocationTab,
@@ -155,7 +156,7 @@ function notifyStorefront() {
 export function OwnerPortalClient() {
   const [owner, setOwner] = useState<OwnerUser | null>(null);
   const [checkingAuth, setCheckingAuth] = useState(true);
-  const [authMode, setAuthMode] = useState<"login" | "signup">("login");
+  const [authMode, setAuthMode] = useState<"login" | "otp" | "signup">("login");
   const [authEmail, setAuthEmail] = useState("owner@marinafresh.in");
   const [authPassword, setAuthPassword] = useState("fishverse123");
   const [authName, setAuthName] = useState("");
@@ -415,64 +416,87 @@ export function OwnerPortalClient() {
             </Link>
           </div>
 
-          <div className="grid grid-cols-2 gap-2 rounded-2xl bg-slate-100 p-1">
-            {(["login", "signup"] as const).map((m) => (
+          <div className="grid grid-cols-3 gap-1.5 rounded-2xl bg-slate-100 p-1">
+            {(["login", "otp", "signup"] as const).map((m) => (
               <button
                 key={m}
                 type="button"
                 onClick={() => setAuthMode(m)}
-                className={`rounded-xl py-2 text-xs font-bold capitalize cursor-pointer ${
-                  authMode === m ? "bg-white text-[#0F2942] shadow-xs" : "text-slate-500"
+                className={`rounded-xl py-2.5 text-xs font-extrabold cursor-pointer ${
+                  authMode === m ? "bg-white text-[#0F2942] shadow-xs" : "text-slate-600"
                 }`}
               >
-                {m === "login" ? "Partner Login" : "Register New Shop"}
+                {m === "login"
+                  ? "Password"
+                  : m === "otp"
+                  ? "Email / SMS OTP"
+                  : "Register Shop"}
               </button>
             ))}
           </div>
 
-          <form onSubmit={handleAuthSubmit} className="space-y-3">
-            {authMode === "signup" && (
-              <>
-                <input
-                  required
-                  value={authName}
-                  onChange={(e) => setAuthName(e.target.value)}
-                  placeholder="Owner Full Name"
-                  className="w-full rounded-xl bg-slate-50 px-3.5 py-2.5 text-sm text-[#0F2942] ring-1 ring-slate-200"
-                />
-                <input
-                  required
-                  value={authShopName}
-                  onChange={(e) => setAuthShopName(e.target.value)}
-                  placeholder="Fish Shop Name"
-                  className="w-full rounded-xl bg-slate-50 px-3.5 py-2.5 text-sm text-[#0F2942] ring-1 ring-slate-200"
-                />
-              </>
-            )}
-            <input
-              required
-              type="email"
-              value={authEmail}
-              onChange={(e) => setAuthEmail(e.target.value)}
-              placeholder="Partner Email"
-              className="w-full rounded-xl bg-slate-50 px-3.5 py-2.5 text-sm text-[#0F2942] ring-1 ring-slate-200"
+          {authMode === "otp" ? (
+            <OtpAuthWidget
+              purpose="owner_login"
+              submitLabel="Verify & Sign In to Shop"
+              onSuccess={(payload) => {
+                if (payload.owner) {
+                  setOwner({
+                    id: payload.owner.id,
+                    shopId: payload.owner.shopId,
+                    name: payload.owner.name,
+                    email: payload.owner.email,
+                    role: (payload.owner.role as StaffRole) || "OWNER",
+                  });
+                  void loadMarketplace(payload.owner.shopId);
+                }
+              }}
             />
-            <input
-              required
-              type="password"
-              value={authPassword}
-              onChange={(e) => setAuthPassword(e.target.value)}
-              placeholder="Password (min 6 chars)"
-              className="w-full rounded-xl bg-slate-50 px-3.5 py-2.5 text-sm text-[#0F2942] ring-1 ring-slate-200"
-            />
-            <button
-              type="submit"
-              disabled={authBusy}
-              className="w-full rounded-2xl bg-[#0F2942] py-3 text-sm font-bold text-white hover:bg-[#173a5c] cursor-pointer"
-            >
-              {authMode === "login" ? "Sign In" : "Create Shop & Sign In"}
-            </button>
-          </form>
+          ) : (
+            <form onSubmit={handleAuthSubmit} className="space-y-3">
+              {authMode === "signup" && (
+                <>
+                  <input
+                    required
+                    value={authName}
+                    onChange={(e) => setAuthName(e.target.value)}
+                    placeholder="Owner Full Name"
+                    className="w-full min-h-[48px] rounded-xl bg-slate-50 px-3.5 py-2.5 text-base text-[#0F2942] ring-1 ring-slate-200"
+                  />
+                  <input
+                    required
+                    value={authShopName}
+                    onChange={(e) => setAuthShopName(e.target.value)}
+                    placeholder="Fish Shop Name"
+                    className="w-full min-h-[48px] rounded-xl bg-slate-50 px-3.5 py-2.5 text-base text-[#0F2942] ring-1 ring-slate-200"
+                  />
+                </>
+              )}
+              <input
+                required
+                type="email"
+                value={authEmail}
+                onChange={(e) => setAuthEmail(e.target.value)}
+                placeholder="Owner or Staff Email"
+                className="w-full min-h-[48px] rounded-xl bg-slate-50 px-3.5 py-2.5 text-base text-[#0F2942] ring-1 ring-slate-200"
+              />
+              <input
+                required
+                type="password"
+                value={authPassword}
+                onChange={(e) => setAuthPassword(e.target.value)}
+                placeholder="Password (min 6 chars)"
+                className="w-full min-h-[48px] rounded-xl bg-slate-50 px-3.5 py-2.5 text-base text-[#0F2942] ring-1 ring-slate-200"
+              />
+              <button
+                type="submit"
+                disabled={authBusy}
+                className="w-full min-h-[50px] rounded-2xl bg-[#0F2942] py-3 text-base font-extrabold text-white hover:bg-[#173a5c] cursor-pointer"
+              >
+                {authMode === "login" ? "Sign In" : "Create Shop & Sign In"}
+              </button>
+            </form>
+          )}
 
           <div className="border-t border-slate-100 pt-4 space-y-2">
             <button

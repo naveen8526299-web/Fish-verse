@@ -36,7 +36,10 @@ import {
   Download,
   QrCode,
   LocateFixed,
+  UserCheck,
+  LogOut,
 } from "lucide-react";
+import { OtpAuthWidget } from "@/components/auth/OtpAuthWidget";
 import type {
   CatchSubscription,
   CustomerSavedAddress,
@@ -201,6 +204,13 @@ export function MarketplaceApp({
   const [bulkModalOpen, setBulkModalOpen] = useState(false);
   const [notifyProduct, setNotifyProduct] = useState<MarketplaceProduct | null>(null);
   const [notifyPhone, setNotifyPhone] = useState("");
+  const [customerAccountModalOpen, setCustomerAccountModalOpen] = useState(false);
+  const [verifiedCustomer, setVerifiedCustomer] = useState<{
+    signedIn: boolean;
+    name?: string | null;
+    email?: string | null;
+    phone?: string | null;
+  } | null>(null);
   const [mobileNavTab, setMobileNavTab] = useState<"home" | "dam_sea" | "bills" | "shops">("home");
   const [lang, setLang] = useState<AppLang>(() => initialData?.customerPrefs?.lang ?? "en");
   const { canNativeInstall, isInstalled, env, triggerNativeInstall } = usePwaInstall();
@@ -249,8 +259,14 @@ export function MarketplaceApp({
       }
       toRemove.forEach((k) => window.localStorage.removeItem(k));
     } catch {
-      // Ignore storage cleanup error
+      // Ignore storage cleanup failure
     }
+    fetch("/api/auth/otp", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.customer) setVerifiedCustomer(d.customer);
+      })
+      .catch(() => {});
     if (typeof window !== "undefined" && "caches" in window) {
       caches
         .keys()
@@ -702,6 +718,18 @@ export function MarketplaceApp({
             >
               <Tag className="h-3.5 w-3.5" />
               <span>{t.offers}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setCustomerAccountModalOpen(true)}
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-slate-100 px-3 py-2 text-xs font-bold text-[#0F2942] ring-1 ring-slate-200 hover:bg-slate-200 cursor-pointer"
+            >
+              <UserCheck className="h-3.5 w-3.5 text-[#16A34A]" />
+              <span className="truncate max-w-[92px]">
+                {verifiedCustomer?.signedIn
+                  ? verifiedCustomer.name || "Account"
+                  : "Sign In"}
+              </span>
             </button>
             <button
               type="button"
@@ -2238,6 +2266,86 @@ export function MarketplaceApp({
         env={env}
         onTriggerNativeInstall={triggerNativeInstall}
       />
+
+      {customerAccountModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Customer OTP Sign In"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#0F2942]/75 sm:p-4 backdrop-blur-sm"
+        >
+          <div className="w-full max-w-md rounded-t-3xl sm:rounded-3xl bg-white p-6 shadow-2xl space-y-4 text-[#0F2942]">
+            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+              <div>
+                <h2 className="font-display text-xl font-extrabold">
+                  {verifiedCustomer?.signedIn ? "Your Verified Account" : "Sign In / Verify Account"}
+                </h2>
+                <p className="text-sm text-slate-600">
+                  Sync orders, bills &amp; saved addresses via Email or Mobile OTP.
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close Sign In"
+                onClick={() => setCustomerAccountModalOpen(false)}
+                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full bg-slate-100 cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {verifiedCustomer?.signedIn ? (
+              <div className="space-y-4">
+                <div className="rounded-2xl bg-emerald-50 p-4 ring-1 ring-emerald-200 space-y-1">
+                  <p className="text-base font-extrabold text-emerald-950">
+                    {verifiedCustomer.name || "Verified Customer"}
+                  </p>
+                  {verifiedCustomer.email && (
+                    <p className="text-sm font-mono text-emerald-800">{verifiedCustomer.email}</p>
+                  )}
+                  {verifiedCustomer.phone && (
+                    <p className="text-sm font-mono text-emerald-800">+91 {verifiedCustomer.phone}</p>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await fetch("/api/auth/otp", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ action: "logout_customer" }),
+                    });
+                    setVerifiedCustomer(null);
+                    setCustomerAccountModalOpen(false);
+                    toast.info("Signed out.");
+                  }}
+                  className="w-full min-h-[48px] inline-flex items-center justify-center gap-2 rounded-2xl bg-rose-50 text-rose-700 font-extrabold ring-1 ring-rose-200 cursor-pointer"
+                >
+                  <LogOut className="h-4 w-4" /> Sign Out
+                </button>
+              </div>
+            ) : (
+              <OtpAuthWidget
+                purpose="customer_login"
+                showNameField
+                submitLabel="Verify & Sign In"
+                onSuccess={(payload) => {
+                  if (payload.customer) {
+                    setVerifiedCustomer({
+                      signedIn: true,
+                      name: payload.customer.name,
+                      email: payload.customer.email,
+                      phone: payload.customer.phone,
+                    });
+                  }
+                  setCustomerAccountModalOpen(false);
+                  void loadData();
+                }}
+              />
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
