@@ -65,17 +65,20 @@ export function getOtpProviderStatus() {
   const hasWhatsAppCloud = Boolean(
     process.env.WHATSAPP_TOKEN?.trim() && process.env.WHATSAPP_PHONE_NUMBER_ID?.trim()
   );
+  const hasSmsWebhook = Boolean(process.env.SMS_WEBHOOK_URL?.trim());
 
   return {
     emailConfigured: hasResend || hasEmailWebhook,
     emailProvider: hasResend ? "resend" : hasEmailWebhook ? "webhook" : "sandbox-preview",
-    smsConfigured: hasFast2Sms || hasMsg91 || hasTwilio,
+    smsConfigured: hasFast2Sms || hasMsg91 || hasTwilio || hasSmsWebhook,
     smsProvider: hasFast2Sms
       ? "fast2sms"
       : hasMsg91
       ? "msg91"
       : hasTwilio
       ? "twilio"
+      : hasSmsWebhook
+      ? "sms-webhook"
       : "sandbox-preview",
     whatsappConfigured: hasWhatsAppCloud,
     whatsappProvider: hasWhatsAppCloud ? "meta-whatsapp-cloud" : "sandbox-preview",
@@ -267,8 +270,14 @@ export async function issueOtpChallenge(params: {
             expiresInSeconds,
           };
         }
+        const errBody = await waRes.text();
+        return {
+          ok: false,
+          status: 502,
+          error: `WhatsApp Cloud failed (${waRes.status}): ${errBody.slice(0, 140)}`,
+        };
       } catch {
-        // Return diagnostic below
+        return { ok: false, status: 502, error: "Could not reach WhatsApp Cloud API." };
       }
     }
   }
@@ -297,6 +306,12 @@ export async function issueOtpChallenge(params: {
           expiresInSeconds,
         };
       }
+      const errBody = await fRes.text();
+      return {
+        ok: false,
+        status: 502,
+        error: `Fast2SMS failed (${fRes.status}): ${errBody.slice(0, 140)}`,
+      };
     } catch {
       return { ok: false, status: 502, error: "Could not reach Fast2SMS gateway." };
     }
@@ -327,6 +342,12 @@ export async function issueOtpChallenge(params: {
           expiresInSeconds,
         };
       }
+      const errBody = await mRes.text();
+      return {
+        ok: false,
+        status: 502,
+        error: `MSG91 failed (${mRes.status}): ${errBody.slice(0, 140)}`,
+      };
     } catch {
       return { ok: false, status: 502, error: "Could not reach MSG91 gateway." };
     }
@@ -362,8 +383,48 @@ export async function issueOtpChallenge(params: {
           expiresInSeconds,
         };
       }
+      const errBody = await twRes.text();
+      return {
+        ok: false,
+        status: 502,
+        error: `Twilio SMS failed (${twRes.status}): ${errBody.slice(0, 140)}`,
+      };
     } catch {
       return { ok: false, status: 502, error: "Could not reach Twilio SMS gateway." };
+    }
+  }
+
+  const smsWebhook = process.env.SMS_WEBHOOK_URL?.trim();
+  if (smsWebhook) {
+    try {
+      const sRes = await fetch(smsWebhook, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          to: `+91${phone10}`,
+          phone10,
+          otp: code,
+          purpose: params.purpose,
+          message: `Your FISHVERSE verification OTP is ${code}. Valid for 10 minutes.`,
+        }),
+      });
+      if (sRes.ok) {
+        return {
+          ok: true,
+          maskedDestination: masked,
+          deliveryMode: "live",
+          provider: "sms-webhook",
+          expiresInSeconds,
+        };
+      }
+      const errBody = await sRes.text();
+      return {
+        ok: false,
+        status: 502,
+        error: `SMS webhook failed (${sRes.status}): ${errBody.slice(0, 140)}`,
+      };
+    } catch {
+      return { ok: false, status: 502, error: "Could not reach SMS webhook URL." };
     }
   }
 

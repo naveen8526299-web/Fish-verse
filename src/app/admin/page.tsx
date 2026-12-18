@@ -6,12 +6,21 @@ import { FishverseLogo } from "@/components/FishverseLogo";
 import { DemoBadge, DoubleBezelCard } from "@/components/MotionPrimitives";
 import { DEMO_SHOPS, DEMO_TV_DEVICES, PRICING_PLANS, SEAFOOD_INTEL_SPECIES } from "@/data/fishverse";
 import type { CapacityMetrics, FishLibraryItem } from "@/lib/marketplace-types";
-import { ShieldAlert, Store, Tv, Database, FileText, SlidersHorizontal, CheckCircle2, XCircle, Users, Server } from "lucide-react";
+import { ShieldAlert, Store, Tv, Database, FileText, SlidersHorizontal, CheckCircle2, XCircle, Users, Server, MessageSquare } from "lucide-react";
+import { OtpAuthWidget } from "@/components/auth/OtpAuthWidget";
 
 export default function AdminPreviewPage() {
   const [plans, setPlans] = useState(PRICING_PLANS);
   const [fishLibrary, setFishLibrary] = useState<FishLibraryItem[]>([]);
   const [capacity, setCapacity] = useState<CapacityMetrics | null>(null);
+  const [otpProviders, setOtpProviders] = useState<{
+    emailConfigured: boolean;
+    emailProvider: string;
+    smsConfigured: boolean;
+    smsProvider: string;
+    whatsappConfigured: boolean;
+    whatsappProvider: string;
+  } | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -25,6 +34,12 @@ export default function AdminPreviewPage() {
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         if (d) setCapacity(d);
+      })
+      .catch(() => {});
+    fetch("/api/auth/otp", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.providers) setOtpProviders(d.providers);
       })
       .catch(() => {});
   }, []);
@@ -292,6 +307,78 @@ export default function AdminPreviewPage() {
               <p className="text-[#00C9B7]">[AUDIT] 10:15 IST • Price list updated by Owner (marina-fresh-catch)</p>
               <p>[AUDIT] 09:42 IST • TV-CHN-01 playlist synced (Morning Specials)</p>
               <p>[AUDIT] 08:10 IST • IFCT-2017 nutrition table verified</p>
+            </div>
+          </DoubleBezelCard>
+
+          {/* SMS, Email & Message OTP Gateways + Live Tester */}
+          <DoubleBezelCard tone="dark" className="lg:col-span-12" innerClassName="p-6 space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-white/10">
+              <div>
+                <h2 className="font-display text-lg font-bold text-white flex items-center gap-2">
+                  <MessageSquare className="h-5 w-5 text-[#29D9F2]" />
+                  SMS, Email &amp; WhatsApp OTP Gateways
+                </h2>
+                <p className="text-xs text-[#AAB8C5]">
+                  Supports Resend (Email) and Fast2SMS / MSG91 / Twilio / Meta WhatsApp Cloud / SMS Webhook (Mobile OTP).
+                </p>
+              </div>
+            </div>
+
+            <div className="grid gap-4 lg:grid-cols-12">
+              <div className="lg:col-span-6 space-y-3">
+                {[
+                  {
+                    label: "Email OTP Gateway",
+                    ok: Boolean(otpProviders?.emailConfigured),
+                    provider: otpProviders?.emailProvider || "checking...",
+                    envNote: "RESEND_API_KEY + RESEND_FROM_EMAIL",
+                  },
+                  {
+                    label: "Mobile SMS OTP Gateway (+91)",
+                    ok: Boolean(otpProviders?.smsConfigured),
+                    provider: otpProviders?.smsProvider || "checking...",
+                    envNote: "FAST2SMS_API_KEY or MSG91_AUTH_KEY + MSG91_TEMPLATE_ID or TWILIO_* or SMS_WEBHOOK_URL",
+                  },
+                  {
+                    label: "WhatsApp Cloud OTP Gateway",
+                    ok: Boolean(otpProviders?.whatsappConfigured),
+                    provider: otpProviders?.whatsappProvider || "checking...",
+                    envNote: "WHATSAPP_TOKEN + WHATSAPP_PHONE_NUMBER_ID",
+                  },
+                ].map((gw) => (
+                  <div
+                    key={gw.label}
+                    className="rounded-xl bg-[#061526] p-4 ring-1 ring-white/10 space-y-1.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold text-white text-sm">{gw.label}</span>
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                          gw.ok
+                            ? "bg-emerald-500/20 text-emerald-300"
+                            : "bg-amber-400/20 text-amber-300"
+                        }`}
+                      >
+                        {gw.ok ? `LIVE (${gw.provider})` : `SANDBOX PREVIEW (${gw.provider})`}
+                      </span>
+                    </div>
+                    <p className="font-mono text-[11px] text-[#AAB8C5]">{gw.envNote}</p>
+                  </div>
+                ))}
+              </div>
+
+              <div className="lg:col-span-6 rounded-2xl bg-[#061526] p-5 ring-1 ring-white/10">
+                <h3 className="font-display text-sm font-bold text-white mb-3">
+                  Test Live Email or SMS OTP Sender
+                </h3>
+                <OtpAuthWidget
+                  purpose="customer_login"
+                  defaultChannel="sms"
+                  tone="dark"
+                  submitLabel="Verify Test OTP"
+                  onSuccess={() => {}}
+                />
+              </div>
             </div>
           </DoubleBezelCard>
         </div>
