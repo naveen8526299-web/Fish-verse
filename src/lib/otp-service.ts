@@ -184,6 +184,14 @@ export async function issueOtpChallenge(params: {
           };
         }
         const errBody = await res.text();
+        if (res.status === 403 && /testing emails to your own email/i.test(errBody)) {
+          return {
+            ok: false,
+            status: 403,
+            error:
+              "Resend Onboarding Mode only sends to your own Resend account email until you verify a domain at resend.com/domains. Enter your own Resend email to test live inbox delivery, or use SMS/Password meanwhile.",
+          };
+        }
         return {
           ok: false,
           status: 502,
