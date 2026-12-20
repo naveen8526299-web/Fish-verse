@@ -1910,8 +1910,14 @@ export function MarketplaceApp({
               <Link href="/track/search" className="hover:text-white">
                 Track Order
               </Link>
-              <Link href="/about" className="hover:text-white">
-                Privacy &amp; Terms
+              <Link href="/terms" className="hover:text-white">
+                Terms
+              </Link>
+              <Link href="/privacy" className="hover:text-white">
+                Privacy Policy
+              </Link>
+              <Link href="/partner-terms" className="hover:text-white">
+                Partner Agreement
               </Link>
               <Link href="/contact" className="hover:text-white">
                 Contact

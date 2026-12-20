@@ -3,7 +3,6 @@
 import { useEffect, useState, useCallback } from "react";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { DemoTag } from "@/components/admin/AdminBadges";
-import { hasPerm } from "@/lib/admin-types";
 import {
   ResponsiveContainer,
   AreaChart,
@@ -14,7 +13,6 @@ import {
   Tooltip,
 } from "recharts";
 import { FlaskConical } from "lucide-react";
-import { toast } from "sonner";
 
 interface OverviewData {
   kpis: {
@@ -35,10 +33,9 @@ interface OverviewData {
 export default function AdminOverviewPage() {
   const [range, setRange] = useState<"today" | "7d" | "30d" | "custom">("7d");
   const [customDays, setCustomDays] = useState(14);
-  const [includeDemo, setIncludeDemo] = useState(true);
+  const [includeDemo, setIncludeDemo] = useState(false);
   const [data, setData] = useState<OverviewData | null>(null);
   const [loading, setLoading] = useState(true);
-  const [seeding, setSeeding] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -59,34 +56,14 @@ export default function AdminOverviewPage() {
     void load();
   }, [load]);
 
-  const handleSeedDemo = async () => {
-    setSeeding(true);
-    try {
-      const res = await fetch("/api/admin/seed-demo", { method: "POST" });
-      const d = (await res.json()) as { ok?: boolean; error?: string };
-      if (!res.ok) {
-        toast.error(d.error || "Failed to seed demo ops data.");
-        return;
-      }
-      toast.success("Coimbatore demo ops data seeded (is_demo = true, zero fake owners).");
-      await load();
-    } finally {
-      setSeeding(false);
-    }
-  };
-
   return (
     <AdminShell
       resource="overview"
       title="Operations Overview"
       subtitle="Live Fisso marketplace health, GMV, approvals, complaints & alerts"
     >
-      {({ user }) => {
+      {() => {
         const k = data?.kpis;
-        const canSeed =
-          ["super_admin", "admin"].includes(user.role) &&
-          hasPerm(user.permissions, "settings", "update") &&
-          !user.readOnlySupport;
 
         return (
           <div className="space-y-6">
@@ -131,18 +108,8 @@ export default function AdminOverviewPage() {
                   }`}
                 >
                   <FlaskConical className="h-3.5 w-3.5" />
-                  {includeDemo ? "Showing Demo Test Data" : "Excluding Demo Data (Real Only)"}
+                  {includeDemo ? "Include Archived Demo" : "Real Production Data Only"}
                 </button>
-                {canSeed && (
-                  <button
-                    type="button"
-                    disabled={seeding}
-                    onClick={handleSeedDemo}
-                    className="min-h-[40px] rounded-xl bg-white/10 px-3.5 text-xs font-bold text-white hover:bg-white/15 disabled:opacity-50 cursor-pointer"
-                  >
-                    {seeding ? "Seeding..." : "Seed Coimbatore Demo Data"}
-                  </button>
-                )}
               </div>
             </div>
 
@@ -223,7 +190,7 @@ export default function AdminOverviewPage() {
                   </ResponsiveContainer>
                 ) : (
                   <div className="flex h-full items-center justify-center text-sm text-slate-400">
-                    No trend data yet. Click &ldquo;Seed Coimbatore Demo Data&rdquo; to preview charts.
+                    No trend data yet for the selected period.
                   </div>
                 )}
               </div>

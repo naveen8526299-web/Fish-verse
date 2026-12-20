@@ -1499,26 +1499,39 @@ export function CartAndCheckoutDrawer({
             {cart.length > 0 && (
               <div className="bg-white border-t border-slate-200 p-4 space-y-2 pb-[calc(1rem+env(safe-area-inset-bottom))]">
                 {reviewStep ? (
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setReviewStep(false)}
-                      className="min-h-[44px] rounded-2xl bg-slate-100 px-4 py-3 text-xs font-bold text-[#0F2942] cursor-pointer"
-                    >
-                      {t.backToEdit}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={submitting || (effectiveOrderType === "Delivery" && etaInfo.outOfZone)}
-                      onClick={() => {
-                        setReviewStep(false);
-                        void handleCheckout();
-                      }}
-                      className="flex-1 min-h-[44px] flex items-center justify-center gap-2 rounded-2xl bg-[#16A34A] hover:bg-emerald-700 disabled:opacity-50 py-3 text-sm font-extrabold text-white shadow-lg cursor-pointer"
-                    >
-                      <span>{submitting ? "Saving Order..." : `${t.confirmPlaceOrder} • ₹${grandTotal}`}</span>
-                      <ArrowRight className="h-4 w-4" />
-                    </button>
+                  <div className="space-y-2">
+                    <p className="text-center text-[11px] text-slate-500">
+                      By placing this order you agree to Fisso{" "}
+                      <a href="/terms" target="_blank" rel="noopener noreferrer" className="font-bold text-[#0F2942] underline">
+                        Terms &amp; Conditions
+                      </a>{" "}
+                      and{" "}
+                      <a href="/privacy" target="_blank" rel="noopener noreferrer" className="font-bold text-[#0F2942] underline">
+                        Privacy Policy
+                      </a>
+                      .
+                    </p>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setReviewStep(false)}
+                        className="min-h-[44px] rounded-2xl bg-slate-100 px-4 py-3 text-xs font-bold text-[#0F2942] cursor-pointer"
+                      >
+                        {t.backToEdit}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={submitting || (effectiveOrderType === "Delivery" && etaInfo.outOfZone)}
+                        onClick={() => {
+                          setReviewStep(false);
+                          void handleCheckout();
+                        }}
+                        className="flex-1 min-h-[44px] flex items-center justify-center gap-2 rounded-2xl bg-[#16A34A] hover:bg-emerald-700 disabled:opacity-50 py-3 text-sm font-extrabold text-white shadow-lg cursor-pointer"
+                      >
+                        <span>{submitting ? "Saving Order..." : `${t.confirmPlaceOrder} • ₹${grandTotal}`}</span>
+                        <ArrowRight className="h-4 w-4" />
+                      </button>
+                    </div>
                   </div>
                 ) : (
                   <button

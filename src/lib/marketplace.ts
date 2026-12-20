@@ -1035,89 +1035,101 @@ const INITIAL_MARKETPLACE: MarketplaceState = {
 const DATA_PATH = getDataPath("marketplace.json");
 
 function normalizeMarketplace(parsed: MarketplaceState): MarketplaceState {
+  // Strictly exclude all legacy demo/seeded shops, products, offers, orders, reviews & owners.
+  const realShops = (parsed.shops || [])
+    .filter((s) => !s.id.startsWith("11111111-") && !s.isDemo && !s.isSample)
+    .map((s) => ({
+      ...s,
+      landmark: s.landmark ?? "",
+      pincode: s.pincode ?? "641012",
+      coverImage: toWebpImageUrl(s.coverImage),
+      deliveryEnabled: s.deliveryEnabled ?? true,
+      isVerified: s.isVerified ?? false,
+      isSample: false,
+      isDemo: false,
+      status: s.status ?? ("active" as const),
+      upiPayeeName: s.upiPayeeName ?? s.name,
+      upiEnabled: s.upiEnabled ?? true,
+      razorpayEnabled: s.razorpayEnabled ?? false,
+      razorpayMode: s.razorpayMode ?? ("test" as const),
+      codEnabled: s.codEnabled ?? true,
+      codMaxLimit: s.codMaxLimit ?? 2500,
+      hourlySlotCap: s.hourlySlotCap ?? 12,
+      maxDeliveryRadiusKm: s.maxDeliveryRadiusKm ?? 12,
+      freeDeliveryMinBill: s.freeDeliveryMinBill ?? 699,
+      expressEtaNote: s.expressEtaNote ?? "25–35 mins chill-box delivery",
+      slotTimings: s.slotTimings ?? "Morning 6–9 AM • Evening 5–8 PM",
+    }));
+  const realShopIds = new Set(realShops.map((s) => s.id));
+
   return {
     ...INITIAL_MARKETPLACE,
     ...parsed,
-    shops: (parsed.shops || []).map((s) => {
-      const legacyDemo = s.id.startsWith("11111111-");
-      return {
-        ...s,
-        landmark: s.landmark ?? "",
-        pincode: s.pincode ?? "641012",
-        coverImage: toWebpImageUrl(s.coverImage),
-        deliveryEnabled: s.deliveryEnabled ?? (s.id === SHOP_BAY ? false : true),
-        isVerified: s.isVerified ?? false,
-        isSample: s.isSample ?? legacyDemo,
-        isDemo: s.isDemo ?? legacyDemo,
-        status: s.status ?? (legacyDemo ? ("active" as const) : ("active" as const)),
-        upiPayeeName: s.upiPayeeName ?? s.name,
-        upiEnabled: s.upiEnabled ?? true,
-        razorpayEnabled: s.razorpayEnabled ?? false,
-        razorpayMode: s.razorpayMode ?? ("test" as const),
-        codEnabled: s.codEnabled ?? true,
-        codMaxLimit: s.codMaxLimit ?? 2500,
-        hourlySlotCap: s.hourlySlotCap ?? 12,
-        maxDeliveryRadiusKm: s.maxDeliveryRadiusKm ?? 12,
-        freeDeliveryMinBill: s.freeDeliveryMinBill ?? 699,
-        expressEtaNote: s.expressEtaNote ?? "25–35 mins chill-box delivery",
-        slotTimings: s.slotTimings ?? "Morning 6–9 AM • Evening 5–8 PM",
-      };
-    }),
-    products: (parsed.products || []).map((p) => ({
-      ...p,
-      imageUrl: toWebpImageUrl(p.imageUrl),
-      isSample: p.isSample ?? p.id.startsWith("22222222-"),
-      catchOrigin:
-        p.catchOrigin ??
-        (p.waterType === "DAM FISH"
-          ? "Mettur / Aliyar Dam Reservoir"
-          : "Kasimedu / Tuticorin Coastal Catch"),
-      caughtTimeNote:
-        p.caughtTimeNote ?? "Caught Today 5:30 AM • 0–4°C Ice-Packed • Zero Chemicals",
-    })),
-    reviews: (parsed.reviews || []).map((r) => ({
-      ...r,
-      isSample: r.isSample ?? r.id.startsWith("55555555-"),
-      verifiedBuyer: r.id.startsWith("55555555-") ? false : Boolean(r.verifiedBuyer),
-    })),
-    owners: (Array.isArray(parsed.owners) ? parsed.owners : [])
-      .filter((o) => !o.id.startsWith("99999999-"))
-      .map((o) => ({ ...o, role: o.role || ("OWNER" as const) })),
-    staffMembers: Array.isArray(parsed.staffMembers) ? parsed.staffMembers : [],
-    orders: (parsed.orders || []).map((o) => ({
-      ...o,
-      orderType: o.orderType ?? (o.isWalkIn ? ("Walk-In" as const) : ("Delivery" as const)),
-      amountPaid: o.amountPaid ?? (o.paymentStatus === "PAID" ? o.grandTotal : 0),
-      expectedAmountPaise: o.expectedAmountPaise ?? Math.round((o.grandTotal || 0) * 100),
-      paidAmountPaise:
-        o.paidAmountPaise ??
-        (o.paymentStatus === "PAID" ? Math.round((o.amountPaid || o.grandTotal || 0) * 100) : 0),
-      billToken: o.billToken || signBillAccessToken(o.id, o.invoiceNumber),
-      items: (o.items || []).map((i) => ({
-        ...i,
-        netYieldPercent: i.netYieldPercent ?? 72,
-        estimatedNetGrams: i.estimatedNetGrams ?? Math.round(i.weightGrams * 0.72),
+    shops: realShops,
+    products: (parsed.products || [])
+      .filter((p) => !p.id.startsWith("22222222-") && !p.isSample && (realShopIds.size === 0 || realShopIds.has(p.shopId)))
+      .map((p) => ({
+        ...p,
+        imageUrl: toWebpImageUrl(p.imageUrl),
+        isSample: false,
+        catchOrigin:
+          p.catchOrigin ??
+          (p.waterType === "DAM FISH"
+            ? "Mettur / Aliyar Dam Reservoir"
+            : "Kasimedu / Tuticorin Coastal Catch"),
+        caughtTimeNote:
+          p.caughtTimeNote ?? "Caught Today 5:30 AM • 0–4°C Ice-Packed • Zero Chemicals",
       })),
-    })),
-    addresses: Array.isArray(parsed.addresses) ? parsed.addresses : INITIAL_MARKETPLACE.addresses,
+    offers: (parsed.offers || []).filter(
+      (o) => !o.id.startsWith("33333333-") && !o.shopId.startsWith("11111111-")
+    ),
+    reviews: (parsed.reviews || [])
+      .filter((r) => !r.id.startsWith("55555555-") && !r.isSample && !r.shopId.startsWith("11111111-"))
+      .map((r) => ({
+        ...r,
+        isSample: false,
+        verifiedBuyer: Boolean(r.verifiedBuyer),
+      })),
+    owners: (Array.isArray(parsed.owners) ? parsed.owners : [])
+      .filter((o) => !o.id.startsWith("99999999-") && !o.email.endsWith("@marinafresh.in") && !o.email.endsWith("@cauverydam.in"))
+      .map((o) => ({ ...o, role: o.role || ("OWNER" as const) })),
+    staffMembers: Array.isArray(parsed.staffMembers)
+      ? parsed.staffMembers.filter((st) => !st.shopId.startsWith("11111111-"))
+      : [],
+    orders: (parsed.orders || [])
+      .filter((o) => !o.id.startsWith("44444444-") && !o.shopId.startsWith("11111111-"))
+      .map((o) => ({
+        ...o,
+        orderType: o.orderType ?? (o.isWalkIn ? ("Walk-In" as const) : ("Delivery" as const)),
+        amountPaid: o.amountPaid ?? (o.paymentStatus === "PAID" ? o.grandTotal : 0),
+        expectedAmountPaise: o.expectedAmountPaise ?? Math.round((o.grandTotal || 0) * 100),
+        paidAmountPaise:
+          o.paidAmountPaise ??
+          (o.paymentStatus === "PAID" ? Math.round((o.amountPaid || o.grandTotal || 0) * 100) : 0),
+        billToken: o.billToken || signBillAccessToken(o.id, o.invoiceNumber),
+        items: (o.items || []).map((i) => ({
+          ...i,
+          netYieldPercent: i.netYieldPercent ?? 72,
+          estimatedNetGrams: i.estimatedNetGrams ?? Math.round(i.weightGrams * 0.72),
+        })),
+      })),
+    addresses: Array.isArray(parsed.addresses) ? parsed.addresses : [],
     paymentEvents: Array.isArray(parsed.paymentEvents)
-      ? parsed.paymentEvents
-      : INITIAL_MARKETPLACE.paymentEvents,
+      ? parsed.paymentEvents.filter((e) => !e.shopId.startsWith("11111111-"))
+      : [],
     deliverySettings: Array.isArray(parsed.deliverySettings)
-      ? parsed.deliverySettings
-      : INITIAL_MARKETPLACE.deliverySettings,
+      ? parsed.deliverySettings.filter((d) => !d.shopId.startsWith("11111111-"))
+      : [],
     deliveryBookings: Array.isArray(parsed.deliveryBookings)
-      ? parsed.deliveryBookings
-      : INITIAL_MARKETPLACE.deliveryBookings,
-    deliveryEvents: Array.isArray(parsed.deliveryEvents)
-      ? parsed.deliveryEvents
-      : INITIAL_MARKETPLACE.deliveryEvents,
+      ? parsed.deliveryBookings.filter((b) => !b.shopId.startsWith("11111111-"))
+      : [],
+    deliveryEvents: Array.isArray(parsed.deliveryEvents) ? parsed.deliveryEvents : [],
     wholesaleBatches: Array.isArray(parsed.wholesaleBatches)
-      ? parsed.wholesaleBatches
-      : INITIAL_MARKETPLACE.wholesaleBatches,
+      ? parsed.wholesaleBatches.filter((w) => !w.shopId.startsWith("11111111-"))
+      : [],
     freshnessClaims: Array.isArray(parsed.freshnessClaims)
-      ? parsed.freshnessClaims
-      : INITIAL_MARKETPLACE.freshnessClaims,
+      ? parsed.freshnessClaims.filter((c) => !c.shopId.startsWith("11111111-"))
+      : [],
     bulkInquiries: Array.isArray(parsed.bulkInquiries)
       ? parsed.bulkInquiries
       : INITIAL_MARKETPLACE.bulkInquiries,

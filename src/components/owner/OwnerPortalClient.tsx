@@ -42,6 +42,9 @@ import {
   CheckCircle2,
   XCircle,
   Users,
+  BellRing,
+  Repeat,
+  CalendarDays,
 } from "lucide-react";
 import type {
   BulkInquiry,
@@ -94,6 +97,10 @@ import {
   ParcelGateAndDispatchModal,
   printCuttingStationSlip,
 } from "./OwnerDeliveryAndProfitPanels";
+import {
+  OwnerDailyMonthlyView,
+  OwnerRepeatCustomersTab,
+} from "./OwnerOrdersAnalyticsAndRepeats";
 
 interface OwnerUser {
   id: string;
@@ -104,7 +111,16 @@ interface OwnerUser {
 }
 
 type OwnerTab = "today" | "items" | "orders" | "bills" | "shop";
-type OrdersSubTab = "queue" | "verify" | "delivery" | "profit" | "leads";
+type OrdersSubTab =
+  | "new"
+  | "live"
+  | "completed"
+  | "daily_monthly"
+  | "repeats"
+  | "verify"
+  | "delivery"
+  | "profit"
+  | "leads";
 type ShopSubTab = "location" | "payments" | "team" | "offers" | "poster";
 type PosterTemplate = "ocean_blue" | "coral_flash" | "golden_feast";
 
@@ -164,8 +180,12 @@ export function OwnerPortalClient() {
   const [authBusy, setAuthBusy] = useState(false);
 
   const [tab, setTab] = useState<OwnerTab>("today");
-  const [ordersSub, setOrdersSub] = useState<OrdersSubTab>("queue");
+  const [ordersSub, setOrdersSub] = useState<OrdersSubTab>("new");
   const [shopSub, setShopSub] = useState<ShopSubTab>("location");
+  const [agreedTerms, setAgreedTerms] = useState(false);
+  const [silencedOrderIds, setSilencedOrderIds] = useState<string[]>([]);
+  const [notifPermission, setNotifPermission] = useState<NotificationPermission | "unsupported">("default");
+  const lastNotifiedIdsRef = useRef<Set<string>>(new Set());
   const [lang, setLang] = useState<AppLang>("en");
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -217,7 +237,7 @@ export function OwnerPortalClient() {
   const [posWeightGrams, setPosWeightGrams] = useState(500);
   const [posCutStyle, setPosCutStyle] = useState("Curry Cut");
   const [posCustomerName, setPosCustomerName] = useState("Walk-in Buyer");
-  const [posPhone, setPosPhone] = useState("9840011223");
+  const [posPhone, setPosPhone] = useState("");
 
   // Offer Creator
   const [offerTitle, setOfferTitle] = useState("Early Morning Catch 15% OFF");
@@ -314,6 +334,108 @@ export function OwnerPortalClient() {
       })
       .finally(() => setCheckingAuth(false));
   }, [loadMarketplace]);
+
+  const playLongAlertChime = useCallback(() => {
+    if (!audioDingRef.current) return;
+    try {
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const ctx = new AudioCtx();
+      const notes = [880, 1174.66, 880, 1318.51];
+      notes.forEach((freq, idx) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(freq, ctx.currentTime + idx * 0.19);
+        gain.gain.setValueAtTime(0.001, ctx.currentTime + idx * 0.19);
+        gain.gain.exponentialRampToValueAtTime(0.22, ctx.currentTime + idx * 0.19 + 0.03);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + idx * 0.19 + 0.17);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(ctx.currentTime + idx * 0.19);
+        osc.stop(ctx.currentTime + idx * 0.19 + 0.18);
+      });
+      if (typeof navigator !== "undefined" && "vibrate" in navigator) {
+        navigator.vibrate([350, 150, 350, 150, 500]);
+      }
+    } catch {
+      // Ignore AudioContext restriction until user interacts
+    }
+  }, []);
+
+  const requestAlertsPermission = async () => {
+    setAudioDingOn(true);
+    audioDingRef.current = true;
+    playLongAlertChime();
+    if (typeof window !== "undefined" && "Notification" in window) {
+      try {
+        const perm = await Notification.requestPermission();
+        setNotifPermission(perm);
+        if (perm === "granted") {
+          toast.success("Order alarm sound & phone notifications enabled!");
+        } else {
+          toast.info("Alarm sound tested! Allow notifications in browser settings for background popups.");
+        }
+      } catch {
+        toast.success("Alarm sound tested!");
+      }
+    } else {
+      toast.success("Alarm sound tested!");
+    }
+  };
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if ("Notification" in window) setNotifPermission(Notification.permission);
+    else setNotifPermission("unsupported");
+  }, []);
+
+  // Poll every 5s while signed in so new orders ring persistently until accepted
+  useEffect(() => {
+    if (!owner?.shopId) return;
+    const interval = setInterval(() => {
+      void loadMarketplace(owner.shopId);
+    }, 5000);
+    return () => clearInterval(interval);
+  }, [owner?.shopId, loadMarketplace]);
+
+  // Repeat loud alert chime until ALL new (unaccepted) orders are accepted or silenced
+  useEffect(() => {
+    if (!owner?.shopId) return;
+    const pendingNew = orders.filter(
+      (o) =>
+        o.shopId === owner.shopId &&
+        o.orderStatus === "Order Received" &&
+        !silencedOrderIds.includes(o.id)
+    );
+    if (pendingNew.length === 0) return;
+
+    // Trigger browser notification once per new order ID
+    if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "granted") {
+      for (const ord of pendingNew) {
+        if (!lastNotifiedIdsRef.current.has(ord.id)) {
+          lastNotifiedIdsRef.current.add(ord.id);
+          try {
+            new Notification(`New Fisso Order — ₹${ord.grandTotal}`, {
+              body: `${ord.customerName}: ${ord.items.map((i) => i.name).join(", ")}`,
+              icon: "/icons/partner-icon-192.png",
+              tag: ord.id,
+              requireInteraction: true,
+            });
+          } catch {
+            // Ignore notification errors on restricted browsers
+          }
+        }
+      }
+    }
+
+    if (audioDingOn) {
+      playLongAlertChime();
+      const ringTimer = setInterval(playLongAlertChime, 2400);
+      return () => clearInterval(ringTimer);
+    }
+  }, [orders, owner?.shopId, silencedOrderIds, audioDingOn, playLongAlertChime]);
 
   const toggleLanguage = (nextLang: AppLang) => {
     setLang(nextLang);
@@ -467,10 +589,32 @@ export function OwnerPortalClient() {
                 placeholder="Password (min 6 chars)"
                 className="w-full min-h-[48px] rounded-xl bg-slate-50 px-3.5 py-2.5 text-base text-[#0F2942] ring-1 ring-slate-200"
               />
+              {authMode === "signup" && (
+                <label className="flex items-start gap-2.5 text-xs text-slate-600 cursor-pointer pt-1">
+                  <input
+                    type="checkbox"
+                    required
+                    checked={agreedTerms}
+                    onChange={(e) => setAgreedTerms(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 accent-emerald-600"
+                  />
+                  <span>
+                    I agree to the{" "}
+                    <Link href="/partner-terms" target="_blank" className="font-bold text-[#0F2942] underline">
+                      Fisso Partner Agreement
+                    </Link>{" "}
+                    and{" "}
+                    <Link href="/privacy" target="_blank" className="font-bold text-[#0F2942] underline">
+                      Privacy Policy
+                    </Link>{" "}
+                    (FSSAI &amp; chilled packing compliance).
+                  </span>
+                </label>
+              )}
               <button
                 type="submit"
-                disabled={authBusy}
-                className="w-full min-h-[50px] rounded-2xl bg-[#0F2942] py-3 text-base font-extrabold text-white hover:bg-[#173a5c] cursor-pointer"
+                disabled={authBusy || (authMode === "signup" && !agreedTerms)}
+                className="w-full min-h-[50px] rounded-2xl bg-[#0F2942] py-3 text-base font-extrabold text-white hover:bg-[#173a5c] disabled:opacity-50 cursor-pointer"
               >
                 {authMode === "login" ? "Sign In" : "Create Shop & Sign In"}
               </button>
@@ -501,8 +645,16 @@ export function OwnerPortalClient() {
   const isRushActive = Boolean(
     myShop?.rushModeUntil && new Date(myShop.rushModeUntil).getTime() > nowMs
   );
-  const todaysSales = myOrders.reduce((s, o) => s + o.grandTotal, 0);
-  const topCatch = myProducts[0]?.name ?? "Vanjaram";
+  const todayDateStr = new Date().toISOString().slice(0, 10);
+  const newOrders = myOrders.filter((o) => o.orderStatus === "Order Received");
+  const liveOrders = myOrders.filter((o) =>
+    ["Cleaning & Cutting", "Sealed & Ready", "Out for Delivery"].includes(o.orderStatus)
+  );
+  const completedOrders = myOrders.filter((o) => o.orderStatus === "Delivered");
+  const todaysOrders = myOrders.filter((o) => o.createdAt.slice(0, 10) === todayDateStr);
+  const ringingOrders = newOrders.filter((o) => !silencedOrderIds.includes(o.id));
+  const todaysSales = todaysOrders.reduce((s, o) => s + o.grandTotal, 0);
+  const topCatch = myProducts[0]?.name ?? "Fresh Catch";
 
   const handleToggleRushMode = async () => {
     if (!myShop) return;
@@ -1009,6 +1161,57 @@ export function OwnerPortalClient() {
       </header>
 
       <main className="mx-auto max-w-7xl px-4 py-5 sm:px-6 space-y-6">
+        {/* PERSISTENT RINGING NEW ORDER ALERT BANNER (STAYS UNTIL ACCEPTED OR SILENCED) */}
+        {ringingOrders.length > 0 && (
+          <div
+            role="alert"
+            className="rounded-3xl bg-gradient-to-r from-rose-600 via-[#FC8019] to-rose-600 p-4 sm:p-5 text-white shadow-2xl ring-4 ring-amber-300 space-y-3 animate-pulse"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white/20">
+                  <BellRing className="h-7 w-7 text-white" />
+                </span>
+                <div className="min-w-0">
+                  <p className="font-display text-lg sm:text-xl font-extrabold">
+                    {ringingOrders.length} NEW ORDER{ringingOrders.length > 1 ? "S" : ""} — RINGING!
+                  </p>
+                  <p className="text-sm sm:text-base font-bold text-white/95 truncate">
+                    {ringingOrders[0].customerName} • ₹{ringingOrders[0].grandTotal} •{" "}
+                    {ringingOrders[0].items.map((i) => i.name).join(", ")}
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = ringingOrders[0];
+                    setTab("orders");
+                    setOrdersSub("live");
+                    void updateOrderStatus(target.id, "Cleaning & Cutting");
+                  }}
+                  className="min-h-[50px] rounded-2xl bg-[#16A34A] px-5 py-2.5 text-base font-extrabold text-white shadow-lg ring-2 ring-white cursor-pointer"
+                >
+                  ACCEPT ORDER ✓
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setSilencedOrderIds((prev) => [
+                      ...prev,
+                      ...ringingOrders.map((o) => o.id),
+                    ])
+                  }
+                  className="min-h-[50px] rounded-2xl bg-white/20 px-4 py-2.5 text-sm font-extrabold text-white ring-1 ring-white/40 cursor-pointer"
+                >
+                  Silence Sound
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Global Actionable Error Banner */}
         {actionError && (
           <div
@@ -1440,11 +1643,15 @@ export function OwnerPortalClient() {
               <div className="flex flex-wrap gap-2">
                 {(
                   [
-                    { id: "queue", label: `Live Orders (${myOrders.length})`, icon: Package },
-                    { id: "verify", label: `Verify Payments (${pendingVerifyCount})`, icon: ShieldCheck },
-                    { id: "delivery", label: "Delivery & Riders", icon: Truck },
-                    { id: "profit", label: "Profit Ledger", icon: TrendingUp },
-                    { id: "leads", label: `Bulk & Claims (${myInquiries.length + myClaims.length})`, icon: ChefHat },
+                    { id: "new", label: `New (${newOrders.length})`, icon: BellRing },
+                    { id: "live", label: `Live (${liveOrders.length})`, icon: Package },
+                    { id: "completed", label: `Completed (${completedOrders.length})`, icon: CheckCircle2 },
+                    { id: "daily_monthly", label: "Daily / Monthly", icon: CalendarDays },
+                    { id: "repeats", label: "Repeat Customers", icon: Repeat },
+                    { id: "verify", label: `Verify (${pendingVerifyCount})`, icon: ShieldCheck },
+                    { id: "delivery", label: "Delivery", icon: Truck },
+                    { id: "profit", label: "Profit", icon: TrendingUp },
+                    { id: "leads", label: `Leads (${myInquiries.length + myClaims.length})`, icon: ChefHat },
                   ] as const
                 ).map((sub) => {
                   const Icon = sub.icon;
@@ -1469,21 +1676,15 @@ export function OwnerPortalClient() {
               <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
-                  onClick={() =>
-                    setAudioDingOn((v) => {
-                      const next = !v;
-                      audioDingRef.current = next;
-                      return next;
-                    })
-                  }
-                  className={`inline-flex min-h-[48px] items-center gap-2 rounded-2xl px-4 py-2 text-base font-bold ring-1 cursor-pointer ${
-                    audioDingOn
+                  onClick={() => void requestAlertsPermission()}
+                  className={`inline-flex min-h-[48px] items-center gap-2 rounded-2xl px-4 py-2 text-sm sm:text-base font-extrabold ring-1 cursor-pointer ${
+                    notifPermission === "granted" && audioDingOn
                       ? "bg-emerald-50 text-emerald-800 ring-emerald-300"
-                      : "bg-slate-100 text-slate-600 ring-slate-300"
+                      : "bg-amber-50 text-amber-900 ring-amber-300"
                   }`}
                 >
                   {audioDingOn ? <Volume2 className="h-5 w-5" /> : <VolumeX className="h-5 w-5" />}
-                  Alert Sound
+                  {notifPermission === "granted" ? "Alerts On (Test Ring)" : "Enable Alerts & Ring"}
                 </button>
                 <button
                   type="button"
@@ -1496,17 +1697,32 @@ export function OwnerPortalClient() {
               </div>
             </div>
 
-            {ordersSub === "queue" && (
+            {(ordersSub === "new" || ordersSub === "live" || ordersSub === "completed") && (
               <div className="space-y-4">
-                {myOrders.length === 0 ? (
-                  <div className="rounded-3xl bg-white p-8 text-center ring-2 ring-slate-200">
-                    <p className="text-xl font-extrabold text-[#0F2942]">No orders yet today.</p>
-                    <p className="text-lg text-slate-600 mt-1">
-                      Customer orders and walk-in bills appear here right away.
-                    </p>
-                  </div>
-                ) : (
-                  myOrders.map((ord) => {
+                {(() => {
+                  const list =
+                    ordersSub === "new"
+                      ? newOrders
+                      : ordersSub === "live"
+                      ? liveOrders
+                      : completedOrders;
+                  if (list.length === 0) {
+                    return (
+                      <div className="rounded-3xl bg-white p-8 text-center ring-2 ring-slate-200">
+                        <p className="text-xl font-extrabold text-[#0F2942]">
+                          {ordersSub === "new"
+                            ? "No new orders waiting right now."
+                            : ordersSub === "live"
+                            ? "No live orders in cutting or delivery."
+                            : "No completed orders yet."}
+                        </p>
+                        <p className="text-lg text-slate-600 mt-1">
+                          New incoming orders will ring continuously until accepted.
+                        </p>
+                      </div>
+                    );
+                  }
+                  return list.map((ord) => {
                     const custWa = toWaMeDigits(ord.customerAltWhatsapp || ord.customerPhone);
                     const ordBooking = myBookings.find((b) => b.orderId === ord.id);
                     const ageMins = Math.max(
@@ -1592,7 +1808,12 @@ export function OwnerPortalClient() {
                             <button
                               key={st}
                               type="button"
-                              onClick={() => void updateOrderStatus(ord.id, st)}
+                              onClick={() =>
+                                void updateOrderStatus(
+                                  ord.id,
+                                  st === "Order Received" ? "Cleaning & Cutting" : st
+                                )
+                              }
                               className={`min-h-[48px] rounded-2xl px-4 py-2 text-base font-extrabold cursor-pointer ${
                                 ord.orderStatus === st
                                   ? "bg-[#16A34A] text-white shadow-xs"
@@ -1670,9 +1891,38 @@ export function OwnerPortalClient() {
                         </div>
                       </div>
                     );
-                  })
-                )}
+                  });
+                })()}
               </div>
+            )}
+
+            {ordersSub === "daily_monthly" && (
+              <OwnerDailyMonthlyView orders={myOrders} shop={myShop} />
+            )}
+
+            {ordersSub === "repeats" && (
+              <OwnerRepeatCustomersTab
+                orders={myOrders}
+                shop={myShop}
+                onPublishOffer={async (payload) => {
+                  if (!myShop) return;
+                  const res = await fetch("/api/marketplace", {
+                    method: "PATCH",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      action: "create_offer",
+                      shopId: myShop.id,
+                      ...payload,
+                      timeWindow: "Repeat Customer Special",
+                    }),
+                  });
+                  if (res.ok) {
+                    const data = await res.json();
+                    setOffers(data.offers);
+                    notifyStorefront();
+                  }
+                }}
+              />
             )}
 
             {ordersSub === "verify" && (
