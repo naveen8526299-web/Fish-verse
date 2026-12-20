@@ -20,7 +20,7 @@ export function WalletReferralModal({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Fishverse Rewards Wallet and Referral"
+      aria-label="Fisso Rewards Wallet and Referral"
       className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F2942]/65 p-4 backdrop-blur-sm"
     >
       <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl space-y-4">
@@ -28,7 +28,7 @@ export function WalletReferralModal({
           <div className="flex items-center gap-2">
             <Gift className="h-5 w-5 text-[#FC8019]" />
             <h3 className="font-display text-lg font-extrabold text-[#0F2942]">
-              Fishverse Rewards &amp; Referrals
+              Fisso Rewards &amp; Referrals
             </h3>
           </div>
           <button

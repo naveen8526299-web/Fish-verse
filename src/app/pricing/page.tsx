@@ -6,12 +6,12 @@ import { PRICING_PLANS } from "@/data/fishverse";
 import { Check, Minus, ShieldCheck } from "lucide-react";
 
 const COMPARISON_ROWS = [
-  { feature: "Unique QR Storefront (fishverse.com/s/shop)", starter: true, pro: true, elite: true },
+  { feature: "Unique QR Storefront (fisso.in/s/shop)", starter: true, pro: true, elite: true },
   { feature: "Weight-Based Ordering (250g / 500g / 1kg / Custom)", starter: true, pro: true, elite: true },
   { feature: "Inventory & Low-Stock Alerts", starter: false, pro: true, elite: true },
   { feature: "Order Management + Final Weigh Approval", starter: false, pro: true, elite: true },
   { feature: "Offline-Ready POS Billing", starter: false, pro: true, elite: true },
-  { feature: "Connected FISHVERSE TV Screens", starter: "0", pro: "1 Screen", elite: "Multi-Screen" },
+  { feature: "Connected Fisso TV Screens", starter: "0", pro: "1 Screen", elite: "Multi-Screen" },
   { feature: "AI Ad Studio Credits (Tamil / English)", starter: "Preview", pro: "Limited Credits", elite: "High Volume" },
   { feature: "Multi-Branch & Multi-Staff Accounts", starter: false, pro: false, elite: true },
 ];

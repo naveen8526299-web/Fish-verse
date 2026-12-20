@@ -66,9 +66,11 @@ export function usePwaInstall() {
     });
 
     if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {
-        // Ignore non-fatal SW registration failure
-      });
+      navigator.serviceWorker
+        .register("/sw-customer.js", { scope: "/" })
+        .catch(() => {
+          // Ignore non-fatal SW registration failure
+        });
     }
 
     const onBeforeInstall = (e: Event) => {
@@ -78,7 +80,7 @@ export function usePwaInstall() {
     const onInstalled = () => {
       setDeferredPrompt(null);
       setIsInstalled(true);
-      toast.success("FISHVERSE Mobile App installed on your device!");
+      toast.success("Fisso installed on your device!");
     };
 
     window.addEventListener("beforeinstallprompt", onBeforeInstall);
@@ -138,7 +140,7 @@ export function InstallAppModal({
 
   const installUrl = `${LIVE_SITE_URL}/?install=1`;
   const whatsappShareUrl = `https://wa.me/?text=${encodeURIComponent(
-    `Download the FISHVERSE Fresh Dam & Sea Fish Mobile App (Android & iPhone): ${installUrl}`
+    `Download Fisso — Fresh Dam & Sea Fish (Android & iPhone): ${installUrl}`
   )}`;
 
   const handleAndroidInstall = async () => {
@@ -146,12 +148,12 @@ export function InstallAppModal({
     try {
       const result = await onTriggerNativeInstall();
       if (result === "accepted") {
-        toast.success("Installing FISHVERSE onto your home screen!");
+        toast.success("Installing Fisso onto your home screen!");
         onClose();
       } else if (result === "dismissed") {
         toast.info("Install cancelled — you can install anytime below.");
       } else {
-        toast.info("Follow the 3 quick Chrome steps below to add FISHVERSE to your Android phone.");
+        toast.info("Follow the 3 quick Chrome steps below to add Fisso to your Android phone.");
       }
     } finally {
       setInstalling(false);
@@ -171,16 +173,16 @@ export function InstallAppModal({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Download FISHVERSE Mobile App for Android and iOS"
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#0F2942]/70 p-0 sm:p-4 backdrop-blur-sm"
+      aria-label="Install Fisso for Android and iOS"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#031628]/75 p-0 sm:p-4 backdrop-blur-sm"
     >
       <div className="w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-white p-5 sm:p-6 shadow-2xl space-y-5 text-[#0F2942]">
         <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-4">
           <div className="flex items-center gap-3">
-            <div className="relative h-13 w-13 shrink-0 overflow-hidden rounded-2xl bg-[#041222] ring-1 ring-amber-400/55 shadow-md">
+            <div className="relative h-13 w-13 shrink-0 overflow-hidden rounded-2xl bg-[#031628] ring-1 ring-sky-400/55 shadow-md">
               <Image
-                src="/icons/icon-192.png"
-                alt="FISHVERSE Mobile App Icon"
+                src="/icons/customer-icon-192.png"
+                alt="Fisso Icon"
                 fill
                 sizes="52px"
                 className="object-cover"
@@ -188,10 +190,10 @@ export function InstallAppModal({
             </div>
             <div>
               <h2 className="font-display text-lg font-extrabold text-[#0F2942]">
-                Download FISHVERSE Mobile App
+                Install Fisso
               </h2>
               <p className="text-xs text-slate-600">
-                Direct Mobile Web App install for Android &amp; iPhone — instant launch, zero Play Store wait
+                Add Fisso to your Android or iPhone home screen for instant launch
               </p>
             </div>
           </div>
@@ -208,7 +210,7 @@ export function InstallAppModal({
         {isInstalled && (
           <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-3.5 flex items-center gap-2.5 text-xs font-bold text-[#15803D]">
             <CheckCircle2 className="h-4 w-4 shrink-0" />
-            <span>FISHVERSE is already installed on this device as a Mobile App!</span>
+            <span>Fisso is already installed on this device!</span>
           </div>
         )}
 
@@ -259,7 +261,7 @@ export function InstallAppModal({
               {canNativeInstall
                 ? installing
                   ? "Opening Android Installer..."
-                  : "Install FISHVERSE on Android (1-Tap)"
+                  : "Install Fisso on Android (1-Tap)"
                 : "Get App on Android Chrome"}
             </button>
 
@@ -279,7 +281,7 @@ export function InstallAppModal({
                 </li>
                 <li>
                   Tap <strong>&ldquo;Add to home screen&rdquo;</strong> →{" "}
-                  <strong>&ldquo;Install app&rdquo;</strong> (creates the full FISHVERSE icon in your app drawer).
+                  <strong>&ldquo;Install app&rdquo;</strong> (creates the Fisso icon in your app drawer).
                 </li>
               </ol>
             </div>
@@ -332,7 +334,7 @@ export function InstallAppModal({
             <UpiQrCodeImage
               value={installUrl}
               size={164}
-              alt="Scan QR code with Android or iPhone camera to download FISHVERSE Mobile App"
+              alt="Scan QR code with Android or iPhone camera to install Fisso"
             />
             <p className="text-xs font-bold text-[#0F2942]">
               Scan with your phone camera (Android or iPhone)

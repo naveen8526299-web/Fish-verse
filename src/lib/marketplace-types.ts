@@ -201,6 +201,8 @@ export interface MarketplaceShop {
   deliveryEnabled?: boolean;
   isVerified?: boolean;
   isSample?: boolean;
+  isDemo?: boolean;
+  status?: "pending" | "active" | "rejected";
   rushModeUntil?: string;
   hourlySlotCap: number;
   rating: number;
@@ -480,6 +482,15 @@ export interface PublicMarketplaceSnapshot {
   productsHasMore?: boolean;
   customerPrefs?: CustomerPrefs;
 }
+
+export const DEFAULT_LOCATION = {
+  areaLabel: "Gandhipuram, Coimbatore, Tamil Nadu 641012",
+  shortLabel: "Gandhipuram, Coimbatore",
+  city: "Coimbatore",
+  pincode: "641012",
+  lat: 11.01827,
+  lng: 76.96777,
+} as const;
 
 export const LIVE_SITE_URL = "https://fishverse-aqua-marketplace.vercel.app";
 

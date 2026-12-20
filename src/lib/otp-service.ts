@@ -151,7 +151,7 @@ export async function issueOtpChallenge(params: {
   if (params.channel === "email") {
     const resendKey = process.env.RESEND_API_KEY?.trim();
     if (resendKey) {
-      const from = process.env.RESEND_FROM_EMAIL?.trim() || "FISHVERSE <onboarding@resend.dev>";
+      const from = process.env.RESEND_FROM_EMAIL?.trim() || "Fisso <onboarding@resend.dev>";
       try {
         const res = await fetch("https://api.resend.com/emails", {
           method: "POST",
@@ -162,14 +162,14 @@ export async function issueOtpChallenge(params: {
           body: JSON.stringify({
             from,
             to: [params.destination],
-            subject: `${code} is your FISHVERSE verification code`,
+            subject: `${code} is your Fisso verification code`,
             html: `
               <div style="font-family:Arial,sans-serif;max-width:520px;margin:0 auto;padding:24px;border:1px solid #e2e8f0;border-radius:16px;background:#ffffff;">
-                <h2 style="color:#0F2942;margin:0 0 12px;">FISHVERSE Verification Code</h2>
+                <h2 style="color:#031628;margin:0 0 12px;">Fisso Verification Code</h2>
                 <p style="color:#334155;font-size:15px;line-height:1.5;">
                   Use this 6-digit code to verify your account and sign in:
                 </p>
-                <div style="margin:20px 0;padding:16px;background:#F8FAFC;border-radius:12px;text-align:center;font-size:32px;font-weight:800;letter-spacing:8px;color:#FC8019;font-family:monospace;">
+                <div style="margin:20px 0;padding:16px;background:#F8FAFC;border-radius:12px;text-align:center;font-size:32px;font-weight:800;letter-spacing:8px;color:#0EA5E9;font-family:monospace;">
                   ${code}
                 </div>
                 <p style="color:#64748b;font-size:13px;">Valid for 10 minutes. Never share this code with anyone.</p>
@@ -256,7 +256,7 @@ export async function issueOtpChallenge(params: {
               to: `91${phone10}`,
               type: "text",
               text: {
-                body: `Your FISHVERSE verification OTP is ${code}. Valid for 10 minutes. Do not share it.`,
+                body: `Your Fisso verification OTP is ${code}. Valid for 10 minutes. Do not share it.`,
               },
             }),
           }
@@ -361,7 +361,7 @@ export async function issueOtpChallenge(params: {
       const form = new URLSearchParams({
         To: `+91${phone10}`,
         From: twFrom,
-        Body: `Your FISHVERSE OTP is ${code}. Valid for 10 minutes.`,
+        Body: `Your Fisso OTP is ${code}. Valid for 10 minutes.`,
       });
       const twRes = await fetch(
         `https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(twSid)}/Messages.json`,
@@ -405,7 +405,7 @@ export async function issueOtpChallenge(params: {
           phone10,
           otp: code,
           purpose: params.purpose,
-          message: `Your FISHVERSE verification OTP is ${code}. Valid for 10 minutes.`,
+          message: `Your Fisso verification OTP is ${code}. Valid for 10 minutes.`,
         }),
       });
       if (sRes.ok) {

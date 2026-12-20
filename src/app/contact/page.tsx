@@ -27,7 +27,7 @@ export default function ContactPage() {
         <div className="mx-auto max-w-6xl px-6 lg:px-8">
           <div className="grid gap-12 lg:grid-cols-12 items-start">
             <div className="lg:col-span-5 space-y-6">
-              <Eyebrow>Contact FISHVERSE</Eyebrow>
+              <Eyebrow>Contact Fisso</Eyebrow>
               <h1 className="font-display text-4xl font-bold tracking-tight sm:text-5xl">
                 Partner with us across Tamil Nadu & beyond.
               </h1>
@@ -50,10 +50,10 @@ export default function ContactPage() {
                   <div>
                     <p className="text-sm font-semibold text-white">Platform Partnerships</p>
                     <a
-                      href="mailto:vabnex.innovation@gmail.com"
+                      href="mailto:support@fisso.in"
                       className="text-xs text-[#29D9F2] hover:underline"
                     >
-                      vabnex.innovation@gmail.com
+                      support@fisso.in
                     </a>
                   </div>
                 </div>

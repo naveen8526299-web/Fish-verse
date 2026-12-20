@@ -41,8 +41,8 @@ export function FishverseLogo({
         className={`relative overflow-hidden rounded-2xl bg-[#041222] ring-1 ring-amber-400/50 shadow-[0_0_24px_rgba(251,191,36,0.22)] shrink-0 ${iconSizes[size]}`}
       >
         <Image
-          src="/images/fishverse-logo.webp"
-          alt="FISHVERSE emblem"
+          src="/icons/customer-logo.png"
+          alt="Fisso logo"
           fill
           priority
           sizes="56px"
@@ -51,18 +51,18 @@ export function FishverseLogo({
       </motion.span>
       <span className="flex flex-col leading-none">
         <span
-          className={`font-display font-bold uppercase text-white transition-colors duration-300 group-hover:text-[#22E4F5] ${textSizes[size]}`}
+          className={`font-display font-bold text-white transition-colors duration-300 group-hover:text-[#22E4F5] ${textSizes[size]}`}
         >
-          FISHVERSE
+          Fisso
         </span>
         {showByline && (
           <span className="mt-0.5 text-[9px] font-medium uppercase tracking-[0.2em] text-[#AAB8C5]">
-            by VABNEX INNOVATION
+            Fresh Dam &amp; Sea Fish
           </span>
         )}
         {size === "lg" && !showByline && (
           <span className="mt-1 text-[10px] font-medium uppercase tracking-[0.28em] text-[#AAB8C5]">
-            Seafood Operating System
+            Fresh Dam &amp; Sea Fish
           </span>
         )}
       </span>
@@ -73,7 +73,7 @@ export function FishverseLogo({
   return (
     <Link
       href={href}
-      aria-label="FISHVERSE Home"
+      aria-label="Fisso Home"
       className="focus:outline-none focus-visible:ring-2 focus-visible:ring-[#22E4F5] rounded-xl"
     >
       {content}

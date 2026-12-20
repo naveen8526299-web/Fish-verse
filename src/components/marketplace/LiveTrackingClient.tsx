@@ -180,7 +180,7 @@ export function LiveTrackingClient({ invoiceNumber }: LiveTrackingClientProps) {
 
   async function handleShareTracking() {
     const shareUrl = window.location.href;
-    const text = `Track my fresh fish order ${invoiceNumber} live on FISHVERSE: ${shareUrl}`;
+    const text = `Track my fresh fish order ${invoiceNumber} live on Fisso: ${shareUrl}`;
     if (navigator.share) {
       try {
         await navigator.share({ title: `Track ${invoiceNumber}`, text, url: shareUrl });

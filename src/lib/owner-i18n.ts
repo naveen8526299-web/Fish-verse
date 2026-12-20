@@ -43,7 +43,7 @@ export interface OwnerStrings {
 
 export const OWNER_TEXT: Record<AppLang, OwnerStrings> = {
   en: {
-    portalTitle: "Shop Owner Portal",
+    portalTitle: "Fisso Partner",
     signOut: "Sign Out",
     viewStore: "View Shop",
     navToday: "Today",
@@ -67,7 +67,7 @@ export const OWNER_TEXT: Record<AppLang, OwnerStrings> = {
     deleteBtn: "Delete",
     pendingApprovalBadge: "Pending Admin Library Approval (Live in Your Shop)",
     chooseMethodTitle: "How do you want to add fish?",
-    libraryChoiceTitle: "1. Choose from FISHVERSE Library",
+    libraryChoiceTitle: "1. Choose from Fisso Library",
     libraryChoiceSub: "Ready photo + Tamil & English name. Just enter price & stock.",
     customChoiceTitle: "2. Add Your Own Custom Fish",
     customChoiceSub: "Take a photo or choose from gallery. Live in your shop right away.",
@@ -83,7 +83,7 @@ export const OWNER_TEXT: Record<AppLang, OwnerStrings> = {
     rushPauseOff: "Pause Shop 30m",
   },
   ta: {
-    portalTitle: "கடை உரிமையாளர் பக்கம்",
+    portalTitle: "Fisso Partner",
     signOut: "வெளியேறு",
     viewStore: "கடையை பார்",
     navToday: "இன்று",
@@ -107,7 +107,7 @@ export const OWNER_TEXT: Record<AppLang, OwnerStrings> = {
     deleteBtn: "நீக்கு",
     pendingApprovalBadge: "அட்மின் ஒப்புதல் நிலுவையில் (உங்கள் கடையில் உள்ளது)",
     chooseMethodTitle: "மீன் சேர்க்கும் முறையை தேர்ந்தெடுக்கவும்",
-    libraryChoiceTitle: "1. FISHVERSE பட்டியலில் இருந்து தேர்ந்தெடுக்கவும்",
+    libraryChoiceTitle: "1. Fisso பட்டியலில் இருந்து தேர்ந்தெடுக்கவும்",
     libraryChoiceSub: "படம் & தமிழ்/ஆங்கில பெயர் தயாராக உள்ளது. விலை மட்டும் போடவும்.",
     customChoiceTitle: "2. உங்கள் சொந்த புதிய மீனை சேர்க்கவும்",
     customChoiceSub: "கேமரா அல்லது கேலரியில் இருந்து படம் எடுத்து சேர்க்கவும்.",

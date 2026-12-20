@@ -275,7 +275,7 @@ export function StorefrontClient({ shopSlug }: { shopSlug: string }) {
                 <DemoBadge label="Live Storefront Sync" />
               </div>
               <p className="text-[11px] font-mono text-[#29D9F2]">
-                fishverse.com/s/{shopSlug}
+                fisso.in/s/{shopSlug}
               </p>
             </div>
           </div>

@@ -308,7 +308,7 @@ export function OtpAuthWidget({
                 type="email"
                 value={extraEmail}
                 onChange={(e) => setExtraEmail(e.target.value)}
-                placeholder="shop@fishverse.in"
+                placeholder="shop@fisso.in"
                 className={inputCls}
               />
             </div>

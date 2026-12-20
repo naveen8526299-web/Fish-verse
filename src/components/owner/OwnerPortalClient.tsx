@@ -157,8 +157,8 @@ export function OwnerPortalClient() {
   const [owner, setOwner] = useState<OwnerUser | null>(null);
   const [checkingAuth, setCheckingAuth] = useState(true);
   const [authMode, setAuthMode] = useState<"login" | "otp" | "signup">("login");
-  const [authEmail, setAuthEmail] = useState("owner@marinafresh.in");
-  const [authPassword, setAuthPassword] = useState("fishverse123");
+  const [authEmail, setAuthEmail] = useState("");
+  const [authPassword, setAuthPassword] = useState("");
   const [authName, setAuthName] = useState("");
   const [authShopName, setAuthShopName] = useState("");
   const [authBusy, setAuthBusy] = useState(false);
@@ -324,27 +324,6 @@ export function OwnerPortalClient() {
     }
   };
 
-  const handleDemoLogin = async () => {
-    setAuthBusy(true);
-    try {
-      const res = await fetch("/api/owner", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "demo_login" }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        toast.error(data.error || "Demo login failed.");
-        return;
-      }
-      setOwner(data.owner);
-      await loadMarketplace(data.owner.shopId);
-      toast.success(`Signed in as ${data.owner.name}`);
-    } finally {
-      setAuthBusy(false);
-    }
-  };
-
   const handleAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthBusy(true);
@@ -401,14 +380,14 @@ export function OwnerPortalClient() {
         <div className="w-full max-w-md rounded-3xl bg-white p-7 shadow-2xl space-y-6">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <div className="relative h-12 w-12 overflow-hidden rounded-2xl bg-[#041222] ring-1 ring-amber-400/55 shadow-md">
-                <Image src="/images/fishverse-logo.webp" alt="FISHVERSE" fill sizes="48px" className="object-cover" />
+              <div className="relative h-12 w-12 overflow-hidden rounded-2xl bg-[#031628] ring-1 ring-emerald-400/55 shadow-md">
+                <Image src="/icons/partner-logo.png" alt="Fisso Partner" fill sizes="48px" className="object-cover" />
               </div>
               <div>
-                <h1 className="font-display text-lg font-extrabold text-[#0F2942]">
-                  Shop Owner Portal
+                <h1 className="font-display text-lg font-extrabold text-[#031628]">
+                  Fisso Partner
                 </h1>
-                <p className="text-[11px] text-slate-500">Partner Access • FISHVERSE</p>
+                <p className="text-[11px] text-slate-500">Shop Manager &amp; Orders</p>
               </div>
             </div>
             <Link href="/" className="text-xs font-bold text-[#FC8019] hover:underline">
@@ -499,21 +478,8 @@ export function OwnerPortalClient() {
           )}
 
           <div className="border-t border-slate-100 pt-4 space-y-2">
-            <button
-              type="button"
-              disabled={authBusy}
-              onClick={handleDemoLogin}
-              className="w-full min-h-[44px] rounded-2xl bg-[#FC8019] py-3 text-sm font-extrabold text-white shadow-md hover:bg-[#e8700d] cursor-pointer"
-            >
-              Demo Owner Login (1-Click Testing)
-            </button>
-            <div className="rounded-xl bg-slate-50 p-3 text-[11px] text-slate-600 ring-1 ring-slate-200 space-y-1">
-              <p className="font-bold text-[#0F2942]">Multi-Tenant Owner Test Accounts (pw: fishverse123):</p>
-              <p>• Shop 1 (Marina Fresh Catch): <code className="font-mono">owner@marinafresh.in</code></p>
-              <p>• Shop 2 (Cauvery Dam Fresh): <code className="font-mono">owner@cauverydam.in</code></p>
-            </div>
-            <p className="text-[11px] text-center text-slate-400 flex items-center justify-center gap-1">
-              <Lock className="h-3 w-3" /> Strict shop-scoped session isolation active
+            <p className="text-xs text-center text-slate-500 flex items-center justify-center gap-1.5 font-semibold">
+              <Lock className="h-3.5 w-3.5 text-emerald-600" /> Real Partner &amp; Staff Accounts Only • Strict Shop Isolation
             </p>
           </div>
         </div>
@@ -954,7 +920,7 @@ export function OwnerPortalClient() {
 
       const link = document.createElement("a");
       link.href = canvas.toDataURL("image/png");
-      link.download = `fishverse-poster-${myShop.slug}.png`;
+      link.download = `fisso-poster-${myShop.slug}.png`;
       link.click();
       toast.success("Offer Poster PNG downloaded!");
     } catch {
@@ -984,8 +950,8 @@ export function OwnerPortalClient() {
       <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-md">
         <div className="mx-auto max-w-7xl px-4 py-3 sm:px-6 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-2xl bg-[#041222] ring-2 ring-amber-400/60 shadow-sm">
-              <Image src="/images/fishverse-logo.webp" alt="FISHVERSE" fill sizes="48px" className="object-cover" />
+            <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-2xl bg-[#031628] ring-2 ring-emerald-400/60 shadow-sm">
+              <Image src="/icons/partner-logo.png" alt="Fisso Partner" fill sizes="48px" className="object-cover" />
             </div>
             <div className="min-w-0">
               <h1 className="font-display text-lg sm:text-xl font-extrabold text-[#0F2942] truncate">
@@ -1272,7 +1238,7 @@ export function OwnerPortalClient() {
                     {t.navItems} ({myProducts.length})
                   </h2>
                   <p className="text-base sm:text-lg text-slate-700">
-                    Add from FISHVERSE library or upload your own fish photo.
+                    Add from Fisso library or upload your own fish photo.
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2.5 w-full sm:w-auto">
@@ -1572,9 +1538,25 @@ export function OwnerPortalClient() {
                                 </span>
                               )}
                             </div>
-                            <p className="font-display text-xl font-extrabold text-[#0F2942]">
-                              {ord.customerName} • <span className="font-mono">{ord.customerPhone}</span>
-                            </p>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <p className="font-display text-xl font-extrabold text-[#0F2942]">
+                                {ord.customerName} • <span className="font-mono">{ord.customerPhone}</span>
+                              </p>
+                              <a
+                                href={`tel:${ord.customerPhone.replace(/\s+/g, "")}`}
+                                className="inline-flex min-h-[38px] items-center gap-1 rounded-xl bg-sky-50 px-3 py-1 text-sm font-extrabold text-sky-800 ring-1 ring-sky-200"
+                              >
+                                Call
+                              </a>
+                              <a
+                                href={`https://wa.me/${custWa}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex min-h-[38px] items-center gap-1 rounded-xl bg-emerald-50 px-3 py-1 text-sm font-extrabold text-emerald-800 ring-1 ring-emerald-200"
+                              >
+                                WhatsApp
+                              </a>
+                            </div>
                             <p className="text-base sm:text-lg font-semibold text-slate-700">
                               {ord.items.map((i) => `${i.name} (${i.cutStyle}, ${i.weightGrams}g)`).join(", ")}
                             </p>

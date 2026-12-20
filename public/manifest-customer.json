@@ -1,0 +1,33 @@
+{
+  "id": "/",
+  "name": "Fisso — Fresh Dam & Sea Fish",
+  "short_name": "Fisso",
+  "description": "Order fresh Dam & Sea fish from trusted local shops in Gandhipuram, Coimbatore.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "theme_color": "#031628",
+  "background_color": "#031628",
+  "categories": ["food", "shopping"],
+  "icons": [
+    {
+      "src": "/icons/customer-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/customer-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/customer-icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

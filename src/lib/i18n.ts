@@ -136,7 +136,7 @@ export const UI_TEXT: Record<
   }
 > = {
   en: {
-    searchPlaceholder: "Search for 'Vanjaram', 'Rohu', 'Curry Cut', or fish shops...",
+    searchPlaceholder: "Search Vanjaram, Rohu, Prawns, or shops on Fisso",
     offers: "Offers %",
     myBills: "My Bills",
     rewards: "Rewards",
@@ -169,8 +169,8 @@ export const UI_TEXT: Record<
     damSeaNav: "Dam & Sea",
     billsNav: "My Bills",
     shopsNav: "Shops",
-    noShopsYet: "No shops open in {area} yet",
-    noProductsYet: "No fish items available in {area} matching this filter yet.",
+    noShopsYet: "No Fisso partner shops delivering to this pin yet",
+    noProductsYet: "Today's catch is sold out or being updated on Fisso",
     noReviewsYet: "No verified customer reviews yet.",
     resetFilters: "Show All Shops & Catch",
     cartTitle: "Your Catch Basket",
@@ -185,7 +185,7 @@ export const UI_TEXT: Record<
     trackOrder: "Track",
   },
   ta: {
-    searchPlaceholder: "'வஞ்சரம்', 'ரோகு', 'குழம்பு கட்' அல்லது மீன் கடைகளை தேடுங்கள்...",
+    searchPlaceholder: "Fisso-வில் 'வஞ்சரம்', 'ரோகு', 'இறால்' அல்லது கடைகளை தேடுங்கள்...",
     offers: "சலுகை %",
     myBills: "என் பில்கள்",
     rewards: "வெகுமதி",
@@ -218,8 +218,8 @@ export const UI_TEXT: Record<
     damSeaNav: "டேம் & கடல்",
     billsNav: "என் பில்கள்",
     shopsNav: "கடைகள்",
-    noShopsYet: "{area} பகுதியில் தற்போது கடைகள் திறக்கப்படவில்லை",
-    noProductsYet: "{area} பகுதியில் இந்த வடிகட்டியில் மீன்கள் இல்லை.",
+    noShopsYet: "இந்த பின் கோடு பகுதியில் தற்போது Fisso கடைகள் இல்லை",
+    noProductsYet: "இன்றைய மீன் வகைகள் விற்றுத் தீர்ந்தன அல்லது Fisso-வில் புதுப்பிக்கப்படுகின்றன",
     noReviewsYet: "இன்னும் வாடிக்கையாளர் கருத்துகள் இல்லை.",
     resetFilters: "அனைத்தையும் காண்க",
     cartTitle: "உங்கள் மீன் கூடை",

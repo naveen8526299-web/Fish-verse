@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import {
+  DEFAULT_LOCATION,
   hashPassword,
   MarketplaceShop,
   mutateMarketplace,
@@ -49,28 +50,6 @@ export async function POST(request: Request) {
     if (action === "logout") {
       const res = NextResponse.json({ owner: null });
       res.cookies.delete(COOKIE_NAME);
-      return res;
-    }
-
-    if (action === "demo_login") {
-      const demoOwner = state.owners[0];
-      if (!demoOwner) {
-        return NextResponse.json({ error: "No demo owner found." }, { status: 404 });
-      }
-      const res = NextResponse.json({
-        owner: {
-          id: demoOwner.id,
-          shopId: demoOwner.shopId,
-          name: demoOwner.name,
-          email: demoOwner.email,
-        },
-      });
-      res.cookies.set(COOKIE_NAME, demoOwner.id, {
-        httpOnly: true,
-        sameSite: "lax",
-        path: "/",
-        maxAge: 60 * 60 * 24 * 7,
-      });
       return res;
     }
 
@@ -242,16 +221,16 @@ export async function POST(request: Request) {
         specialty: "Dam Fish • Sea Fish • Hygienic Cut",
         specialistType: "both",
         coverImage: "/images/seer-fish.webp",
-        address: String(body.address || "Chennai, Tamil Nadu"),
-        landmark: String(body.landmark || "Main Road"),
-        city: "Chennai",
-        pincode: "600090",
-        lat: 13.012,
-        lng: 80.245,
-        mapsUrl: "https://maps.google.com/?q=13.012,80.245",
+        address: String(body.address || DEFAULT_LOCATION.areaLabel),
+        landmark: String(body.landmark || "Cross Cut Road, Gandhipuram"),
+        city: DEFAULT_LOCATION.city,
+        pincode: DEFAULT_LOCATION.pincode,
+        lat: DEFAULT_LOCATION.lat,
+        lng: DEFAULT_LOCATION.lng,
+        mapsUrl: `https://maps.google.com/?q=${DEFAULT_LOCATION.lat},${DEFAULT_LOCATION.lng}`,
         phone: String(body.phone || "+91 98400 12345"),
         whatsapp: "919840012345",
-        fssaiNumber: "12426008009901",
+        fssaiNumber: "",
         upiId: `${slug}@okicici`,
         upiPayeeName: shopName,
         upiEnabled: true,
@@ -259,12 +238,14 @@ export async function POST(request: Request) {
         razorpayMode: "test",
         codEnabled: true,
         codMaxLimit: 2500,
-        accentColor: "#FC8019",
+        accentColor: "#10B981",
         hours: "6:00 AM – 9:30 PM",
         isOpen: true,
         deliveryEnabled: true,
         isVerified: false,
         isSample: false,
+        isDemo: false,
+        status: "pending",
         hourlySlotCap: 12,
         rating: 4.8,
         reviewCount: 1,

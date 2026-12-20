@@ -35,15 +35,15 @@ export async function GET() {
 }
 
 export async function POST() {
-  // Run safe read-only connectivity check for Besant Nagar -> Adyar (Chennai sample coordinates)
+  // Run safe read-only connectivity check for Gandhipuram -> RS Puram (Coimbatore sample coordinates)
   const [mapsTest, porterTest] = await Promise.all([
-    getRoadDistanceWithFallback(13.0002, 80.2668, 13.0068, 80.2564),
+    getRoadDistanceWithFallback(11.01827, 76.96777, 11.0091, 76.9513),
     fetchLivePorterQuote({
-      pickupLat: 13.0002,
-      pickupLng: 80.2668,
-      dropLat: 13.0068,
-      dropLng: 80.2564,
-      customerName: "FISHVERSE Connectivity Test",
+      pickupLat: 11.01827,
+      pickupLng: 76.96777,
+      dropLat: 11.0091,
+      dropLng: 76.9513,
+      customerName: "Fisso Connectivity Test",
       customerPhone: "9840155214",
     }),
   ]);

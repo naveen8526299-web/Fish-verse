@@ -3,15 +3,30 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { FishverseLogo } from "@/components/FishverseLogo";
+import { AppSplashScreen } from "@/components/AppSplashScreen";
 import { DemoBadge, DoubleBezelCard } from "@/components/MotionPrimitives";
-import { DEMO_SHOPS, DEMO_TV_DEVICES, PRICING_PLANS, SEAFOOD_INTEL_SPECIES } from "@/data/fishverse";
+import { DEMO_TV_DEVICES, PRICING_PLANS, SEAFOOD_INTEL_SPECIES } from "@/data/fishverse";
 import type { CapacityMetrics, FishLibraryItem } from "@/lib/marketplace-types";
-import { ShieldAlert, Store, Tv, Database, FileText, SlidersHorizontal, CheckCircle2, XCircle, Users, Server, MessageSquare } from "lucide-react";
+import { ShieldAlert, Store, Tv, Database, FileText, SlidersHorizontal, CheckCircle2, XCircle, Users, Server, MessageSquare, PauseCircle } from "lucide-react";
 import { OtpAuthWidget } from "@/components/auth/OtpAuthWidget";
+
+interface AdminShopRow {
+  id: string;
+  slug: string;
+  name: string;
+  city: string;
+  pincode: string;
+  phone: string;
+  status: "pending" | "active" | "rejected";
+  isDemo: boolean;
+  isVerified: boolean;
+}
 
 export default function AdminPreviewPage() {
   const [plans, setPlans] = useState(PRICING_PLANS);
   const [fishLibrary, setFishLibrary] = useState<FishLibraryItem[]>([]);
+  const [adminShops, setAdminShops] = useState<AdminShopRow[]>([]);
+  const [shopBusyId, setShopBusyId] = useState<string | null>(null);
   const [capacity, setCapacity] = useState<CapacityMetrics | null>(null);
   const [otpProviders, setOtpProviders] = useState<{
     emailConfigured: boolean;
@@ -36,6 +51,12 @@ export default function AdminPreviewPage() {
         if (d) setCapacity(d);
       })
       .catch(() => {});
+    fetch("/api/admin/shops", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (Array.isArray(d?.shops)) setAdminShops(d.shops);
+      })
+      .catch(() => {});
     fetch("/api/auth/otp", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
@@ -43,6 +64,26 @@ export default function AdminPreviewPage() {
       })
       .catch(() => {});
   }, []);
+
+  const handleShopAction = async (
+    shopId: string,
+    action: "approve" | "reject" | "pause" | "mark_demo" | "mark_real"
+  ) => {
+    setShopBusyId(shopId);
+    try {
+      const res = await fetch("/api/admin/shops", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ shopId, action }),
+      });
+      if (res.ok) {
+        const d = await res.json();
+        if (Array.isArray(d?.shops)) setAdminShops(d.shops);
+      }
+    } finally {
+      setShopBusyId(null);
+    }
+  };
 
   const handleLibraryAction = async (libraryItemId: string, action: "approve" | "reject") => {
     setBusyId(libraryItemId);
@@ -69,19 +110,20 @@ export default function AdminPreviewPage() {
 
   return (
     <div className="min-h-screen bg-[#040E1A] text-white">
+      <AppSplashScreen variant="admin" />
       <header className="border-b border-white/10 bg-[#061526]/90 px-6 py-4">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-4">
             <FishverseLogo size="sm" href="/" />
             <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-400/15 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-amber-300 ring-1 ring-amber-400/30">
-              <ShieldAlert className="h-3.5 w-3.5" /> Super Admin UI Preview (Role-Gated in Stage 2)
+              <ShieldAlert className="h-3.5 w-3.5" /> Fisso Ops
             </span>
           </div>
           <Link
-            href="/dashboard"
+            href="/partner/"
             className="rounded-full bg-white/10 px-4 py-2 text-xs font-semibold text-white hover:bg-white/15"
           >
-            Back to Shop Studio
+            Open Fisso Partner
           </Link>
         </div>
       </header>
@@ -90,13 +132,13 @@ export default function AdminPreviewPage() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="font-display text-3xl font-bold text-white">
-              FISHVERSE Platform Administration
+              Fisso Ops — Platform Administration
             </h1>
             <p className="text-sm text-[#AAB8C5]">
-              Central governance for tenants, configurable pricing tiers, seafood intelligence datasets, TV fleet & audit logs.
+              Approve real partner fish shops, manage shared fish library submissions, pricing plans, and OTP gateways.
             </p>
           </div>
-          <DemoBadge label="Admin Sample Data" />
+          <DemoBadge label="Live DB + Ops Controls" />
         </div>
 
         {/* Live Production Capacity & Scaling KPIs */}
@@ -172,7 +214,7 @@ export default function AdminPreviewPage() {
                   Shared Fish Library — Owner Custom Fish Approvals
                 </h2>
                 <p className="text-xs text-[#AAB8C5]">
-                  New custom fish added by shop owners appear immediately in their own shop and await your approval here before joining the shared FISHVERSE library.
+                  New custom fish added by shop owners appear immediately in their own shop and await your approval here before joining the shared Fisso library.
                 </p>
               </div>
               <span className="rounded-full bg-amber-400/15 px-3 py-1 text-xs font-bold text-amber-300">
@@ -282,31 +324,97 @@ export default function AdminPreviewPage() {
             </div>
           </DoubleBezelCard>
 
-          {/* Shop Management & Audit Log */}
+          {/* Partner Shop Approvals (Live DB) */}
           <DoubleBezelCard tone="dark" className="lg:col-span-6" innerClassName="p-6 space-y-4">
-            <h2 className="font-display text-lg font-bold text-white pb-3 border-b border-white/10">
-              Registered Tenant Shops & Audit Trail
-            </h2>
-            <div className="space-y-3">
-              {DEMO_SHOPS.map((s) => (
-                <div
-                  key={s.slug}
-                  className="flex items-center justify-between rounded-xl bg-[#061526] p-4 ring-1 ring-white/10"
-                >
-                  <div>
-                    <p className="font-semibold text-white">{s.name}</p>
-                    <p className="text-xs text-[#AAB8C5]">{s.branch}</p>
-                  </div>
-                  <span className="rounded-full bg-[#29D9F2]/15 px-3 py-1 text-xs font-semibold text-[#29D9F2]">
-                    {s.plan}
-                  </span>
-                </div>
-              ))}
+            <div className="flex items-center justify-between gap-2 pb-3 border-b border-white/10">
+              <h2 className="font-display text-lg font-bold text-white">
+                Fisso Partner Shop Approvals
+              </h2>
+              <span className="rounded-full bg-amber-400/15 px-2.5 py-0.5 text-[11px] font-bold text-amber-300">
+                {adminShops.filter((s) => s.status === "pending" && !s.isDemo).length} Pending
+              </span>
             </div>
-            <div className="rounded-xl bg-[#061526] p-4 ring-1 ring-white/10 space-y-1.5 text-xs font-mono text-[#AAB8C5]">
-              <p className="text-[#00C9B7]">[AUDIT] 10:15 IST • Price list updated by Owner (marina-fresh-catch)</p>
-              <p>[AUDIT] 09:42 IST • TV-CHN-01 playlist synced (Morning Specials)</p>
-              <p>[AUDIT] 08:10 IST • IFCT-2017 nutrition table verified</p>
+            <p className="text-xs text-[#AAB8C5]">
+              Only shops marked <strong className="text-emerald-300">ACTIVE</strong> and <strong className="text-white">REAL</strong> appear on the customer Fisso storefront.
+            </p>
+            <div className="space-y-3 max-h-[380px] overflow-y-auto pr-1">
+              {adminShops.length === 0 ? (
+                <p className="text-xs text-[#AAB8C5] py-4">No shops loaded yet.</p>
+              ) : (
+                adminShops.map((s) => (
+                  <div
+                    key={s.id}
+                    className="rounded-xl bg-[#061526] p-4 ring-1 ring-white/10 space-y-2.5"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-semibold text-white truncate">{s.name}</p>
+                        <p className="text-xs text-[#AAB8C5] truncate">
+                          {s.city} {s.pincode ? `• ${s.pincode}` : ""} • {s.phone || "No phone"}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                            s.isDemo
+                              ? "bg-slate-600/40 text-slate-300"
+                              : "bg-sky-500/20 text-sky-300"
+                          }`}
+                        >
+                          {s.isDemo ? "DEMO" : "REAL"}
+                        </span>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                            s.status === "active"
+                              ? "bg-emerald-500/20 text-emerald-300"
+                              : s.status === "rejected"
+                              ? "bg-rose-500/20 text-rose-300"
+                              : "bg-amber-400/20 text-amber-300"
+                          }`}
+                        >
+                          {s.status}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      <button
+                        type="button"
+                        disabled={shopBusyId === s.id || s.status === "active"}
+                        onClick={() => void handleShopAction(s.id, "approve")}
+                        className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white disabled:opacity-40 cursor-pointer"
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5" /> Approve (Go Live)
+                      </button>
+                      <button
+                        type="button"
+                        disabled={shopBusyId === s.id || s.status === "pending"}
+                        onClick={() => void handleShopAction(s.id, "pause")}
+                        className="inline-flex items-center gap-1 rounded-lg bg-amber-600 px-2.5 py-1 text-[11px] font-bold text-white disabled:opacity-40 cursor-pointer"
+                      >
+                        <PauseCircle className="h-3.5 w-3.5" /> Pause
+                      </button>
+                      <button
+                        type="button"
+                        disabled={shopBusyId === s.id || s.status === "rejected"}
+                        onClick={() => void handleShopAction(s.id, "reject")}
+                        className="inline-flex items-center gap-1 rounded-lg bg-rose-600/80 px-2.5 py-1 text-[11px] font-bold text-white disabled:opacity-40 cursor-pointer"
+                      >
+                        <XCircle className="h-3.5 w-3.5" /> Reject
+                      </button>
+                      <button
+                        type="button"
+                        disabled={shopBusyId === s.id}
+                        onClick={() =>
+                          void handleShopAction(s.id, s.isDemo ? "mark_real" : "mark_demo")
+                        }
+                        className="inline-flex items-center gap-1 rounded-lg bg-white/10 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-white/20 disabled:opacity-40 cursor-pointer"
+                      >
+                        {s.isDemo ? "Mark Real" : "Mark Demo"}
+                      </button>
+                    </div>
+                  </div>
+                ))
+              )}
             </div>
           </DoubleBezelCard>
 

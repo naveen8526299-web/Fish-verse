@@ -1,0 +1,33 @@
+{
+  "id": "/partner/",
+  "name": "Fisso Partner — Shop Manager",
+  "short_name": "Fisso Partner",
+  "description": "Manage daily fish rates, orders, billing, staff, and delivery in Fisso Partner.",
+  "start_url": "/partner/",
+  "scope": "/partner/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "theme_color": "#031628",
+  "background_color": "#031628",
+  "categories": ["business", "productivity"],
+  "icons": [
+    {
+      "src": "/icons/partner-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/partner-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/partner-icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

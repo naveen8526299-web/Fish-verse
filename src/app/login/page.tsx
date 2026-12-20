@@ -17,7 +17,7 @@ export default function LoginPage() {
   const [role, setRole] = useState<RoleMode>("customer");
   const [method, setMethod] = useState<AuthMethod>("otp");
   const [email, setEmail] = useState("owner@marinafresh.in");
-  const [password, setPassword] = useState("fishverse123");
+  const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -69,7 +69,7 @@ export default function LoginPage() {
         <div className="lg:col-span-7">
           <DoubleBezelCard tone="dark" innerClassName="p-6 sm:p-10 bg-[#061526]">
             <div className="flex flex-wrap items-center justify-between gap-2 pb-5 border-b border-white/10">
-              <h2 className="font-display text-xl font-bold text-white">FISHVERSE Account Sign In</h2>
+              <h2 className="font-display text-xl font-bold text-white">Fisso Account Sign In</h2>
               <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-bold text-emerald-300 ring-1 ring-emerald-400/30">
                 <Lock className="h-3 w-3" /> Postgres Verified
               </span>

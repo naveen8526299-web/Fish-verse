@@ -42,59 +42,59 @@ export interface SelectedLocation {
 
 const PRESET_NEIGHBORHOODS: Omit<SelectedLocation, "slot">[] = [
   {
-    label: "Besant Nagar",
-    area: "Besant Nagar",
-    pincode: "600090",
-    street: "3rd Avenue, Besant Nagar, Chennai",
-    address: "Besant Nagar, Chennai 600090",
+    label: "Gandhipuram",
+    area: "Gandhipuram, Coimbatore",
+    pincode: "641012",
+    street: "Cross Cut Road, Gandhipuram, Coimbatore",
+    address: "Gandhipuram, Coimbatore, Tamil Nadu 641012",
     addressLabel: "Home",
-    lat: 13.0012,
-    lng: 80.2681,
-    mapsUrl: "https://maps.google.com/?q=13.0012,80.2681",
+    lat: 11.01827,
+    lng: 76.96777,
+    mapsUrl: "https://maps.google.com/?q=11.01827,76.96777",
   },
   {
-    label: "Adyar",
-    area: "Adyar",
-    pincode: "600020",
-    street: "Gandhi Nagar 2nd Main Rd, Adyar, Chennai",
-    address: "Adyar, Chennai 600020",
+    label: "RS Puram",
+    area: "RS Puram, Coimbatore",
+    pincode: "641002",
+    street: "DB Road, RS Puram, Coimbatore",
+    address: "RS Puram, Coimbatore 641002",
     addressLabel: "Home",
-    lat: 13.0068,
-    lng: 80.2564,
-    mapsUrl: "https://maps.google.com/?q=13.0068,80.2564",
+    lat: 11.0082,
+    lng: 76.9496,
+    mapsUrl: "https://maps.google.com/?q=11.0082,76.9496",
   },
   {
-    label: "Thiruvanmiyur",
-    area: "Thiruvanmiyur",
-    pincode: "600041",
-    street: "Kalakshetra Colony, Thiruvanmiyur, Chennai",
-    address: "Thiruvanmiyur, Chennai 600041",
-    addressLabel: "Home",
-    lat: 12.9876,
-    lng: 80.2598,
-    mapsUrl: "https://maps.google.com/?q=12.9876,80.2598",
-  },
-  {
-    label: "Mylapore",
-    area: "Mylapore",
-    pincode: "600004",
-    street: "Luz Church Road, Mylapore, Chennai",
-    address: "Mylapore, Chennai 600004",
+    label: "Peelamedu",
+    area: "Peelamedu, Coimbatore",
+    pincode: "641004",
+    street: "Avinashi Road, Peelamedu, Coimbatore",
+    address: "Peelamedu, Coimbatore 641004",
     addressLabel: "Work",
-    lat: 13.0342,
-    lng: 80.2672,
-    mapsUrl: "https://maps.google.com/?q=13.0342,80.2672",
+    lat: 11.0289,
+    lng: 77.0029,
+    mapsUrl: "https://maps.google.com/?q=11.0289,77.0029",
   },
   {
-    label: "Velachery",
-    area: "Velachery",
-    pincode: "600042",
-    street: "100 Feet Bypass Rd, Velachery, Chennai",
-    address: "Velachery, Chennai 600042",
+    label: "Saibaba Colony",
+    area: "Saibaba Colony, Coimbatore",
+    pincode: "641011",
+    street: "NSR Road, Saibaba Colony, Coimbatore",
+    address: "Saibaba Colony, Coimbatore 641011",
     addressLabel: "Home",
-    lat: 12.9784,
-    lng: 80.2216,
-    mapsUrl: "https://maps.google.com/?q=12.9784,80.2216",
+    lat: 11.0273,
+    lng: 76.9465,
+    mapsUrl: "https://maps.google.com/?q=11.0273,76.9465",
+  },
+  {
+    label: "Singanallur",
+    area: "Singanallur, Coimbatore",
+    pincode: "641005",
+    street: "Trichy Road, Singanallur, Coimbatore",
+    address: "Singanallur, Coimbatore 641005",
+    addressLabel: "Home",
+    lat: 10.9999,
+    lng: 77.0287,
+    mapsUrl: "https://maps.google.com/?q=10.9999,77.0287",
   },
 ];
 
@@ -380,7 +380,7 @@ export function LocationPickerModal({
                   value={searchText}
                   onChange={(e) => setSearchText(e.target.value)}
                   onKeyDown={(e) => e.key === "Enter" && handleSearchAddress()}
-                  placeholder="Search area, street or pincode (e.g. Besant Nagar, Adyar)..."
+                  placeholder="Search area, street or pincode (e.g. Gandhipuram, RS Puram)..."
                   className="w-full rounded-2xl bg-slate-50 pl-10 pr-4 py-2.5 text-sm text-[#0F2942] ring-1 ring-slate-200 focus:outline-none focus:ring-2 focus:ring-[#FC8019]"
                 />
               </div>
@@ -559,14 +559,14 @@ export function LocationPickerModal({
               <input
                 value={area}
                 onChange={(e) => setArea(e.target.value)}
-                placeholder="Area / Locality * (e.g. Besant Nagar)"
+                placeholder="Area / Locality * (e.g. Gandhipuram)"
                 required
                 className="rounded-xl bg-white px-3.5 py-2.5 text-xs text-[#0F2942] ring-1 ring-slate-200 focus:outline-none focus:ring-2 focus:ring-[#FC8019]"
               />
               <input
                 value={pincode}
                 onChange={(e) => setPincode(e.target.value.replace(/\D/g, "").slice(0, 6))}
-                placeholder="6-Digit Pincode * (e.g. 600090)"
+                placeholder="6-Digit Pincode * (e.g. 641012)"
                 inputMode="numeric"
                 maxLength={6}
                 required

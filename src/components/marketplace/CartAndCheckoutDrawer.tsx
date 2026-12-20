@@ -362,7 +362,7 @@ export function CartAndCheckoutDrawer({
           if (rev.ok) {
             const d = (await rev.json()) as { result?: { street?: string; city?: string } };
             if (d.result?.street) {
-              setStreet((prev) => prev || `${d.result?.street || ""}, ${d.result?.city || "Chennai"}`);
+              setStreet((prev) => prev || `${d.result?.street || ""}, ${d.result?.city || "Coimbatore"}`);
               setArea((prev) => prev || d.result?.street?.split(",")[0]?.trim() || "");
             }
           }
@@ -554,7 +554,7 @@ export function CartAndCheckoutDrawer({
           amount: rzpData.amount,
           currency: rzpData.currency || "INR",
           name: shop.name,
-          description: `FISHVERSE Invoice ${order.invoiceNumber}`,
+          description: `Fisso Invoice ${order.invoiceNumber}`,
           order_id: rzpData.razorpay_order_id,
           prefill: {
             name: order.customerName,
@@ -712,11 +712,18 @@ export function CartAndCheckoutDrawer({
               {cart.length === 0 ? (
                 <div className="rounded-3xl bg-white p-8 text-center ring-1 ring-slate-200 space-y-2">
                   <p className="font-display text-base font-bold text-[#0F2942]">
-                    Your basket is empty
+                    Your Fisso basket is empty
                   </p>
                   <p className="text-xs text-slate-500">
                     Tap ADD + on any Dam Fish or Sea Fish to get started.
                   </p>
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="mt-2 inline-flex min-h-[44px] items-center rounded-xl bg-[#0F2942] px-4 py-2 text-xs font-bold text-white cursor-pointer"
+                  >
+                    Browse Fresh Catch
+                  </button>
                 </div>
               ) : (
                 <>
@@ -1425,7 +1432,7 @@ export function CartAndCheckoutDrawer({
                     )}
                     {walletUsed > 0 && (
                       <div className="flex justify-between text-emerald-700 font-semibold">
-                        <span>Fishverse Wallet Coins</span>
+                        <span>Fisso Wallet Coins</span>
                         <span className="font-mono">-₹{walletUsed}</span>
                       </div>
                     )}

@@ -41,7 +41,7 @@ const MODULES = [
     href: "/ai-advertising",
   },
   {
-    title: "FISHVERSE TV",
+    title: "Fisso TV",
     body: "Register and pair counter displays, schedule fresh catch playlists, show scannable QR overlays, and monitor screen health remotely.",
     icon: Tv,
     href: "/dashboard?tab=tv",

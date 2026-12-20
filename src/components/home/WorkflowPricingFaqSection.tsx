@@ -58,7 +58,7 @@ export function WorkflowPricingFaqSection() {
       <section className="bg-[#0A2238] py-24 lg:py-32 border-t border-white/10">
         <div className="mx-auto max-w-7xl px-6 lg:px-8">
           <Reveal className="max-w-2xl space-y-4">
-            <Eyebrow>How FISHVERSE Works</Eyebrow>
+            <Eyebrow>How Fisso Works</Eyebrow>
             <h2 className="font-display text-3xl font-bold tracking-tight text-white sm:text-5xl leading-[1.1]">
               From counter to connected in four steps.
             </h2>
@@ -191,15 +191,15 @@ export function WorkflowPricingFaqSection() {
         <OceanVideoBackdrop opacityClass="opacity-45" />
         <div className="relative z-10 mx-auto max-w-4xl px-6 lg:px-8 text-center space-y-6">
           <h2 className="font-display text-3xl font-bold tracking-tight text-white sm:text-5xl">
-            Ready to bring your shop into FISHVERSE?
+            Ready to bring your shop into Fisso?
           </h2>
           <p className="mx-auto max-w-2xl text-base text-[#AAB8C5]">
             Explore the interactive Shop Studio, scan through the customer storefront, or email{" "}
             <a
-              href="mailto:vabnex.innovation@gmail.com"
+              href="mailto:support@fisso.in"
               className="text-[#29D9F2] hover:underline"
             >
-              vabnex.innovation@gmail.com
+              support@fisso.in
             </a>{" "}
             to speak with our team in Tamil Nadu.
           </p>

@@ -115,11 +115,14 @@ export async function GET(request: Request) {
   const shopStart = shopPageParam ? (shopPage - 1) * limit : 0;
   const prodStart = productPageParam ? (productPage - 1) * limit : 0;
 
-  const pagedShops = state.shops.slice(shopStart, shopPage * limit);
+  const liveShops = state.shops.filter((s) => s.status === "active" && !s.isDemo);
+  const liveShopIds = new Set(liveShops.map((s) => s.id));
+  const pagedShops = liveShops.slice(shopStart, shopPage * limit);
   const filterShopId = searchParams.get("shopId")?.trim();
+  const liveProducts = state.products.filter((p) => liveShopIds.has(p.shopId));
   const sourceProducts = filterShopId
-    ? state.products.filter((p) => p.shopId === filterShopId)
-    : state.products;
+    ? liveProducts.filter((p) => p.shopId === filterShopId)
+    : liveProducts;
   const pagedProducts = sourceProducts.slice(prodStart, productPage * limit);
 
   let lookupOrders: MarketplaceOrder[] | undefined;
@@ -1119,7 +1122,7 @@ export async function POST(request: Request) {
       const sub: CatchSubscription = {
         id: crypto.randomUUID(),
         shopId: shop.id,
-        customerName: String(body.customerName || "Fishverse Member").trim(),
+        customerName: String(body.customerName || "Fisso Member").trim(),
         customerPhone: formatIndianPhone(digits),
         productId: product.id,
         productName: product.name,

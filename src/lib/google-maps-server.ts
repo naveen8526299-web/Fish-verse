@@ -98,7 +98,7 @@ export async function searchPlacesWithFallback(
       `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&q=${encodeURIComponent(
         `${clean}, India`
       )}`,
-      { headers: { "User-Agent": "FISHVERSE-Marketplace/1.0" } }
+      { headers: { "User-Agent": "Fisso-Marketplace/1.0" } }
     );
     if (res.ok) {
       const data = (await res.json()) as Array<{
@@ -162,7 +162,7 @@ export async function reverseGeocodeWithFallback(
   try {
     const res = await fetch(
       `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}`,
-      { headers: { Accept: "application/json", "User-Agent": "FISHVERSE-Marketplace/1.0" } }
+      { headers: { Accept: "application/json", "User-Agent": "Fisso-Marketplace/1.0" } }
     );
     if (!res.ok) return null;
     const data = (await res.json()) as {

@@ -116,7 +116,7 @@ export function IntelligenceAndAnalyticsSection() {
                 Know what was viewed, and what was actually sold.
               </h2>
               <p className="text-base leading-relaxed text-[#0A2238]/75">
-                Product views and customer enquiries are never counted as completed sales. FISHVERSE separates storefront browsing from verified counter and online receipts.
+                Product views and customer enquiries are never counted as completed sales. Fisso separates storefront browsing from verified counter and online receipts.
               </p>
               <div className="space-y-3 text-sm font-medium text-[#061526]">
                 <div className="flex items-center gap-3">

@@ -668,7 +668,7 @@ const INITIAL_MARKETPLACE: MarketplaceState = {
       utrNumber: "435199204518",
       claimedPaidAmount: 466,
       amountPaid: 0,
-      paymentProofUrl: "/images/fishverse-logo.webp",
+      paymentProofUrl: "/icons/customer-logo.png",
       orderStatus: "Order Received",
       createdAt: new Date(Date.now() - 8 * 60000).toISOString(),
     },
@@ -1038,26 +1038,31 @@ function normalizeMarketplace(parsed: MarketplaceState): MarketplaceState {
   return {
     ...INITIAL_MARKETPLACE,
     ...parsed,
-    shops: (parsed.shops || []).map((s) => ({
-      ...s,
-      landmark: s.landmark ?? "",
-      pincode: s.pincode ?? "600090",
-      coverImage: toWebpImageUrl(s.coverImage),
-      deliveryEnabled: s.deliveryEnabled ?? (s.id === SHOP_BAY ? false : true),
-      isVerified: s.isVerified ?? false,
-      isSample: s.isSample ?? s.id.startsWith("11111111-"),
-      upiPayeeName: s.upiPayeeName ?? s.name,
-      upiEnabled: s.upiEnabled ?? true,
-      razorpayEnabled: s.razorpayEnabled ?? false,
-      razorpayMode: s.razorpayMode ?? ("test" as const),
-      codEnabled: s.codEnabled ?? true,
-      codMaxLimit: s.codMaxLimit ?? 2500,
-      hourlySlotCap: s.hourlySlotCap ?? 12,
-      maxDeliveryRadiusKm: s.maxDeliveryRadiusKm ?? 12,
-      freeDeliveryMinBill: s.freeDeliveryMinBill ?? 699,
-      expressEtaNote: s.expressEtaNote ?? "25–35 mins chill-box delivery",
-      slotTimings: s.slotTimings ?? "Morning 6–9 AM • Evening 5–8 PM",
-    })),
+    shops: (parsed.shops || []).map((s) => {
+      const legacyDemo = s.id.startsWith("11111111-");
+      return {
+        ...s,
+        landmark: s.landmark ?? "",
+        pincode: s.pincode ?? "641012",
+        coverImage: toWebpImageUrl(s.coverImage),
+        deliveryEnabled: s.deliveryEnabled ?? (s.id === SHOP_BAY ? false : true),
+        isVerified: s.isVerified ?? false,
+        isSample: s.isSample ?? legacyDemo,
+        isDemo: s.isDemo ?? legacyDemo,
+        status: s.status ?? (legacyDemo ? ("active" as const) : ("active" as const)),
+        upiPayeeName: s.upiPayeeName ?? s.name,
+        upiEnabled: s.upiEnabled ?? true,
+        razorpayEnabled: s.razorpayEnabled ?? false,
+        razorpayMode: s.razorpayMode ?? ("test" as const),
+        codEnabled: s.codEnabled ?? true,
+        codMaxLimit: s.codMaxLimit ?? 2500,
+        hourlySlotCap: s.hourlySlotCap ?? 12,
+        maxDeliveryRadiusKm: s.maxDeliveryRadiusKm ?? 12,
+        freeDeliveryMinBill: s.freeDeliveryMinBill ?? 699,
+        expressEtaNote: s.expressEtaNote ?? "25–35 mins chill-box delivery",
+        slotTimings: s.slotTimings ?? "Morning 6–9 AM • Evening 5–8 PM",
+      };
+    }),
     products: (parsed.products || []).map((p) => ({
       ...p,
       imageUrl: toWebpImageUrl(p.imageUrl),
@@ -1075,15 +1080,9 @@ function normalizeMarketplace(parsed: MarketplaceState): MarketplaceState {
       isSample: r.isSample ?? r.id.startsWith("55555555-"),
       verifiedBuyer: r.id.startsWith("55555555-") ? false : Boolean(r.verifiedBuyer),
     })),
-    owners: (() => {
-      const list = Array.isArray(parsed.owners) ? [...parsed.owners] : [];
-      for (const seedOwner of INITIAL_MARKETPLACE.owners) {
-        if (!list.some((o) => o.email.toLowerCase() === seedOwner.email.toLowerCase())) {
-          list.push(seedOwner);
-        }
-      }
-      return list.map((o) => ({ ...o, role: o.role || ("OWNER" as const) }));
-    })(),
+    owners: (Array.isArray(parsed.owners) ? parsed.owners : [])
+      .filter((o) => !o.id.startsWith("99999999-"))
+      .map((o) => ({ ...o, role: o.role || ("OWNER" as const) })),
     staffMembers: Array.isArray(parsed.staffMembers) ? parsed.staffMembers : [],
     orders: (parsed.orders || []).map((o) => ({
       ...o,
@@ -1193,23 +1192,26 @@ export async function readPublicMarketplaceSnapshot(opts?: {
   const shopCount = Math.max(1, opts?.shopPage ?? 1) * limit;
   const productCount = Math.max(1, opts?.productPage ?? 1) * limit;
 
-  const pagedShops = state.shops.slice(0, shopCount);
-  const pagedProducts = state.products.slice(0, productCount);
+  const liveShops = state.shops.filter((s) => s.status === "active" && !s.isDemo);
+  const liveShopIds = new Set(liveShops.map((s) => s.id));
+  const liveProducts = state.products.filter((p) => liveShopIds.has(p.shopId));
+  const pagedShops = liveShops.slice(0, shopCount);
+  const pagedProducts = liveProducts.slice(0, productCount);
 
   return {
     shops: pagedShops,
     products: pagedProducts,
-    offers: state.offers,
+    offers: state.offers.filter((o) => liveShopIds.has(o.shopId)),
     orders: filterOrdersForCustomer(state.orders, session),
-    reviews: state.reviews,
+    reviews: state.reviews.filter((r) => liveShopIds.has(r.shopId)),
     addresses: filterAddressesForCustomer(state.addresses, session),
-    deliverySettings: state.deliverySettings,
+    deliverySettings: state.deliverySettings.filter((d) => liveShopIds.has(d.shopId)),
     subscriptions: filterSubscriptionsForCustomer(state.subscriptions, session),
-    shopsTotal: state.shops.length,
-    productsTotal: state.products.length,
+    shopsTotal: liveShops.length,
+    productsTotal: liveProducts.length,
     pageLimit: limit,
-    shopsHasMore: pagedShops.length < state.shops.length,
-    productsHasMore: pagedProducts.length < state.products.length,
+    shopsHasMore: pagedShops.length < liveShops.length,
+    productsHasMore: pagedProducts.length < liveProducts.length,
     customerPrefs: {
       lang: session.lang === "ta" ? ("ta" as const) : ("en" as const),
       locationPrompted: Boolean(session.locationPrompted),

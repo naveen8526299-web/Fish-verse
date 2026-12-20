@@ -140,8 +140,8 @@ export function DashboardAndAdsSection() {
                     <div className="flex items-center gap-2">
                       <div className="relative h-7 w-7 overflow-hidden rounded-lg ring-1 ring-white/25">
                         <Image
-                          src="/images/fishverse-logo.webp"
-                          alt="FISHVERSE emblem"
+                          src="/icons/customer-logo.png"
+                          alt="Fisso logo"
                           fill
                           loading="eager"
                           className="object-cover"
@@ -178,7 +178,7 @@ export function DashboardAndAdsSection() {
 
                   <div className="relative z-10 flex items-center justify-between border-t border-white/15 pt-3">
                     <span className="font-mono text-[11px] text-[#22E4F5]">
-                      fishverse.com/s/marina-fresh-catch
+                      fisso.in/s/marina-fresh-catch
                     </span>
                     <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white text-[#030E1C]">
                       <QrCode className="h-7 w-7" />
@@ -217,7 +217,7 @@ export function DashboardAndAdsSection() {
       <section className="bg-white text-[#061526] py-24 lg:py-32">
         <div className="mx-auto max-w-7xl px-6 lg:px-8">
           <Reveal className="mx-auto max-w-3xl text-center space-y-4">
-            <Eyebrow tone="light">FISHVERSE TV Network</Eyebrow>
+            <Eyebrow tone="light">Fisso TV Network</Eyebrow>
             <h2 className="font-display text-3xl font-bold tracking-tight text-[#061526] sm:text-5xl leading-[1.1]">
               Turn the screens in your shop into salespeople.
             </h2>

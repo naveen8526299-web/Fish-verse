@@ -65,7 +65,7 @@ export function printCuttingStationSlip(
       <head><title>Cutting Slip - ${order.invoiceNumber}</title></head>
       <body style="font-family:monospace;padding:16px;max-width:360px;margin:auto;color:#0F172A;">
         <div style="text-align:center;border-bottom:2px solid #000;padding-bottom:8px;">
-          <div style="font-size:14px;font-weight:700;">${shop?.name || "FISHVERSE"} — CUTTING STATION SLIP</div>
+          <div style="font-size:14px;font-weight:700;">${shop?.name || "Fisso"} — CUTTING STATION SLIP</div>
           <div style="font-size:22px;font-weight:900;">${order.invoiceNumber}</div>
           <div style="font-size:13px;">${order.customerName} • ${order.deliverySlot}</div>
         </div>
@@ -131,7 +131,7 @@ export function ParcelGateAndDispatchModal({
   );
   const checklistOk = tick1 && tick2 && tick3;
   const custWa = toWaMeDigits(order.customerAltWhatsapp || order.customerPhone);
-  const dispatchCopyBlock = `FISHVERSE HYPERLOCAL PICKUP (${order.invoiceNumber})
+  const dispatchCopyBlock = `FISSO HYPERLOCAL PICKUP (${order.invoiceNumber})
 Shop: ${shop.name} (${shop.phone})
 Pickup: ${shop.address} | Pin: ${shop.mapsUrl}
 Customer: ${order.customerName} (${order.customerPhone})
@@ -1116,7 +1116,7 @@ Wastage Loss: -₹${wastageCost}
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `fishverse-profit-ledger-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `fisso-profit-ledger-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   }

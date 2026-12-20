@@ -34,7 +34,7 @@ export default function AboutPage() {
           <OceanVideoBackdrop opacityClass="opacity-50" />
           <OceanCanvas />
           <div className="relative z-10 mx-auto max-w-4xl px-6 space-y-5">
-            <Eyebrow>About FISHVERSE</Eyebrow>
+            <Eyebrow>About Fisso</Eyebrow>
             <h1 className="font-display text-4xl font-extrabold tracking-tight sm:text-6xl leading-[1.08]">
               Technology built for coastal seafood businesses.
             </h1>

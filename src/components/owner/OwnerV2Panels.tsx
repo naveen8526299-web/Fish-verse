@@ -465,8 +465,8 @@ export function OwnerShopLocationTab({
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [photoCompressionNote, setPhotoCompressionNote] = useState("");
 
-  const lat = customDraft.lat ?? shop?.lat ?? 13.0002;
-  const lng = customDraft.lng ?? shop?.lng ?? 80.2668;
+  const lat = customDraft.lat ?? shop?.lat ?? 11.01827;
+  const lng = customDraft.lng ?? shop?.lng ?? 76.96777;
   const radiusKm = customDraft.maxDeliveryRadiusKm ?? shop?.maxDeliveryRadiusKm ?? 12;
   const viewMapsHref = `https://www.google.com/maps?q=${lat},${lng}`;
 
@@ -812,7 +812,7 @@ export function OwnerShopLocationTab({
         <div>
           <label className="block text-base font-bold text-[#0F2942] mb-1.5">City / Area</label>
           <input
-            value={customDraft.city ?? "Chennai"}
+            value={customDraft.city ?? "Coimbatore"}
             onChange={(e) => setCustomDraft((c) => ({ ...c, city: e.target.value }))}
             className="w-full min-h-[50px] rounded-xl bg-slate-50 px-3.5 py-2.5 text-lg font-semibold text-[#0F2942] ring-1 ring-slate-300"
           />
@@ -820,7 +820,7 @@ export function OwnerShopLocationTab({
         <div>
           <label className="block text-base font-bold text-[#0F2942] mb-1.5">Pincode</label>
           <input
-            value={customDraft.pincode ?? "600090"}
+            value={customDraft.pincode ?? "641012"}
             onChange={(e) => setCustomDraft((c) => ({ ...c, pincode: e.target.value }))}
             className="w-full min-h-[50px] rounded-xl bg-slate-50 px-3.5 py-2.5 font-mono text-lg font-bold text-[#0F2942] ring-1 ring-slate-300"
           />
@@ -1108,7 +1108,7 @@ export function OwnerPaymentSettingsTab({
               <input
                 value={customDraft.upiBankNote ?? ""}
                 onChange={(e) => setCustomDraft((c) => ({ ...c, upiBankNote: e.target.value }))}
-                placeholder="ICICI Bank • Besant Nagar"
+                placeholder="ICICI Bank • Gandhipuram, Coimbatore"
                 className="w-full rounded-xl bg-slate-50 px-3 py-2.5 text-xs ring-1 ring-slate-200"
               />
             </div>

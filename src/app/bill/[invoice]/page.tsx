@@ -39,7 +39,7 @@ export default async function SecureBillPage({
             href="/"
             className="inline-flex min-h-[52px] items-center justify-center rounded-2xl bg-[#0F2942] px-6 py-3 text-base font-extrabold text-white"
           >
-            Back to FISHVERSE
+            Back to Fisso
           </Link>
         </div>
       </div>
@@ -69,7 +69,7 @@ export default async function SecureBillPage({
             href="/"
             className="inline-flex min-h-[52px] items-center justify-center rounded-2xl bg-[#0F2942] px-6 py-3 text-base font-extrabold text-white"
           >
-            Go to FISHVERSE
+            Go to Fisso
           </Link>
         </div>
       </div>

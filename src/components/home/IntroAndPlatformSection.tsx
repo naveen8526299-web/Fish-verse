@@ -50,7 +50,7 @@ const MODULES = [
     href: "/ai-advertising",
   },
   {
-    title: "FISHVERSE TV",
+    title: "Fisso TV",
     description:
       "Manage counter screens, schedule playlists, display QR overlays, and monitor device health across branches.",
     icon: Tv,
@@ -78,7 +78,7 @@ export function IntroAndPlatformSection() {
                 Built for the way fish shops really work.
               </h2>
               <p className="text-base leading-relaxed text-[#0A2238]/75">
-                Seafood retail runs on morning landings, weight adjustments on the cutting block, and loyal neighborhood customers. FISHVERSE brings digital storefronts, smart billing, and customer education together without forcing shops into rigid ecommerce templates.
+                Seafood retail runs on morning landings, weight adjustments on the cutting block, and loyal neighborhood customers. Fisso brings digital storefronts, smart billing, and customer education together without forcing shops into rigid ecommerce templates.
               </p>
             </Reveal>
 

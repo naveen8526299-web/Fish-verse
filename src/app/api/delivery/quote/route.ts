@@ -16,10 +16,10 @@ export async function POST(request: Request) {
     const shop = state.shops.find((s) => s.id === body.shopId);
     const settings = state.deliverySettings.find((d) => d.shopId === body.shopId);
 
-    const pickupLat = Number(body.pickupLat ?? shop?.lat ?? 13.0002);
-    const pickupLng = Number(body.pickupLng ?? shop?.lng ?? 80.2668);
-    const dropLat = Number(body.dropLat ?? shop?.lat ?? 12.9876);
-    const dropLng = Number(body.dropLng ?? shop?.lng ?? 80.2598);
+    const pickupLat = Number(body.pickupLat ?? shop?.lat ?? 11.01827);
+    const pickupLng = Number(body.pickupLng ?? shop?.lng ?? 76.96777);
+    const dropLat = Number(body.dropLat ?? shop?.lat ?? 11.0168);
+    const dropLng = Number(body.dropLng ?? shop?.lng ?? 76.9558);
     const weightKg = Math.max(0.5, Number(body.weightKg ?? 1));
 
     const result = await computeDeliveryQuotesAsync({

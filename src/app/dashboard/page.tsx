@@ -6,7 +6,7 @@ export default function DashboardPage() {
     <Suspense
       fallback={
         <div className="min-h-screen bg-[#061526] flex items-center justify-center text-sm text-[#AAB8C5]">
-          Loading FISHVERSE Shop Studio Preview...
+          Loading Fisso Partner Studio Preview...
         </div>
       }
     >

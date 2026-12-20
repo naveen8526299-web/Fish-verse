@@ -51,7 +51,7 @@ import type {
   MarketplaceShop,
   PublicMarketplaceSnapshot,
 } from "@/lib/marketplace-types";
-import { calculateEtaAndFee, estimateNetYield } from "@/lib/marketplace-types";
+import { calculateEtaAndFee, DEFAULT_LOCATION, estimateNetYield } from "@/lib/marketplace-types";
 import {
   type AppLang,
   CATEGORY_TRANSLATIONS,
@@ -93,11 +93,11 @@ const PROMO_GRADIENTS = [
 
 const CLIENT_CACHE_TTL_MS = 20_000;
 const QUICK_AREA_OPTIONS = [
-  { label: "Besant Nagar", pincode: "600090", lat: 13.0012, lng: 80.2681 },
-  { label: "Adyar", pincode: "600020", lat: 13.0068, lng: 80.2564 },
-  { label: "Thiruvanmiyur", pincode: "600041", lat: 12.9876, lng: 80.2598 },
-  { label: "Mylapore", pincode: "600004", lat: 13.0342, lng: 80.2672 },
-  { label: "Velachery", pincode: "600042", lat: 12.9784, lng: 80.2216 },
+  { label: "Gandhipuram, Coimbatore", pincode: "641012", lat: 11.01827, lng: 76.96777 },
+  { label: "RS Puram, Coimbatore", pincode: "641002", lat: 11.0082, lng: 76.9496 },
+  { label: "Peelamedu, Coimbatore", pincode: "641004", lat: 11.0289, lng: 77.0029 },
+  { label: "Saibaba Colony, Coimbatore", pincode: "641011", lat: 11.0273, lng: 76.9465 },
+  { label: "Singanallur, Coimbatore", pincode: "641005", lat: 10.9999, lng: 77.0287 },
 ];
 
 export function MarketplaceApp({
@@ -142,14 +142,14 @@ export function MarketplaceApp({
 
   const [location, setLocation] = useState<SelectedLocation>(() => {
     const p = initialData?.customerPrefs;
-    const areaLabel = p?.areaLabel || "Besant Nagar";
-    const lat = typeof p?.lat === "number" ? p.lat : 13.0012;
-    const lng = typeof p?.lng === "number" ? p.lng : 80.2681;
+    const areaLabel = p?.areaLabel || DEFAULT_LOCATION.shortLabel;
+    const lat = typeof p?.lat === "number" ? p.lat : DEFAULT_LOCATION.lat;
+    const lng = typeof p?.lng === "number" ? p.lng : DEFAULT_LOCATION.lng;
     return {
       label: areaLabel,
       area: areaLabel,
-      pincode: p?.pincode || "",
-      address: areaLabel,
+      pincode: p?.pincode || DEFAULT_LOCATION.pincode,
+      address: p?.areaLabel || DEFAULT_LOCATION.areaLabel,
       lat,
       lng,
       mapsUrl: `https://maps.google.com/?q=${lat.toFixed(6)},${lng.toFixed(6)}`,
@@ -624,10 +624,10 @@ export function MarketplaceApp({
           {/* Left: Brand + Location Selector */}
           <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
             <Link href="/" className="group flex items-center gap-2.5 shrink-0 min-h-[44px]">
-              <div className="relative h-11 w-11 sm:h-12 sm:w-12 overflow-hidden rounded-2xl bg-[#041222] ring-1 ring-amber-400/55 shadow-[0_6px_18px_rgba(6,21,38,0.2)]">
+              <div className="relative h-11 w-11 sm:h-12 sm:w-12 overflow-hidden rounded-2xl bg-[#031628] ring-1 ring-sky-400/55 shadow-[0_6px_18px_rgba(3,22,40,0.25)]">
                 <Image
-                  src="/images/fishverse-logo.webp"
-                  alt="FISHVERSE Logo"
+                  src="/icons/customer-logo.png"
+                  alt="Fisso"
                   width={48}
                   height={48}
                   priority
@@ -635,11 +635,11 @@ export function MarketplaceApp({
                 />
               </div>
               <div className="hidden sm:flex flex-col leading-none">
-                <span className="font-display text-sm sm:text-base font-extrabold tracking-[0.06em] text-[#0F2942]">
-                  FISHVERSE
+                <span className="font-display text-base sm:text-lg font-extrabold tracking-tight text-[#031628]">
+                  Fisso
                 </span>
-                <span className="mt-0.5 text-[9px] font-extrabold tracking-[0.14em] text-[#C2410C] uppercase">
-                  Freshness. Delivered.
+                <span className="mt-0.5 text-[10px] font-bold tracking-wider text-[#0284C7] uppercase">
+                  Fresh Dam &amp; Sea Fish
                 </span>
               </div>
             </Link>
@@ -849,7 +849,7 @@ export function MarketplaceApp({
                       value={inlineAreaQuery}
                       onChange={(e) => setInlineAreaQuery(e.target.value)}
                       onKeyDown={(e) => e.key === "Enter" && handleInlineAreaSearch()}
-                      placeholder="Search area or pincode (e.g. Adyar, Velachery, 600090)..."
+                      placeholder="Search area or pincode (e.g. Gandhipuram, RS Puram, 641012)..."
                       className="w-full min-h-[44px] rounded-xl bg-slate-50 pl-10 pr-3 py-2 text-xs text-[#0F2942] ring-1 ring-slate-200 focus:outline-none focus:ring-2 focus:ring-[#FC8019]"
                     />
                   </div>
@@ -1141,17 +1141,40 @@ export function MarketplaceApp({
                 <p className="text-xs text-slate-500">
                   Try switching your delivery neighborhood or clearing active category filters.
                 </p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShopFilter("All Shops");
-                    setActiveCategory("All");
-                    setSearch("");
-                  }}
-                  className="inline-flex min-h-[44px] items-center rounded-xl bg-[#C2410C] px-4 py-2 text-xs font-extrabold text-white cursor-pointer"
-                >
-                  {t.resetFilters}
-                </button>
+                <div className="flex flex-wrap justify-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLocation({
+                        label: DEFAULT_LOCATION.shortLabel,
+                        area: DEFAULT_LOCATION.shortLabel,
+                        pincode: DEFAULT_LOCATION.pincode,
+                        address: DEFAULT_LOCATION.areaLabel,
+                        lat: DEFAULT_LOCATION.lat,
+                        lng: DEFAULT_LOCATION.lng,
+                        mapsUrl: `https://maps.google.com/?q=${DEFAULT_LOCATION.lat.toFixed(6)},${DEFAULT_LOCATION.lng.toFixed(6)}`,
+                        slot: "Express Delivery",
+                      });
+                      setShopFilter("All Shops");
+                      setActiveCategory("All");
+                      setSearch("");
+                    }}
+                    className="inline-flex min-h-[44px] items-center rounded-xl bg-[#0F2942] px-4 py-2 text-xs font-extrabold text-white cursor-pointer"
+                  >
+                    Change Location to Gandhipuram
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShopFilter("All Shops");
+                      setActiveCategory("All");
+                      setSearch("");
+                    }}
+                    className="inline-flex min-h-[44px] items-center rounded-xl bg-[#C2410C] px-4 py-2 text-xs font-extrabold text-white cursor-pointer"
+                  >
+                    {t.resetFilters}
+                  </button>
+                </div>
               </div>
             ) : (
               <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
@@ -1810,10 +1833,10 @@ export function MarketplaceApp({
           {/* Android & iOS Mobile App Download Strip */}
           <div className="rounded-3xl bg-white/8 border border-white/15 p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
             <div className="flex items-start sm:items-center gap-4">
-              <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-2xl bg-[#041222] ring-1 ring-amber-400/55 shadow-lg">
+              <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-2xl bg-[#031628] ring-1 ring-sky-400/55 shadow-lg">
                 <Image
-                  src="/icons/icon-192.png"
-                  alt="FISHVERSE Mobile App Icon"
+                  src="/icons/customer-logo.png"
+                  alt="Fisso Icon"
                   width={56}
                   height={56}
                   loading="lazy"
@@ -1821,51 +1844,50 @@ export function MarketplaceApp({
                 />
               </div>
               <div className="space-y-1">
-                <p className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-[#FFA352]">
-                  <Smartphone className="h-4 w-4" /> Mobile App Available (No Store Wait)
+                <p className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-sky-300">
+                  <Smartphone className="h-4 w-4" /> Mobile Apps Available
                 </p>
                 <h2 className="font-display text-lg sm:text-xl font-extrabold text-white">
-                  Download FISHVERSE App on Android &amp; iPhone
+                  Install Fisso &amp; Fisso Partner on Android &amp; iPhone
                 </h2>
                 <p className="text-xs text-slate-300">
-                  1-tap mobile install directly from your browser with full-screen ordering, GPS delivery tracking, and instant bills.
+                  Separate home-screen apps for customers and shop owners — instant launch, live GPS ETA, and digital bills.
                 </p>
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+              <Link
+                href="/get-apps"
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl bg-[#0EA5E9] px-4 py-2.5 text-xs font-extrabold text-[#031628] shadow hover:bg-sky-400"
+              >
+                <Download className="h-4 w-4" />
+                Download Hub &amp; QR
+              </Link>
               <button
                 type="button"
                 onClick={() => openInstallFor("android")}
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl bg-[#15803D] px-4 py-2.5 text-xs font-extrabold text-white shadow hover:bg-[#166534] cursor-pointer"
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl bg-[#10B981] px-4 py-2.5 text-xs font-extrabold text-[#031628] shadow hover:bg-emerald-400 cursor-pointer"
               >
                 <Download className="h-4 w-4" />
-                Download for Android
+                Android
               </button>
               <button
                 type="button"
                 onClick={() => openInstallFor("ios")}
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl bg-white px-4 py-2.5 text-xs font-extrabold text-[#0F2942] shadow hover:bg-slate-100 cursor-pointer"
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl bg-white px-4 py-2.5 text-xs font-extrabold text-[#031628] shadow hover:bg-slate-100 cursor-pointer"
               >
-                <Smartphone className="h-4 w-4 text-[#C2410C]" />
-                Install on iPhone / iOS
-              </button>
-              <button
-                type="button"
-                onClick={() => openInstallFor("qr")}
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-2xl bg-white/10 px-3.5 py-2.5 text-xs font-bold text-white ring-1 ring-white/20 hover:bg-white/15 cursor-pointer"
-              >
-                <QrCode className="h-4 w-4 text-[#FFA352]" />
-                Scan QR
+                <Smartphone className="h-4 w-4 text-[#0284C7]" />
+                iPhone / iOS
               </button>
             </div>
           </div>
 
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6 border-t border-white/10 pt-6">
             <div className="flex items-center gap-3">
-              <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-xl bg-[#041222] ring-1 ring-amber-400/50 shadow">
+              <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-xl bg-[#031628] ring-1 ring-sky-400/50 shadow">
                 <Image
-                  src="/images/fishverse-logo.webp"
-                  alt="FISHVERSE Emblem"
+                  src="/icons/customer-logo.png"
+                  alt="Fisso"
                   width={40}
                   height={40}
                   loading="lazy"
@@ -1874,25 +1896,31 @@ export function MarketplaceApp({
               </div>
               <div className="space-y-0.5">
                 <p className="font-display text-base font-extrabold text-white">
-                  FISHVERSE Aqua Marketplace
+                  Fisso
                 </p>
                 <p className="text-xs text-slate-300">
-                  Freshness. Delivered. • Mobile-first Dam &amp; Sea Fish Delivery • Chennai
+                  Fresh Dam &amp; Sea fish delivered from trusted local shops in Coimbatore
                 </p>
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-4 text-xs font-semibold">
-              <Link href="/seafood-intelligence" className="hover:text-white">
-                Seafood Intelligence
+              <Link href="/get-apps" className="hover:text-white">
+                Install App
               </Link>
-              <Link href="/ai-advertising" className="hover:text-white">
-                Offer Poster Studio
+              <Link href="/track/search" className="hover:text-white">
+                Track Order
+              </Link>
+              <Link href="/about" className="hover:text-white">
+                Privacy &amp; Terms
+              </Link>
+              <Link href="/contact" className="hover:text-white">
+                Contact
               </Link>
               <Link
-                href="/owner"
-                className="rounded-full bg-white/10 px-4 py-2 text-[#FFA352] ring-1 ring-white/15 hover:bg-white/15"
+                href="/partner/"
+                className="rounded-full bg-emerald-500/20 px-4 py-2 text-emerald-300 ring-1 ring-emerald-400/35 hover:bg-emerald-500/30 font-bold"
               >
-                Shop Owner / Partner Login
+                Own a fish shop? Join Fisso Partner →
               </Link>
             </div>
           </div>

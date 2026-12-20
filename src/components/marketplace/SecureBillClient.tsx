@@ -32,7 +32,7 @@ export function SecureBillClient({
             href="/"
             className="inline-flex min-h-[48px] items-center gap-2 rounded-2xl bg-white px-4 py-2 text-base font-bold text-[#0F2942] ring-1 ring-slate-200 hover:bg-slate-50"
           >
-            <ArrowLeft className="h-5 w-5" /> Back to FISHVERSE
+            <ArrowLeft className="h-5 w-5" /> Back to Fisso
           </Link>
           <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3.5 py-1.5 text-sm font-bold text-[#15803D] ring-1 ring-emerald-200">
             <ShieldCheck className="h-4 w-4" /> Verified Digital Bill

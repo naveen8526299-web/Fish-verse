@@ -30,13 +30,13 @@ export function Footer() {
       setDeferredPrompt(null);
       setInstallTip(
         choice.outcome === "accepted"
-          ? "FISHVERSE added to your home screen."
+          ? "Fisso added to your home screen."
           : "Install dismissed — you can add anytime from your browser menu."
       );
       return;
     }
     setInstallTip(
-      "Use your browser's Share → Add to Home Screen (iOS/Safari) or Install App icon (Chrome/Edge) to install FISHVERSE."
+      "Use your browser's Share → Add to Home Screen (iOS/Safari) or Install App icon (Chrome/Edge) to install Fisso."
     );
   };
 
@@ -52,10 +52,10 @@ export function Footer() {
             <p className="text-xs text-[#AAB8C5]/75">
               Tamil Nadu, India •{" "}
               <a
-                href="mailto:vabnex.innovation@gmail.com"
+                href="mailto:support@fisso.in"
                 className="text-[#29D9F2] hover:underline"
               >
-                vabnex.innovation@gmail.com
+                support@fisso.in
               </a>
             </p>
             <div className="pt-1 space-y-2">
@@ -108,10 +108,10 @@ export function Footer() {
                 <li><Link href="/contact" className="hover:text-white transition-colors">Contact</Link></li>
                 <li>
                   <a
-                    href="mailto:vabnex.innovation@gmail.com"
+                    href="mailto:support@fisso.in"
                     className="hover:text-white transition-colors"
                   >
-                    vabnex.innovation@gmail.com
+                    support@fisso.in
                   </a>
                 </li>
               </ul>
@@ -121,7 +121,7 @@ export function Footer() {
 
         <div className="mt-12 flex flex-col gap-3 border-t border-white/10 pt-8 text-xs text-[#AAB8C5]/70 sm:flex-row sm:items-center sm:justify-between">
           <p>
-            © {new Date().getFullYear()} FISHVERSE by VABNEX INNOVATION. Early preview — the dashboard and storefront use sample data.
+            © {new Date().getFullYear()} Fisso. Fresh Dam &amp; Sea fish delivered from trusted local shops in Coimbatore.
           </p>
           <p>Seafood is food, not medicine. Nutritional values are reference estimates.</p>
         </div>

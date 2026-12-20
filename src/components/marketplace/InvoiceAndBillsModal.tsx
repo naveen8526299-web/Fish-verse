@@ -55,22 +55,42 @@ export function formatCustomerToShopWhatsAppUrl(
   const lines = order.items
     .map(
       (i) =>
-        `• ${i.name} (${i.cutStyle}${i.cleaningNote ? `, ${i.cleaningNote}` : ""}) - ${(
-          i.weightGrams / 1000
-        ).toFixed(2)}kg gross (~${i.estimatedNetGrams}g net) = ₹${i.lineTotal}`
+        `• ${i.name} [${i.waterType === "DAM FISH" ? "Dam" : "Sea"}] (${i.cutStyle}${
+          i.cleaningNote ? `, ${i.cleaningNote}` : ""
+        }) — ${(i.weightGrams / 1000).toFixed(2)}kg gross → ~${i.estimatedNetGrams}g net = ₹${
+          i.lineTotal
+        }`
     )
     .join("\n");
 
   const target = shop?.whatsapp ? toWaMeDigits(shop.whatsapp) : "";
-  const pinLine = order.customerMapsUrl ? `\nGoogle Maps Pin: ${order.customerMapsUrl}` : "";
+  const custDigits = toWaMeDigits(order.customerPhone);
+  const custDisplay = custDigits.startsWith("91") ? `+${custDigits}` : order.customerPhone;
+  const pinUrl =
+    order.customerMapsUrl ||
+    (typeof order.customerLat === "number" && typeof order.customerLng === "number"
+      ? `https://maps.google.com/?q=${order.customerLat},${order.customerLng}`
+      : "");
   const utrLine = order.utrNumber ? `\nUTR / Ref: ${order.utrNumber}` : "";
-  const msg = `*NEW FISHVERSE ORDER — ${order.invoiceNumber}*\nShop: ${order.shopName}\nOrder Type: ${order.orderType}\nCustomer: ${order.customerName} (${order.customerPhone})\nAddress: ${order.deliveryAddress}${
-    order.customerLandmark ? `\nLandmark: ${order.customerLandmark}` : ""
-  }${pinLine}\n\n*Items:*\n${lines}\n\nSubtotal: ₹${order.subtotal}${
-    order.discountAmount > 0 ? `\nOffer (${order.appliedOfferCode}): -₹${order.discountAmount}` : ""
-  }\nDelivery: ₹${order.deliveryFee}\n*Grand Total: ₹${order.grandTotal}*\nPayment Method: ${
-    order.paymentMethod
-  }\nPayment Status: ${order.paymentStatus}${utrLine}`;
+  const ts = new Date(order.createdAt).toLocaleString("en-IN");
+
+  const msg =
+    `*New Fisso Order #${order.invoiceNumber}*\n` +
+    `Customer: ${order.customerName}\n` +
+    `Phone: ${custDisplay}\n` +
+    `Call / WhatsApp: https://wa.me/${custDigits}\n\n` +
+    `Address: ${order.deliveryAddress}${order.customerLandmark ? ` (${order.customerLandmark})` : ""}` +
+    (pinUrl ? `\nPin: ${pinUrl}` : "") +
+    (typeof order.distanceKm === "number" ? `\nDistance: ${order.distanceKm} km` : "") +
+    `\n\n*Items:*\n${lines}\n\n` +
+    `Subtotal: ₹${order.subtotal}\n` +
+    `Delivery Fee: ₹${order.deliveryFee}\n` +
+    `Discount: -₹${order.discountAmount}` +
+    `${order.appliedOfferCode && order.discountAmount > 0 ? ` (${order.appliedOfferCode})` : ""}\n` +
+    `*Total: ₹${order.grandTotal}*\n` +
+    `Payment: ${order.paymentMethod} (${order.paymentStatus})${utrLine}\n` +
+    `${ts}\n` +
+    `Manage in Fisso Partner`;
 
   return target
     ? `https://wa.me/${target}?text=${encodeURIComponent(msg)}`
@@ -110,7 +130,7 @@ export function buildBillSummaryText(
       `*மொத்த தொகை: ₹${order.grandTotal}*\n` +
       `கட்டண நிலை: ${order.paymentMethod} (${order.paymentStatus})\n\n` +
       `📄 பில் / PDF பார்க்க & பதிவிறக்க:\n${link}\n` +
-      `நன்றி! — FISHVERSE`
+      `நன்றி! — Fisso`
     );
   }
   return (
@@ -338,7 +358,7 @@ export function InvoiceModal({
           <div className="flex items-center gap-3">
             <div className="relative h-9 w-9 overflow-hidden rounded-xl ring-1 ring-white/25">
               <Image
-                src={shop?.coverImage || "/images/fishverse-logo.webp"}
+                src={shop?.coverImage || "/icons/customer-logo.png"}
                 alt={order.shopName}
                 fill
                 className="object-cover"
@@ -535,7 +555,7 @@ export function InvoiceModal({
             )}
             {order.walletUsed ? (
               <div className="flex justify-between text-emerald-700 font-semibold">
-                <span>Fishverse Wallet Coins</span>
+                <span>Fisso Wallet Coins</span>
                 <span className="font-mono">-₹{order.walletUsed}</span>
               </div>
             ) : null}
@@ -749,7 +769,7 @@ export function MyBillsModal({
         <div className="flex-1 overflow-y-auto p-5 space-y-3 bg-[#F8FAFC]">
           {visibleOrders.length === 0 ? (
             <p className="py-12 text-center text-sm text-slate-500">
-              No matching bills found. Place an order or adjust Invoice No. / Phone lookup.
+              No Fisso orders yet — your first fresh catch is one tap away.
             </p>
           ) : (
             visibleOrders.map((ord) => {

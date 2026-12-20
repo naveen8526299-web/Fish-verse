@@ -231,7 +231,7 @@ export function AnalyticsPanel() {
           <DemoBadge label="Sample Analytics" />
         </div>
         <p className="mt-4 text-xs text-[#AAB8C5]">
-          FISHVERSE strictly separates non-transactional interest (product views, QR scans, enquiries) from completed, receipt-backed sales.
+          Fisso strictly separates non-transactional interest (product views, QR scans, enquiries) from completed, receipt-backed sales.
         </p>
         <div className="mt-5 grid gap-3 sm:grid-cols-7">
           {REVENUE_SERIES_DEMO.map((d) => (
@@ -266,7 +266,7 @@ export function SimpleModulePanel({
             <h2 className="font-display text-xl font-bold text-white">
               QR Storefront Configuration
             </h2>
-            <p className="font-mono text-xs text-[#29D9F2]">fishverse.com/s/{shop.slug}</p>
+            <p className="font-mono text-xs text-[#29D9F2]">fisso.in/s/{shop.slug}</p>
           </div>
           <Link
             href={`/s/${shop.slug}`}

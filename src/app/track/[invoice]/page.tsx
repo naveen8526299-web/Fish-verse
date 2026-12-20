@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { LiveTrackingClient } from "@/components/marketplace/LiveTrackingClient";
 
 export const metadata: Metadata = {
-  title: "Track Fresh Catch Live | FISHVERSE",
+  title: "Track Fresh Catch Live | Fisso",
   description:
     "Live 6-stage seafood cutting, cold-chain packing, and hyperlocal delivery tracking with 4-digit handover OTP.",
 };

@@ -149,7 +149,7 @@ export function CommerceAndStorefrontSection() {
                 Every shop gets its own online storefront.
               </h2>
               <p className="text-base leading-relaxed text-[#AAB8C5]">
-                Share a direct link like <span className="font-mono text-[#29D9F2]">fishverse.com/s/marina-fresh-catch</span> or print your shop QR code for the counter. Regular buyers browse today’s catch, pick weights, choose pickup or delivery, and reorder favourites effortlessly.
+                Share a direct link like <span className="font-mono text-[#29D9F2]">fisso.in/s/marina-fresh-catch</span> or print your shop QR code for the counter. Regular buyers browse today’s catch, pick weights, choose pickup or delivery, and reorder favourites effortlessly.
               </p>
               <div className="pt-2">
                 <Link
@@ -169,7 +169,7 @@ export function CommerceAndStorefrontSection() {
                     <p className="font-display text-base font-bold text-white">
                       Marina Fresh Catch
                     </p>
-                    <p className="text-xs text-[#AAB8C5]">Besant Nagar, Chennai • Open today</p>
+                    <p className="text-xs text-[#AAB8C5]">Gandhipuram, Coimbatore • Open today</p>
                   </div>
                   <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-[#061526]">
                     <QrCode className="h-7 w-7" />

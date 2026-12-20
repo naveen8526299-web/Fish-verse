@@ -192,7 +192,7 @@ export function AiAdsPanel() {
       // Product photo framed cleanly at top half
       const [prodImg, logoImg] = await Promise.all([
         loadHtmlImage(activeImage),
-        loadHtmlImage("/images/fishverse-logo.webp").catch(() => null),
+        loadHtmlImage("/icons/customer-logo.png").catch(() => null),
       ]);
 
       ctx.save();
@@ -225,7 +225,7 @@ export function AiAdsPanel() {
       ctx.fillText(shopName.toUpperCase(), 140, 82);
       ctx.fillStyle = themeCfg.canvasAccent;
       ctx.font = "600 18px sans-serif";
-      ctx.fillText("POWERED BY FISHVERSE", 140, 110);
+      ctx.fillText("POWERED BY FISSO", 140, 110);
 
       // Offer Pill
       ctx.fillStyle = themeCfg.canvasAccent;
@@ -273,12 +273,12 @@ export function AiAdsPanel() {
       // Footer
       ctx.fillStyle = "#8FA6BC";
       ctx.font = "500 20px sans-serif";
-      ctx.fillText(`${shopBranch}  •  fishverse.com/s/${store?.branding.slug ?? "marina-fresh-catch"}`, 54, 1280);
+      ctx.fillText(`${shopBranch}  •  fisso.in/s/${store?.branding.slug ?? "marina-fresh-catch"}`, 54, 1280);
 
       const url = canvas.toDataURL("image/png");
       const link = document.createElement("a");
       link.href = url;
-      link.download = `fishverse-offer-poster-${Date.now()}.png`;
+      link.download = `fisso-offer-poster-${Date.now()}.png`;
       link.click();
       toast.success("High-resolution offer poster downloaded (PNG).");
     } catch {
@@ -306,7 +306,7 @@ export function AiAdsPanel() {
 
       const [prodImg, logoImg] = await Promise.all([
         loadHtmlImage(activeImage),
-        loadHtmlImage("/images/fishverse-logo.webp").catch(() => null),
+        loadHtmlImage("/icons/customer-logo.png").catch(() => null),
       ]);
 
       // Use hidden ocean background video element if ready
@@ -417,7 +417,7 @@ export function AiAdsPanel() {
           drawQrPattern(ctx, 1070, 548, 136);
           ctx.fillStyle = themeCfg.canvasAccent;
           ctx.font = "600 18px sans-serif";
-          ctx.fillText(`fishverse.com/s/${store?.branding.slug ?? "marina-fresh-catch"}`, 64, 650);
+          ctx.fillText(`fisso.in/s/${store?.branding.slug ?? "marina-fresh-catch"}`, 64, 650);
 
           if (elapsed < totalMs) {
             requestAnimationFrame(drawStep);
@@ -478,7 +478,7 @@ export function AiAdsPanel() {
       setStore(json as LiveStoreState);
       toast.success(
         pushToTv
-          ? "Ad saved to storage and synced to FISHVERSE TV!"
+          ? "Ad saved to storage and synced to Fisso TV!"
           : "Ad saved to campaign library."
       );
     } catch {
@@ -732,8 +732,8 @@ export function AiAdsPanel() {
               <div className="flex items-center gap-2.5">
                 <div className="relative h-9 w-9 overflow-hidden rounded-xl ring-1 ring-white/25">
                   <Image
-                    src="/images/fishverse-logo.webp"
-                    alt="FISHVERSE emblem"
+                    src="/icons/customer-logo.png"
+                    alt="Fisso logo"
                     fill
                     className="object-cover"
                   />
@@ -786,7 +786,7 @@ export function AiAdsPanel() {
               <div className="text-xs text-[#C2D4E3]">
                 <p className="font-semibold text-white">{shopBranch}</p>
                 <p className="font-mono text-[11px]" style={{ color: themeCfg.accent }}>
-                  fishverse.com/s/{store?.branding.slug ?? "marina-fresh-catch"}
+                  fisso.in/s/{store?.branding.slug ?? "marina-fresh-catch"}
                 </p>
               </div>
               <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-white text-[#030E1C] shadow-lg">
@@ -804,7 +804,7 @@ export function AiAdsPanel() {
                 </span>
                 <a
                   href={generatedVideoUrl}
-                  download="fishverse-offer-video.webm"
+                  download="fisso-offer-video.webm"
                   className="inline-flex items-center gap-1.5 rounded-full bg-[#00E5B8] px-3.5 py-1.5 text-[11px] font-bold text-[#030E1C]"
                 >
                   <Download className="h-3.5 w-3.5" /> Download .webm Video
@@ -902,7 +902,7 @@ export function TvScreensPanel() {
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#0A2238] p-4 ring-1 ring-white/10">
         <div>
           <h2 className="font-display text-lg font-bold text-white">
-            FISHVERSE TV Fleet Manager
+            Fisso TV Fleet Manager
           </h2>
           <p className="text-xs text-[#AAB8C5]">
             Remote playlists, QR overlays & device health persisted across sessions.
