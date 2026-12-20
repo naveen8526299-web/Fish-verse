@@ -1196,6 +1196,7 @@ export function MarketplaceApp({
                             alt={shop.name}
                             fill
                             priority={isLcpShop}
+                            fetchPriority={idx === 0 ? "high" : undefined}
                             loading={isLcpShop ? undefined : "lazy"}
                             sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 310px"
                             className="object-cover transition-transform duration-500 group-hover:scale-105"
@@ -2062,7 +2063,7 @@ export function MarketplaceApp({
                   setSelectedShopId(directionsShop.id);
                   setDirectionsShop(null);
                 }}
-                className="rounded-xl bg-[#FC8019] py-2.5 text-xs font-bold text-white cursor-pointer"
+                className="rounded-xl bg-[#C2410C] py-2.5 text-xs font-bold text-white cursor-pointer"
               >
                 Open Shop Menu
               </button>
@@ -2262,7 +2263,7 @@ export function MarketplaceApp({
                 toast.success(`Alert saved! We will notify you when ${notifyProduct.name} arrives.`);
                 setNotifyProduct(null);
               }}
-              className="w-full rounded-xl bg-[#FC8019] py-2.5 text-xs font-extrabold text-white cursor-pointer"
+              className="w-full rounded-xl bg-[#C2410C] py-2.5 text-xs font-extrabold text-white cursor-pointer"
             >
               Alert Me on WhatsApp
             </button>
