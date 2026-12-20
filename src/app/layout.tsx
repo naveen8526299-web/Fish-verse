@@ -32,10 +32,15 @@ export const viewport: Viewport = {
   themeColor: "#031628",
 };
 
-const googleVerificationToken = (
-  process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION ||
-  "KRWjQYxVFT2G6luT2Iu4C9hELY976tEZh81e3YKR8QI"
-).trim();
+const googleVerificationTokens = Array.from(
+  new Set(
+    [
+      process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION?.trim(),
+      "KRWjQYxVFT2G6luT2Iu4C9hELY976tEZh81e3YKR8QI",
+      "4q_3Nu7m2k-2BxM1E3bv0xCQwKfTVD7Y0-IiVhfV41Y",
+    ].filter((v): v is string => Boolean(v))
+  )
+);
 
 export const metadata: Metadata = {
   metadataBase: new URL(LIVE_SITE_URL),
@@ -90,8 +95,8 @@ export const metadata: Metadata = {
       "max-snippet": -1,
     },
   },
-  ...(googleVerificationToken
-    ? { verification: { google: googleVerificationToken } }
+  ...(googleVerificationTokens.length > 0
+    ? { verification: { google: googleVerificationTokens } }
     : {}),
   appleWebApp: {
     capable: true,
