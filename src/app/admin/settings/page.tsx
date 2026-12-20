@@ -1,0 +1,287 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { AdminShell } from "@/components/admin/AdminShell";
+import {
+  ADMIN_ROLES,
+  ADMIN_ROLE_LABELS,
+  type AdminRole,
+  type RolePermission,
+} from "@/lib/admin-types";
+import { UserPlus } from "lucide-react";
+import { toast } from "sonner";
+
+interface AdminUserRow {
+  id: string;
+  email: string;
+  full_name: string;
+  role: AdminRole;
+  active: boolean;
+  totp_enabled: boolean;
+}
+
+export default function AdminSettingsPage() {
+  const [settings, setSettings] = useState<Record<string, Record<string, unknown>>>({});
+  const [perms, setPerms] = useState<RolePermission[]>([]);
+  const [adminUsers, setAdminUsers] = useState<AdminUserRow[]>([]);
+  const [isSuperAdmin, setIsSuperAdmin] = useState(false);
+
+  const [roleFilter, setRoleFilter] = useState<string>("all");
+  const [newEmail, setNewEmail] = useState("");
+  const [newName, setNewName] = useState("");
+  const [newPass, setNewPass] = useState("");
+  const [newRole, setNewRole] = useState<AdminRole>("ops_manager");
+
+  const load = useCallback(async () => {
+    const res = await fetch("/api/admin/settings", { cache: "no-store" });
+    if (res.ok) {
+      const d = await res.json();
+      setSettings(d.settings || {});
+      setPerms(d.permissions || []);
+      setAdminUsers(d.adminUsers || []);
+      setIsSuperAdmin(Boolean(d.isSuperAdmin));
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const saveSetting = async (key: string, value: unknown) => {
+    const res = await fetch("/api/admin/settings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "save_setting", key, value }),
+    });
+    if (res.ok) {
+      toast.success(`Saved setting "${key}" & audited.`);
+      await load();
+    } else {
+      const e = (await res.json()) as { error?: string };
+      toast.error(e.error || "Permission denied.");
+    }
+  };
+
+  const togglePerm = async (
+    role: AdminRole,
+    resource: string,
+    field: "can_view" | "can_create" | "can_update" | "can_delete" | "can_export" | "can_unmask_pii",
+    checked: boolean
+  ) => {
+    const res = await fetch("/api/admin/settings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "update_permission", role, resource, field, checked }),
+    });
+    if (res.ok) {
+      toast.success("Permission updated & audited.");
+      await load();
+    } else {
+      const e = (await res.json()) as { error?: string };
+      toast.error(e.error || "Only super_admin can edit permissions.");
+    }
+  };
+
+  const createAdmin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const res = await fetch("/api/admin/settings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "create_admin",
+        email: newEmail,
+        fullName: newName,
+        password: newPass,
+        role: newRole,
+      }),
+    });
+    if (res.ok) {
+      setNewEmail("");
+      setNewName("");
+      setNewPass("");
+      toast.success("Admin created. They must complete TOTP 2FA on first login.");
+      await load();
+    } else {
+      const err = (await res.json()) as { error?: string };
+      toast.error(err.error || "Could not create admin.");
+    }
+  };
+
+  const flags = (settings.feature_flags as Record<string, boolean>) || {};
+  const maint = (settings.maintenance_mode as { enabled?: boolean; bannerMessage?: string }) || {};
+  const fees = (settings.platform_fees as { globalCommissionPct?: number; customerPlatformFeeInr?: number }) || {};
+
+  return (
+    <AdminShell
+      resource="settings"
+      title="Platform Settings & RBAC Matrix"
+      subtitle="Fees, feature flags, maintenance mode, Super Admin user management & editable role permissions"
+    >
+      {({ user }) => (
+        <div className="space-y-6">
+          <div className="grid gap-6 lg:grid-cols-2">
+            {/* Fees */}
+            <div className="rounded-2xl bg-[#0A1929] p-5 ring-1 ring-white/10 space-y-3">
+              <h2 className="text-sm font-bold text-white">Platform Fees &amp; Commission</h2>
+              <p className="text-xs text-slate-400">
+                Global Commission: <strong className="text-cyan-300 font-mono">{fees.globalCommissionPct ?? 8}%</strong> •
+                Customer Platform Fee: <strong className="text-cyan-300 font-mono">₹{fees.customerPlatformFeeInr ?? 6}</strong>
+              </p>
+              {!user.readOnlySupport && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = prompt("Global commission %:", String(fees.globalCommissionPct ?? 8));
+                    if (next) void saveSetting("platform_fees", { ...fees, globalCommissionPct: Number(next) });
+                  }}
+                  className="min-h-[40px] rounded-xl bg-white/10 px-4 text-xs font-bold text-white cursor-pointer"
+                >
+                  Edit Commission %
+                </button>
+              )}
+            </div>
+
+            {/* Maintenance Mode */}
+            <div className="rounded-2xl bg-[#0A1929] p-5 ring-1 ring-white/10 space-y-3">
+              <h2 className="text-sm font-bold text-white">Maintenance Mode (/admin excluded)</h2>
+              <p className="text-xs text-slate-400">{maint.bannerMessage || "Normal operation"}</p>
+              {!user.readOnlySupport && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    void saveSetting("maintenance_mode", {
+                      ...maint,
+                      enabled: !maint.enabled,
+                    })
+                  }
+                  className={`min-h-[40px] rounded-xl px-4 text-xs font-bold text-white cursor-pointer ${
+                    maint.enabled ? "bg-rose-600" : "bg-emerald-600"
+                  }`}
+                >
+                  {maint.enabled ? "Maintenance ON (Click to Turn Off)" : "System Live (Enable Maintenance)"}
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Feature Flags */}
+          <div className="rounded-2xl bg-[#0A1929] p-5 ring-1 ring-white/10 space-y-3">
+            <h2 className="text-sm font-bold text-white">Feature Flags</h2>
+            <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+              {Object.entries(flags).map(([k, v]) => (
+                <label
+                  key={k}
+                  className="flex items-center justify-between gap-3 rounded-xl bg-[#061526] p-3 text-xs font-semibold text-slate-200 ring-1 ring-white/10 cursor-pointer"
+                >
+                  <span className="truncate">{k}</span>
+                  <input
+                    type="checkbox"
+                    checked={Boolean(v)}
+                    disabled={user.readOnlySupport}
+                    onChange={(e) => void saveSetting("feature_flags", { ...flags, [k]: e.target.checked })}
+                    className="h-4 w-4 accent-cyan-400"
+                  />
+                </label>
+              ))}
+            </div>
+          </div>
+
+          {/* Super Admin: Admin Users Manager */}
+          {isSuperAdmin && (
+            <div className="rounded-2xl bg-[#0A1929] p-5 ring-1 ring-cyan-400/30 space-y-4">
+              <h2 className="text-base font-bold text-white">Admin Accounts (Super Admin Only)</h2>
+              <form onSubmit={createAdmin} className="grid gap-2.5 sm:grid-cols-5">
+                <input required value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="Full Name" className="min-h-[40px] rounded-xl bg-[#061526] px-3 text-xs text-white ring-1 ring-white/15" />
+                <input required type="email" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} placeholder="Email" className="min-h-[40px] rounded-xl bg-[#061526] px-3 text-xs text-white ring-1 ring-white/15" />
+                <input required minLength={8} type="password" value={newPass} onChange={(e) => setNewPass(e.target.value)} placeholder="Temp Password (8+)" className="min-h-[40px] rounded-xl bg-[#061526] px-3 text-xs text-white ring-1 ring-white/15" />
+                <select aria-label="Role" value={newRole} onChange={(e) => setNewRole(e.target.value as AdminRole)} className="min-h-[40px] rounded-xl bg-[#061526] px-3 text-xs font-bold text-white ring-1 ring-white/15">
+                  {ADMIN_ROLES.map((r) => (
+                    <option key={r} value={r}>{ADMIN_ROLE_LABELS[r]}</option>
+                  ))}
+                </select>
+                <button type="submit" className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-cyan-500 text-xs font-extrabold text-[#061526] cursor-pointer">
+                  <UserPlus className="h-4 w-4" /> Create Admin
+                </button>
+              </form>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-white/10 text-[11px] uppercase text-slate-400">
+                    <tr><th className="py-2 pr-4">Name</th><th className="py-2 pr-4">Email</th><th className="py-2 pr-4">Role</th><th className="py-2 pr-4">2FA</th><th className="py-2">Active</th></tr>
+                  </thead>
+                  <tbody className="divide-y divide-white/5">
+                    {adminUsers.map((a) => (
+                      <tr key={a.id}>
+                        <td className="py-2.5 pr-4 font-bold text-white">{a.full_name}</td>
+                        <td className="py-2.5 pr-4 font-mono">{a.email}</td>
+                        <td className="py-2.5 pr-4 text-cyan-200 font-bold">{ADMIN_ROLE_LABELS[a.role]}</td>
+                        <td className="py-2.5 pr-4">{a.totp_enabled ? "AAL2 Ready" : "Setup Pending"}</td>
+                        <td className="py-2.5">{a.active ? "Active" : "Deactivated"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {/* Permissions Matrix */}
+          <div className="rounded-2xl bg-[#0A1929] p-5 ring-1 ring-white/10 space-y-3 overflow-x-auto">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm font-bold text-white">
+                Role Permissions Matrix {isSuperAdmin ? "(Editable)" : "(Read-only)"}
+              </h2>
+              <select
+                aria-label="Filter permissions by role"
+                value={roleFilter}
+                onChange={(e) => setRoleFilter(e.target.value)}
+                className="min-h-[38px] rounded-xl bg-[#061526] px-3 text-xs font-bold text-white ring-1 ring-white/15"
+              >
+                <option value="all">All 6 Roles</option>
+                {ADMIN_ROLES.map((r) => (
+                  <option key={r} value={r}>{ADMIN_ROLE_LABELS[r]}</option>
+                ))}
+              </select>
+            </div>
+            <table className="w-full text-left text-[11px]">
+              <thead className="border-b border-white/10 uppercase text-slate-400">
+                <tr>
+                  <th className="py-2 pr-3">Role</th>
+                  <th className="py-2 pr-3">Resource</th>
+                  <th className="py-2 px-2">View</th>
+                  <th className="py-2 px-2">Create</th>
+                  <th className="py-2 px-2">Update</th>
+                  <th className="py-2 px-2">Delete</th>
+                  <th className="py-2 px-2">Export</th>
+                  <th className="py-2 px-2">Unmask PII</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-white/5">
+                {perms
+                  .filter((p) => roleFilter === "all" || p.role === roleFilter)
+                  .map((p) => (
+                  <tr key={`${p.role}:${p.resource}`}>
+                    <td className="py-1.5 pr-3 font-bold text-cyan-200">{p.role}</td>
+                    <td className="py-1.5 pr-3 font-mono text-slate-200">{p.resource}</td>
+                    {(["can_view", "can_create", "can_update", "can_delete", "can_export", "can_unmask_pii"] as const).map((field) => (
+                      <td key={field} className="py-1.5 px-2">
+                        <input
+                          type="checkbox"
+                          checked={p[field]}
+                          disabled={!isSuperAdmin || user.readOnlySupport}
+                          aria-label={`${p.role} ${p.resource} ${field}`}
+                          onChange={(e) => void togglePerm(p.role, p.resource, field, e.target.checked)}
+                          className="h-3.5 w-3.5 accent-cyan-400"
+                        />
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </AdminShell>
+  );
+}

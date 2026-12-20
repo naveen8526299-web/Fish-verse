@@ -1,0 +1,86 @@
+import { NextResponse } from "next/server";
+import { ensureAdminSchema, getAdminSql } from "@/lib/admin-db";
+import { requireAdmin, writeAuditLog } from "@/lib/admin-auth";
+
+export async function GET(request: Request) {
+  const auth = await requireAdmin(request, "delivery", "view");
+  if (!auth.ok) return auth.response;
+  await ensureAdminSchema();
+  const sql = getAdminSql();
+
+  const [zones, activeDeliveries] = await Promise.all([
+    sql`SELECT * FROM admin_delivery_zones ORDER BY shop_name ASC`,
+    sql`SELECT * FROM admin_active_deliveries ORDER BY updated_at DESC`,
+  ]);
+  return NextResponse.json({ zones, activeDeliveries });
+}
+
+export async function POST(request: Request) {
+  const auth = await requireAdmin(request, "delivery", "update");
+  if (!auth.ok) return auth.response;
+  await ensureAdminSchema();
+  const sql = getAdminSql();
+
+  const body = (await request.json()) as {
+    action?: "update_zone" | "assign_rider";
+    zoneId?: string;
+    radiusKm?: number;
+    baseFeeInr?: number;
+    perKmFeeInr?: number;
+    freeAboveInr?: number;
+    ownRiderName?: string;
+    ownRiderPhone?: string;
+    fallbackProvider?: string;
+    deliveryId?: string;
+    riderName?: string;
+    riderPhone?: string;
+    provider?: string;
+  };
+
+  if (body.action === "update_zone" && body.zoneId) {
+    await sql`
+      UPDATE admin_delivery_zones
+      SET radius_km = ${Number(body.radiusKm || 6)},
+          base_fee_inr = ${Number(body.baseFeeInr || 30)},
+          per_km_fee_inr = ${Number(body.perKmFeeInr || 8)},
+          free_above_inr = ${Number(body.freeAboveInr || 799)},
+          own_rider_name = COALESCE(${body.ownRiderName ?? null}, own_rider_name),
+          own_rider_phone = COALESCE(${body.ownRiderPhone ?? null}, own_rider_phone),
+          fallback_provider = COALESCE(${body.fallbackProvider ?? null}, fallback_provider)
+      WHERE id = ${body.zoneId}
+    `;
+    await writeAuditLog({
+      actorUserId: auth.user.id,
+      actorEmail: auth.user.email,
+      actorRole: auth.user.role,
+      action: "delivery_zone_update",
+      resource: "delivery",
+      entityId: body.zoneId,
+      newValue: body,
+      ipAddress: auth.ip,
+      userAgent: auth.userAgent,
+    });
+  } else if (body.action === "assign_rider" && body.deliveryId) {
+    await sql`
+      UPDATE admin_active_deliveries
+      SET rider_name = ${body.riderName || "Assigned Rider"},
+          rider_phone = ${body.riderPhone || ""},
+          provider = ${body.provider || "OWN_RIDER"},
+          status = 'rider_assigned',
+          updated_at = NOW()
+      WHERE id = ${body.deliveryId}
+    `;
+    await writeAuditLog({
+      actorUserId: auth.user.id,
+      actorEmail: auth.user.email,
+      actorRole: auth.user.role,
+      action: "delivery_assign_rider",
+      resource: "delivery",
+      entityId: body.deliveryId,
+      newValue: { riderName: body.riderName, provider: body.provider },
+      ipAddress: auth.ip,
+      userAgent: auth.userAgent,
+    });
+  }
+  return NextResponse.json({ ok: true });
+}

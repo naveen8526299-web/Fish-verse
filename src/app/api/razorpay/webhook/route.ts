@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { readMarketplace, writeMarketplace } from "@/lib/marketplace";
+import { ensureAdminSchema, getAdminSql } from "@/lib/admin-db";
 import {
   getRazorpayServerSecrets,
   hmacSha256Hex,
@@ -12,6 +13,7 @@ export async function POST(request: Request) {
   try {
     const rawBody = await request.text();
     const signature = request.headers.get("x-razorpay-signature") || "";
+    const eventIdHeader = request.headers.get("x-razorpay-event-id") || "";
     const { keyId, keySecret, webhookSecret } = getRazorpayServerSecrets();
 
     if (!webhookSecret) {
@@ -19,11 +21,24 @@ export async function POST(request: Request) {
     }
 
     const expectedSig = hmacSha256Hex(webhookSecret, rawBody);
-    if (!timingSafeEqualHex(expectedSig, signature)) {
-      return NextResponse.json({ error: "Invalid webhook signature." }, { status: 400 });
+    const sigValid = timingSafeEqualHex(expectedSig, signature);
+    if (!sigValid) {
+      // Log invalid signature attempt in payment_webhook_events for security auditing
+      try {
+        await ensureAdminSchema();
+        const sql = getAdminSql();
+        await sql`
+          INSERT INTO payment_webhook_events (webhook_event_id, provider, event_type, signature_valid, status, payload)
+          VALUES (${`invalid_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`}, 'razorpay', 'invalid_signature', FALSE, 'rejected', '{}'::jsonb)
+        `;
+      } catch {
+        // non-blocking
+      }
+      return NextResponse.json({ error: "Invalid webhook signature." }, { status: 401 });
     }
 
     const event = JSON.parse(rawBody) as {
+      id?: string;
       event?: string;
       payload?: {
         payment?: {
@@ -49,6 +64,30 @@ export async function POST(request: Request) {
     const paymentEntity = event.payload?.payment?.entity;
     const linkEntity = event.payload?.payment_link?.entity;
     const notes = paymentEntity?.notes || linkEntity?.notes || {};
+    const webhookEventId =
+      eventIdHeader ||
+      event.id ||
+      `rzp_${eventName}_${paymentEntity?.id || linkEntity?.id || Date.now()}`;
+
+    // Idempotency check in Postgres
+    await ensureAdminSchema();
+    const sql = getAdminSql();
+    const existing = await sql`
+      SELECT webhook_event_id FROM payment_webhook_events WHERE webhook_event_id = ${webhookEventId} LIMIT 1
+    `;
+    if (existing.length > 0) {
+      return NextResponse.json({ received: true, duplicate: true, webhookEventId });
+    }
+    await sql`
+      INSERT INTO payment_webhook_events (webhook_event_id, provider, event_type, signature_valid, order_id, amount_paise, status, payload)
+      VALUES (
+        ${webhookEventId}, 'razorpay', ${eventName || 'unknown'}, TRUE,
+        ${notes.order_id || paymentEntity?.order_id || null},
+        ${Number(paymentEntity?.amount || linkEntity?.amount_paid || 0)},
+        'processed',
+        ${JSON.stringify({ event: eventName, paymentId: paymentEntity?.id || null })}::jsonb
+      )
+    `;
 
     const state = await readMarketplace();
     const order = state.orders.find(
