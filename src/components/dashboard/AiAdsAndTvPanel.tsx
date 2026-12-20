@@ -192,7 +192,7 @@ export function AiAdsPanel() {
       // Product photo framed cleanly at top half
       const [prodImg, logoImg] = await Promise.all([
         loadHtmlImage(activeImage),
-        loadHtmlImage("/icons/customer-logo.png").catch(() => null),
+        loadHtmlImage("/icons/customer-logo.webp").catch(() => null),
       ]);
 
       ctx.save();
@@ -306,7 +306,7 @@ export function AiAdsPanel() {
 
       const [prodImg, logoImg] = await Promise.all([
         loadHtmlImage(activeImage),
-        loadHtmlImage("/icons/customer-logo.png").catch(() => null),
+        loadHtmlImage("/icons/customer-logo.webp").catch(() => null),
       ]);
 
       // Use hidden ocean background video element if ready
@@ -732,7 +732,7 @@ export function AiAdsPanel() {
               <div className="flex items-center gap-2.5">
                 <div className="relative h-9 w-9 overflow-hidden rounded-xl ring-1 ring-white/25">
                   <Image
-                    src="/icons/customer-logo.png"
+                    src="/icons/customer-logo.webp"
                     alt="Fisso logo"
                     fill
                     className="object-cover"

@@ -503,7 +503,7 @@ export function OwnerPortalClient() {
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
               <div className="relative h-12 w-12 overflow-hidden rounded-2xl bg-[#031628] ring-1 ring-emerald-400/55 shadow-md">
-                <Image src="/icons/partner-logo.png" alt="Fisso Partner" fill sizes="48px" className="object-cover" />
+                <Image src="/icons/partner-logo.webp" alt="Fisso Partner" fill sizes="48px" className="object-cover" />
               </div>
               <div>
                 <h1 className="font-display text-lg font-extrabold text-[#031628]">
@@ -1103,7 +1103,7 @@ export function OwnerPortalClient() {
         <div className="mx-auto max-w-7xl px-4 py-3 sm:px-6 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-2xl bg-[#031628] ring-2 ring-emerald-400/60 shadow-sm">
-              <Image src="/icons/partner-logo.png" alt="Fisso Partner" fill sizes="48px" className="object-cover" />
+              <Image src="/icons/partner-logo.webp" alt="Fisso Partner" fill sizes="48px" className="object-cover" />
             </div>
             <div className="min-w-0">
               <h1 className="font-display text-lg sm:text-xl font-extrabold text-[#0F2942] truncate">

@@ -186,7 +186,7 @@ export function AdminShell({
       <aside className="hidden lg:flex w-64 shrink-0 flex-col border-r border-white/10 bg-[#040C16]">
         <div className="flex items-center gap-3 border-b border-white/10 px-5 py-4">
           <div className="relative h-9 w-9 overflow-hidden rounded-xl ring-1 ring-cyan-400/40 shrink-0">
-            <Image src="/icons/customer-logo.png" alt="Fisso Ops" fill sizes="36px" className="object-cover" />
+            <Image src="/icons/customer-logo.webp" alt="Fisso Ops" fill sizes="36px" className="object-cover" />
           </div>
           <div className="min-w-0">
             <p className="font-display text-sm font-extrabold text-white truncate">Fisso Ops</p>

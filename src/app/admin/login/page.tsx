@@ -62,7 +62,7 @@ export default function AdminLoginPage() {
       <div className="w-full max-w-md rounded-3xl bg-[#0A1929] p-7 ring-1 ring-white/10 shadow-2xl space-y-6">
         <div className="flex items-center gap-3">
           <div className="relative h-12 w-12 overflow-hidden rounded-2xl ring-2 ring-cyan-400/40 shrink-0">
-            <Image src="/icons/customer-logo.png" alt="Fisso Ops" fill sizes="48px" className="object-cover" />
+            <Image src="/icons/customer-logo.webp" alt="Fisso Ops" fill sizes="48px" className="object-cover" />
           </div>
           <div>
             <h1 className="font-display text-xl font-extrabold text-white">Fisso Ops</h1>

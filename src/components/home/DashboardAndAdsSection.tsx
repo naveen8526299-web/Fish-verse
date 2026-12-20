@@ -140,7 +140,7 @@ export function DashboardAndAdsSection() {
                     <div className="flex items-center gap-2">
                       <div className="relative h-7 w-7 overflow-hidden rounded-lg ring-1 ring-white/25">
                         <Image
-                          src="/icons/customer-logo.png"
+                          src="/icons/customer-logo.webp"
                           alt="Fisso logo"
                           fill
                           loading="eager"

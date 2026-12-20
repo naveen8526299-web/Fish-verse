@@ -10,7 +10,7 @@ export function AppSplashScreen({
   variant?: "customer" | "partner" | "admin";
   ready?: boolean;
 }) {
-  const [visible, setVisible] = useState(true);
+  const [visible, setVisible] = useState(false);
   const [fading, setFading] = useState(false);
 
   useEffect(() => {
@@ -18,18 +18,27 @@ export function AppSplashScreen({
     const boot = document.getElementById("boot-splash");
     if (boot) boot.remove();
 
+    // Show full-screen splash ONLY when launched as an installed standalone PWA
+    // so regular web & Google/Lighthouse visitors paint the real storefront immediately!
+    const isStandalone =
+      typeof window !== "undefined" &&
+      (window.matchMedia("(display-mode: standalone)").matches ||
+        (window.navigator as unknown as { standalone?: boolean }).standalone === true);
+    if (!isStandalone) return;
+
+    setVisible(true);
     if (!ready) return;
     const minTimer = setTimeout(() => {
       setFading(true);
-      const hideTimer = setTimeout(() => setVisible(false), 320);
+      const hideTimer = setTimeout(() => setVisible(false), 260);
       return () => clearTimeout(hideTimer);
-    }, 650);
+    }, 550);
 
-    // Hard cap so splash never hangs longer than ~1.5s
+    // Hard cap so splash never hangs longer than ~1.1s
     const capTimer = setTimeout(() => {
       setFading(true);
-      setTimeout(() => setVisible(false), 320);
-    }, 1500);
+      setTimeout(() => setVisible(false), 260);
+    }, 1100);
 
     return () => {
       clearTimeout(minTimer);
@@ -48,7 +57,7 @@ export function AppSplashScreen({
     : isAdmin
     ? "Operations & Governance"
     : "Fresh Dam & Sea Fish";
-  const iconSrc = isPartner ? "/icons/partner-logo.png" : "/icons/customer-logo.png";
+  const iconSrc = isPartner ? "/icons/partner-logo.webp" : "/icons/customer-logo.webp";
 
   return (
     <div

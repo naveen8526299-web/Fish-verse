@@ -626,7 +626,7 @@ export function MarketplaceApp({
             <Link href="/" className="group flex items-center gap-2.5 shrink-0 min-h-[44px]">
               <div className="relative h-11 w-11 sm:h-12 sm:w-12 overflow-hidden rounded-2xl bg-[#031628] ring-1 ring-sky-400/55 shadow-[0_6px_18px_rgba(3,22,40,0.25)]">
                 <Image
-                  src="/icons/customer-logo.png"
+                  src="/icons/customer-logo.webp"
                   alt="Fisso"
                   width={48}
                   height={48}
@@ -1835,7 +1835,7 @@ export function MarketplaceApp({
             <div className="flex items-start sm:items-center gap-4">
               <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-2xl bg-[#031628] ring-1 ring-sky-400/55 shadow-lg">
                 <Image
-                  src="/icons/customer-logo.png"
+                  src="/icons/customer-logo.webp"
                   alt="Fisso Icon"
                   width={56}
                   height={56}
@@ -1886,7 +1886,7 @@ export function MarketplaceApp({
             <div className="flex items-center gap-3">
               <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-xl bg-[#031628] ring-1 ring-sky-400/50 shadow">
                 <Image
-                  src="/icons/customer-logo.png"
+                  src="/icons/customer-logo.webp"
                   alt="Fisso"
                   width={40}
                   height={40}

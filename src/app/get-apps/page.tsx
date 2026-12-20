@@ -55,7 +55,7 @@ export default function GetAppsPage() {
           <div className="rounded-3xl bg-[#072038] p-6 sm:p-8 ring-1 ring-sky-400/30 flex flex-col items-center text-center space-y-5 shadow-2xl">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src="/icons/customer-logo.png"
+              src="/icons/customer-logo.webp"
               alt="Fisso Customer App"
               width={96}
               height={96}
@@ -90,7 +90,7 @@ export default function GetAppsPage() {
           <div className="rounded-3xl bg-[#072038] p-6 sm:p-8 ring-1 ring-emerald-400/30 flex flex-col items-center text-center space-y-5 shadow-2xl">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src="/icons/partner-logo.png"
+              src="/icons/partner-logo.webp"
               alt="Fisso Partner App"
               width={96}
               height={96}

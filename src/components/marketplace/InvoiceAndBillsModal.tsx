@@ -358,7 +358,7 @@ export function InvoiceModal({
           <div className="flex items-center gap-3">
             <div className="relative h-9 w-9 overflow-hidden rounded-xl ring-1 ring-white/25">
               <Image
-                src={shop?.coverImage || "/icons/customer-logo.png"}
+                src={shop?.coverImage || "/icons/customer-logo.webp"}
                 alt={order.shopName}
                 fill
                 className="object-cover"
