@@ -101,6 +101,7 @@ import {
   OwnerDailyMonthlyView,
   OwnerRepeatCustomersTab,
 } from "./OwnerOrdersAnalyticsAndRepeats";
+import { OwnerMessagingHub } from "./OwnerMessagingHub";
 
 interface OwnerUser {
   id: string;
@@ -121,7 +122,7 @@ type OrdersSubTab =
   | "delivery"
   | "profit"
   | "leads";
-type ShopSubTab = "location" | "payments" | "team" | "offers" | "poster";
+type ShopSubTab = "location" | "payments" | "team" | "offers" | "poster" | "messaging";
 type PosterTemplate = "ocean_blue" | "coral_flash" | "golden_feast";
 
 const PRESET_PHOTOS = [
@@ -2191,6 +2192,7 @@ export function OwnerPortalClient() {
                   { id: "team", label: `Staff & Team (${staffMembers.length})`, icon: Users },
                   { id: "offers", label: "Offers", icon: Tag },
                   { id: "poster", label: "Offer Poster", icon: Sparkles },
+                  { id: "messaging", label: "WhatsApp & SMS Ads", icon: Megaphone },
                 ] as const
               ).map((sub) => {
                 const Icon = sub.icon;
@@ -2230,6 +2232,8 @@ export function OwnerPortalClient() {
                 onSave={saveShopCustomizer}
               />
             )}
+
+            {shopSub === "messaging" && <OwnerMessagingHub shop={myShop} />}
 
             {shopSub === "team" && (
               <OwnerStaffTeamTab
