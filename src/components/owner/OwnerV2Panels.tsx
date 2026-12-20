@@ -1264,7 +1264,7 @@ export function OwnerPaymentSettingsTab({
             <strong>Security note:</strong> Keep <code>RAZORPAY_KEY_SECRET</code> and{" "}
             <code>RAZORPAY_WEBHOOK_SECRET</code> strictly inside server/Supabase Edge Function
             secrets, never in browser code. Webhook URL:{" "}
-            <code>https://fishverse-aqua-marketplace.vercel.app/api/razorpay/webhook</code>
+            <code>https://fissofish.vercel.app/api/razorpay/webhook</code>
           </div>
         </div>
 

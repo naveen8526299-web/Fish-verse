@@ -305,7 +305,7 @@ export const PRICING_PLANS: SubscriptionPlan[] = [
     priceMonthlyINR: 499,
     tagline: "Essential digital storefront & catalog for single-location seafood shops.",
     features: [
-      "Unique QR storefront (fishverse.com/s/your-shop)",
+      "Unique QR storefront (fissofish.vercel.app/s/your-shop)",
       "Shop profile, timings & branding",
       "Live seafood catalog with stock badges",
       "Weight-based pricing (250g, 500g, 1kg, custom)",
@@ -323,7 +323,7 @@ export const PRICING_PLANS: SubscriptionPlan[] = [
       "Everything in Starter",
       "Real-time inventory & low-stock alerts",
       "Order management + final-weight approval flow",
-      "1 connected FISHVERSE TV digital signage screen",
+      "1 connected Fisso TV digital signage screen",
       "Advertisement scheduling & limited AI ad credits",
       "Advanced revenue vs enquiry analytics",
     ],

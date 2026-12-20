@@ -356,7 +356,7 @@ export async function executeProviderBooking(params: {
   let usedLiveApi = false;
   let apiMessage: string | undefined;
   let externalBookingId = `${activeProvider.slice(0, 3)}-${Math.floor(100000 + Math.random() * 899999)}`;
-  let liveTrackingUrl = `https://fishverse-aqua-marketplace.vercel.app/track/${encodeURIComponent(
+  let liveTrackingUrl = `https://fissofish.vercel.app/track/${encodeURIComponent(
     order.invoiceNumber
   )}`;
   let liveFareINR = matchedQuote.fareINR;

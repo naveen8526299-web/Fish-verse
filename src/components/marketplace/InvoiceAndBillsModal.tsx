@@ -323,7 +323,7 @@ export function printOrDownloadBill(order: MarketplaceOrder, shop?: MarketplaceS
       </div>
 
       <p style="margin-top:28px;font-size:11px;color:#64748b;text-align:center;">
-        Powered by FISHVERSE Aqua Marketplace • fishverse-aqua-marketplace.vercel.app
+        Powered by Fisso • fissofish.vercel.app
       </p>
       <script>window.onload = function(){ window.print(); };</script>
     </body>
