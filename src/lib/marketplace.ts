@@ -4,6 +4,10 @@ import crypto from "node:crypto";
 import { getDataPath } from "./data-dir";
 import { FishLibraryItem, MarketplaceState } from "./marketplace-types";
 import {
+  computeShopAvailability,
+  DEFAULT_OPERATING_HOURS,
+} from "./shop-availability";
+import {
   isNeonConfigured,
   mutateNeonMarketplaceState,
   readNeonMarketplaceState,
@@ -1048,6 +1052,18 @@ function normalizeMarketplace(parsed: MarketplaceState): MarketplaceState {
       isSample: false,
       isDemo: false,
       status: s.status ?? ("active" as const),
+      openMode: s.openMode ?? (s.isOpen === false ? "force_closed" : "auto"),
+      autoReopenAt: s.autoReopenAt ?? null,
+      closedReason: s.closedReason ?? null,
+      operatingHours: s.operatingHours ?? DEFAULT_OPERATING_HOURS,
+      isOpen: computeShopAvailability({
+        status: s.status ?? "active",
+        isOpen: s.isOpen ?? true,
+        openMode: s.openMode ?? (s.isOpen === false ? "force_closed" : "auto"),
+        autoReopenAt: s.autoReopenAt ?? null,
+        closedReason: s.closedReason ?? null,
+        operatingHours: s.operatingHours ?? DEFAULT_OPERATING_HOURS,
+      }).isOpen,
       upiPayeeName: s.upiPayeeName ?? s.name,
       upiEnabled: s.upiEnabled ?? true,
       razorpayEnabled: s.razorpayEnabled ?? false,

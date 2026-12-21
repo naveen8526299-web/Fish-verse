@@ -41,6 +41,16 @@ import {
   syncNeonOrderAndCustomer,
 } from "@/lib/neon-db";
 import {
+  computeShopAvailability,
+  DEFAULT_OPERATING_HOURS,
+  summarizeOperatingHours,
+  validateOperatingHours,
+  type OperatingHours,
+  type ShopOpenMode,
+  type ShopStatusLog,
+} from "@/lib/shop-availability";
+import { raiseSecurityAlert } from "@/lib/admin-auth";
+import {
   attachCustomerSessionCookie,
   doesOrderBelongToCustomer,
   filterAddressesForCustomer,
@@ -99,6 +109,9 @@ export async function GET(request: Request) {
         fishLibrary: state.fishLibrary.filter(
           (f) => f.status === "APPROVED" || f.submittedByShopId === sid
         ),
+        shopStatusLogs: (state.shopStatusLogs || [])
+          .filter((l) => l.shopId === sid)
+          .slice(0, 20),
       },
       { headers: { "Cache-Control": "no-store" } }
     );
@@ -304,6 +317,19 @@ export async function POST(request: Request) {
       if (isWalkIn) {
         const auth = await requireOwnerForShop(state, shop.id);
         if (!auth.ok) return auth.response;
+      } else {
+        // CRITICAL RACE-CONDITION CHECKOUT GUARD (IST)
+        const avail = computeShopAvailability(shop, new Date());
+        if (!avail.isOpen) {
+          return NextResponse.json(
+            {
+              error: `Sorry, ${shop.name} just closed or paused new orders. Please try again at ${avail.nextOpenLabel} or choose another open FissoFish shop.`,
+              code: "SHOP_CLOSED",
+              nextOpenLabel: avail.nextOpenLabel,
+            },
+            { status: 409 }
+          );
+        }
       }
       if (!isWalkIn && shop.rushModeUntil) {
         const untilMs = new Date(shop.rushModeUntil).getTime();
@@ -2012,6 +2038,186 @@ export async function PATCH(request: Request) {
         }),
       }));
       return NextResponse.json({ shops: saved.shops });
+    }
+
+    if (body.action === "set_shop_availability" && typeof body.shopId === "string") {
+      const shopId = String(body.shopId);
+      const auth = await requireOwnerForShop(state, shopId, ["OWNER", "MANAGER", "BILLING", "DISPATCH"]);
+      if (!auth.ok) return auth.response;
+
+      const newMode = String(body.openMode || "auto") as ShopOpenMode;
+      if (newMode !== "auto" && newMode !== "force_open" && newMode !== "force_closed") {
+        return NextResponse.json(
+          { error: "Invalid openMode: must be 'auto', 'force_open', or 'force_closed'." },
+          { status: 400 }
+        );
+      }
+
+      const targetShop = state.shops.find((s) => s.id === shopId);
+      if (!targetShop) {
+        return NextResponse.json({ error: "Shop not found." }, { status: 404 });
+      }
+      const shopStatus = targetShop.status ?? "active";
+      if (shopStatus !== "active" && newMode === "force_open") {
+        return NextResponse.json(
+          {
+            error: `Cannot open shop while status is "${shopStatus}". Wait for Admin approval.`,
+            code: "SHOP_STATUS_LOCKED",
+          },
+          { status: 403 }
+        );
+      }
+
+      const nowIso = new Date().toISOString();
+      const autoReopenAt =
+        newMode === "force_closed" && typeof body.autoReopenAt === "string" && body.autoReopenAt.trim()
+          ? body.autoReopenAt.trim()
+          : null;
+      const closedReason =
+        newMode === "force_closed" && typeof body.closedReason === "string" && body.closedReason.trim()
+          ? body.closedReason.trim().slice(0, 120)
+          : null;
+
+      const prevAvail = computeShopAvailability(targetShop, new Date());
+      const nextAvail = computeShopAvailability(
+        {
+          ...targetShop,
+          openMode: newMode,
+          autoReopenAt,
+          closedReason,
+        },
+        new Date()
+      );
+
+      const logEntry: ShopStatusLog = {
+        id: crypto.randomUUID(),
+        shopId,
+        actorUserId: auth.owner.id,
+        actorName: auth.owner.name,
+        oldMode: targetShop.openMode ?? "auto",
+        newMode,
+        isOpen: nextAvail.isOpen,
+        reason: closedReason || undefined,
+        autoReopenAt: autoReopenAt || undefined,
+        createdAt: nowIso,
+      };
+
+      const saved = await mutateMarketplace((latest) => ({
+        ...latest,
+        shops: latest.shops.map((s) =>
+          s.id !== shopId
+            ? s
+            : {
+                ...s,
+                openMode: newMode,
+                isOpen: nextAvail.isOpen,
+                autoReopenAt,
+                closedReason,
+                rushModeUntil: undefined,
+                lastStatusChangedAt: nowIso,
+                lastStatusChangedBy: auth.owner.id,
+              }
+        ),
+        shopStatusLogs: [logEntry, ...(latest.shopStatusLogs || [])].slice(0, 100),
+      }));
+
+      // Alert admin ops when an active shop closes unexpectedly during scheduled hours
+      if (shopStatus === "active" && newMode === "force_closed" && prevAvail.withinScheduledHours) {
+        await raiseSecurityAlert(
+          `Shop paused during scheduled hours: ${targetShop.name}`,
+          `${auth.owner.name} paused orders (${closedReason || "No reason specified"})${
+            autoReopenAt ? ` • Auto-reopen: ${autoReopenAt}` : " • Manual reopen"
+          }`,
+          "warning"
+        ).catch(() => {});
+      }
+
+      return NextResponse.json({
+        shops: saved.shops,
+        shopStatusLogs: (saved.shopStatusLogs || [])
+          .filter((l) => l.shopId === shopId)
+          .slice(0, 20),
+        availability: nextAvail,
+      });
+    }
+
+    if (body.action === "update_operating_hours" && typeof body.shopId === "string") {
+      const shopId = String(body.shopId);
+      const auth = await requireOwnerForShop(state, shopId, ["OWNER", "MANAGER"]);
+      if (!auth.ok) return auth.response;
+
+      const rawHours = body.operatingHours as OperatingHours | undefined;
+      if (!rawHours || typeof rawHours !== "object") {
+        return NextResponse.json({ error: "Operating hours object is required." }, { status: 400 });
+      }
+      const normalizedHours: OperatingHours = {
+        ...DEFAULT_OPERATING_HOURS,
+        ...rawHours,
+        timezone: "Asia/Kolkata",
+      };
+      const validationErr = validateOperatingHours(normalizedHours);
+      if (validationErr) {
+        return NextResponse.json({ error: validationErr }, { status: 400 });
+      }
+
+      const targetShop = state.shops.find((s) => s.id === shopId);
+      if (!targetShop) {
+        return NextResponse.json({ error: "Shop not found." }, { status: 404 });
+      }
+
+      const nextMode: ShopOpenMode =
+        body.switchToAuto === true ? "auto" : targetShop.openMode ?? "auto";
+      const nextAvail = computeShopAvailability(
+        {
+          ...targetShop,
+          openMode: nextMode,
+          autoReopenAt: nextMode === "auto" ? null : targetShop.autoReopenAt,
+          closedReason: nextMode === "auto" ? null : targetShop.closedReason,
+          operatingHours: normalizedHours,
+        },
+        new Date()
+      );
+      const nowIso = new Date().toISOString();
+
+      const logEntry: ShopStatusLog = {
+        id: crypto.randomUUID(),
+        shopId,
+        actorUserId: auth.owner.id,
+        actorName: auth.owner.name,
+        oldMode: targetShop.openMode ?? "auto",
+        newMode: nextMode,
+        isOpen: nextAvail.isOpen,
+        reason: "Updated weekly operating hours",
+        createdAt: nowIso,
+      };
+
+      const saved = await mutateMarketplace((latest) => ({
+        ...latest,
+        shops: latest.shops.map((s) =>
+          s.id !== shopId
+            ? s
+            : {
+                ...s,
+                operatingHours: normalizedHours,
+                hours: summarizeOperatingHours(normalizedHours),
+                openMode: nextMode,
+                autoReopenAt: nextMode === "auto" ? null : s.autoReopenAt,
+                closedReason: nextMode === "auto" ? null : s.closedReason,
+                isOpen: nextAvail.isOpen,
+                lastStatusChangedAt: nowIso,
+                lastStatusChangedBy: auth.owner.id,
+              }
+        ),
+        shopStatusLogs: [logEntry, ...(latest.shopStatusLogs || [])].slice(0, 100),
+      }));
+
+      return NextResponse.json({
+        shops: saved.shops,
+        shopStatusLogs: (saved.shopStatusLogs || [])
+          .filter((l) => l.shopId === shopId)
+          .slice(0, 20),
+        availability: nextAvail,
+      });
     }
 
     return NextResponse.json({ error: "Unsupported PATCH action." }, { status: 400 });

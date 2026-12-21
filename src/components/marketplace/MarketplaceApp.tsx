@@ -40,6 +40,8 @@ import {
   LogOut,
 } from "lucide-react";
 import { OtpAuthWidget } from "@/components/auth/OtpAuthWidget";
+import { computeShopAvailability } from "@/lib/shop-availability";
+import { subscribeToShopsRealtime } from "@/lib/supabase-realtime";
 import type {
   CatchSubscription,
   CustomerSavedAddress,
@@ -494,9 +496,17 @@ export function MarketplaceApp({
     } catch {
       // Ignore
     }
+    // Live Supabase Realtime subscription on public.shops (no manual refresh needed)
+    const rtChannel = subscribeToShopsRealtime(() => {
+      void loadData(true);
+    });
+    // Tick clock every 30s so scheduled opens/auto-reopens flip automatically
+    const ticker = setInterval(() => setNowMs(Date.now()), 30000);
     return () => {
       window.removeEventListener("focus", onFocus);
       ch?.close();
+      rtChannel?.unsubscribe();
+      clearInterval(ticker);
     };
   }, [initialData, loadData, orders]);
 
@@ -509,6 +519,16 @@ export function MarketplaceApp({
 
   const addOrSetCartItem = (product: MarketplaceProduct, weightGrams: number) => {
     if (!product.inStock) return;
+    const prodShop = shops.find((s) => s.id === product.shopId);
+    if (prodShop) {
+      const avail = computeShopAvailability(prodShop, new Date(nowMs));
+      if (!avail.isOpen) {
+        toast.error(
+          `${prodShop.name} is currently closed (${avail.nextOpenLabel}). Browse menu or pick an open shop.`
+        );
+        return;
+      }
+    }
     const cutStyle = getCut(product);
     const cleaningNote = cleaningNotes[product.id];
     // Keep cart single-shop cleanly like Swiggy (warn and reset if switching shops)
@@ -548,6 +568,7 @@ export function MarketplaceApp({
   const filteredShops = shops
     .map((shop) => ({
       shop,
+      avail: computeShopAvailability(shop, new Date(nowMs)),
       ...calculateEtaAndFee(shop, location.lat, location.lng),
       shopOffer: offers.find((o) => o.shopId === shop.id && o.active),
     }))
@@ -580,9 +601,11 @@ export function MarketplaceApp({
       return true;
     })
     .sort((a, b) => {
+      // Always sort OPEN shops first, followed by CLOSED shops at the bottom
+      if (a.avail.isOpen !== b.avail.isOpen) return a.avail.isOpen ? -1 : 1;
       if (shopFilter === "Fastest Delivery") return a.etaMins - b.etaMins;
       if (locationSortByNearest) return a.distanceKm - b.distanceKm;
-      return 0;
+      return b.shop.rating - a.shop.rating;
     });
 
   // Filter fish menu items (for active shop or global search/category view)
@@ -1178,13 +1201,16 @@ export function MarketplaceApp({
               </div>
             ) : (
               <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-                {filteredShops.map(({ shop, distanceKm, etaMins, outOfZone, shopOffer }, idx) => {
+                {filteredShops.map(({ shop, avail, distanceKm, etaMins, outOfZone, shopOffer }, idx) => {
                   const canDeliver = shop.deliveryEnabled !== false;
                   const isLcpShop = idx < 4;
+                  const isShopClosed = !avail.isOpen;
                   return (
                     <div
                       key={shop.id}
-                      className="group overflow-hidden rounded-3xl bg-white ring-1 ring-slate-200/90 shadow-sm hover:shadow-xl transition-all flex flex-col justify-between"
+                      className={`group overflow-hidden rounded-3xl bg-white ring-1 shadow-sm hover:shadow-xl transition-all flex flex-col justify-between ${
+                        isShopClosed ? "ring-rose-200/80" : "ring-slate-200/90"
+                      }`}
                     >
                       <div
                         onClick={() => setSelectedShopId(shop.id)}
@@ -1199,10 +1225,28 @@ export function MarketplaceApp({
                             fetchPriority={idx === 0 ? "high" : undefined}
                             loading={isLcpShop ? undefined : "lazy"}
                             sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 310px"
-                            className="object-cover transition-transform duration-500 group-hover:scale-105"
+                            className={`object-cover transition-transform duration-500 group-hover:scale-105 ${
+                              isShopClosed ? "grayscale opacity-65" : ""
+                            }`}
                           />
-                          <div className="absolute inset-0 bg-gradient-to-t from-[#0F2942]/90 via-transparent to-transparent" />
-                          {shopOffer && (
+                          <div className={`absolute inset-0 ${isShopClosed ? "bg-[#031628]/55" : "bg-gradient-to-t from-[#0F2942]/90 via-transparent to-transparent"}`} />
+                          {isShopClosed && (
+                            <div className="absolute inset-0 flex flex-col items-center justify-center p-3 text-center gap-1.5">
+                              <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-600 px-3.5 py-1 text-xs font-extrabold tracking-wide text-white shadow-lg">
+                                <span className="h-2 w-2 rounded-full bg-white" />
+                                CLOSED
+                              </span>
+                              <span className="rounded-full bg-[#031628]/90 px-3 py-0.5 text-[11px] font-bold text-white shadow">
+                                {avail.reopensInLabel || avail.nextOpenLabel}
+                              </span>
+                              {avail.reason && (
+                                <span className="rounded-full bg-white/90 px-2.5 py-0.5 text-[10px] font-bold text-rose-800">
+                                  {avail.reason}
+                                </span>
+                              )}
+                            </div>
+                          )}
+                          {shopOffer && !isShopClosed && (
                             <span className="absolute bottom-3 left-3 rounded-lg bg-[#C2410C] px-2.5 py-1 text-[11px] font-extrabold text-white shadow">
                               {shopOffer.title}
                             </span>
@@ -1219,26 +1263,28 @@ export function MarketplaceApp({
                               </span>
                             )}
                           </div>
-                          <span
-                            className={`absolute top-3 right-3 inline-flex items-center gap-1 rounded-full bg-white/95 px-2.5 py-0.5 text-[10px] font-bold shadow ${
-                              !canDeliver
-                                ? "text-[#0F2942]"
-                                : outOfZone
-                                ? "text-rose-700"
-                                : "text-[#15803D]"
-                            }`}
-                          >
+                          {!isShopClosed && (
                             <span
-                              className={`h-1.5 w-1.5 rounded-full ${
+                              className={`absolute top-3 right-3 inline-flex items-center gap-1 rounded-full bg-white/95 px-2.5 py-0.5 text-[10px] font-bold shadow ${
                                 !canDeliver
-                                  ? "bg-[#C2410C]"
+                                  ? "text-[#0F2942]"
                                   : outOfZone
-                                  ? "bg-rose-700"
-                                  : "bg-[#15803D]"
+                                  ? "text-rose-700"
+                                  : "text-[#15803D]"
                               }`}
-                            />
-                            {!canDeliver ? t.pickupOnly : outOfZone ? "Outside Zone" : t.openNow}
-                          </span>
+                            >
+                              <span
+                                className={`h-1.5 w-1.5 rounded-full ${
+                                  !canDeliver
+                                    ? "bg-[#C2410C]"
+                                    : outOfZone
+                                    ? "bg-rose-700"
+                                    : "bg-[#15803D]"
+                                }`}
+                              />
+                              {!canDeliver ? t.pickupOnly : outOfZone ? "Outside Zone" : t.openNow}
+                            </span>
+                          )}
                         </div>
 
                         <div className="p-4 space-y-2">
@@ -1318,7 +1364,28 @@ export function MarketplaceApp({
         {/* E. SWIGGY-STYLE FISH PRODUCT MENU TILES (Shop View or Global Menu) */}
         <section id="fish-menu" className="space-y-5">
           {activeShop ? (
-            <div className="rounded-3xl bg-white p-5 sm:p-6 ring-1 ring-slate-200 shadow-sm space-y-4">
+            (() => {
+              const activeAvail = computeShopAvailability(activeShop, new Date(nowMs));
+              return (
+                <>
+                  {!activeAvail.isOpen && (
+                    <div
+                      role="status"
+                      className="sticky top-[74px] z-20 rounded-2xl bg-rose-600 text-white px-4 py-3 shadow-lg flex flex-wrap items-center justify-between gap-2"
+                    >
+                      <div className="flex items-center gap-2 text-sm font-extrabold">
+                        <Clock className="h-4 w-4 shrink-0" />
+                        <span>
+                          This shop is currently closed · {activeAvail.reopensInLabel || activeAvail.nextOpenLabel}
+                          {activeAvail.reason ? ` (${activeAvail.reason})` : ""}
+                        </span>
+                      </div>
+                      <span className="rounded-full bg-white/20 px-3 py-1 text-xs font-bold">
+                        Browsing only
+                      </span>
+                    </div>
+                  )}
+                  <div className="rounded-3xl bg-white p-5 sm:p-6 ring-1 ring-slate-200 shadow-sm space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <button
                   type="button"
@@ -1367,6 +1434,9 @@ export function MarketplaceApp({
                 </div>
               </div>
             </div>
+                </>
+              );
+            })()
           ) : (
             <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
               <div>
@@ -1445,7 +1515,9 @@ export function MarketplaceApp({
                 const cutStyle = getCut(product);
                 const inCart = getCartEntry(product.id, cutStyle);
                 const shop = shops.find((s) => s.id === product.shopId);
-                const showWeightPicker = weightPickerProductId === product.id;
+                const prodShopAvail = shop ? computeShopAvailability(shop, new Date(nowMs)) : null;
+                const isProdShopClosed = Boolean(prodShopAvail && !prodShopAvail.isOpen);
+                const showWeightPicker = weightPickerProductId === product.id && !isProdShopClosed;
 
                 return (
                   <div
@@ -1643,7 +1715,15 @@ export function MarketplaceApp({
                     </div>
 
                     <div className="-mt-5 relative z-10">
-                      {!product.inStock ? (
+                      {isProdShopClosed ? (
+                        <button
+                          type="button"
+                          disabled
+                          className="min-h-[44px] rounded-xl bg-slate-200 px-3.5 py-2 text-[11px] font-extrabold text-slate-600 shadow ring-1 ring-slate-300 cursor-not-allowed"
+                        >
+                          Currently Closed
+                        </button>
+                      ) : !product.inStock ? (
                         <button
                           type="button"
                           onClick={() => {
@@ -2132,6 +2212,7 @@ export function MarketplaceApp({
         }}
         resumePaymentOrder={resumePaymentOrder}
         onClearResumePayment={() => setResumePaymentOrder(null)}
+        onShopClosedRefresh={() => void loadData(true)}
       />
 
       <MyBillsModal

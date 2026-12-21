@@ -102,6 +102,17 @@ import {
   OwnerRepeatCustomersTab,
 } from "./OwnerOrdersAnalyticsAndRepeats";
 import { OwnerMessagingHub } from "./OwnerMessagingHub";
+import {
+  CloseShopModal,
+  OwnerOperatingHoursTab,
+  ShopPausedBanner,
+  ShopStatusHeaderSwitch,
+} from "./ShopAvailabilityControls";
+import type {
+  OperatingHours,
+  ShopOpenMode,
+  ShopStatusLog,
+} from "@/lib/shop-availability";
 
 interface OwnerUser {
   id: string;
@@ -122,7 +133,7 @@ type OrdersSubTab =
   | "delivery"
   | "profit"
   | "leads";
-type ShopSubTab = "location" | "payments" | "team" | "offers" | "poster" | "messaging";
+type ShopSubTab = "location" | "hours" | "payments" | "team" | "offers" | "poster" | "messaging";
 type PosterTemplate = "ocean_blue" | "coral_flash" | "golden_feast";
 
 const PRESET_PHOTOS = [
@@ -208,6 +219,9 @@ export function OwnerPortalClient() {
   const [audioDingOn, setAudioDingOn] = useState(true);
   const audioDingRef = useRef(true);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [shopStatusLogs, setShopStatusLogs] = useState<ShopStatusLog[]>([]);
+  const [closeModalOpen, setCloseModalOpen] = useState(false);
+  const [statusBusy, setStatusBusy] = useState(false);
   const prevOrderCountRef = useRef<number | null>(null);
   const [invoiceOrder, setInvoiceOrder] = useState<MarketplaceOrder | null>(null);
   const [creatingLinkOrderId, setCreatingLinkOrderId] = useState<string | null>(null);
@@ -277,6 +291,7 @@ export function OwnerPortalClient() {
       setWholesaleBatches(data.wholesaleBatches || []);
       setFreshnessClaims(data.freshnessClaims || []);
       setBulkInquiries(data.bulkInquiries || []);
+      if (Array.isArray(data.shopStatusLogs)) setShopStatusLogs(data.shopStatusLogs);
       setNowMs(Date.now());
 
       const nextCount = Array.isArray(data.orders) ? data.orders.length : 0;
@@ -656,6 +671,94 @@ export function OwnerPortalClient() {
   const ringingOrders = newOrders.filter((o) => !silencedOrderIds.includes(o.id));
   const todaysSales = todaysOrders.reduce((s, o) => s + o.grandTotal, 0);
   const topCatch = myProducts[0]?.name ?? "Fresh Catch";
+
+  const updateShopAvailability = async (
+    openMode: ShopOpenMode,
+    options?: { autoReopenAt?: string | null; closedReason?: string | null }
+  ) => {
+    if (!myShop) return;
+    const prevShops = shops;
+    setStatusBusy(true);
+    // Optimistic UI (no localStorage fallback)
+    setShops((cur) =>
+      cur.map((s) =>
+        s.id !== myShop.id
+          ? s
+          : {
+              ...s,
+              openMode,
+              isOpen: openMode === "force_open" ? true : openMode === "force_closed" ? false : s.isOpen,
+              autoReopenAt: openMode === "force_closed" ? options?.autoReopenAt ?? null : null,
+              closedReason: openMode === "force_closed" ? options?.closedReason ?? null : null,
+            }
+      )
+    );
+    try {
+      const res = await fetch("/api/marketplace", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "set_shop_availability",
+          shopId: myShop.id,
+          openMode,
+          autoReopenAt: options?.autoReopenAt ?? null,
+          closedReason: options?.closedReason ?? null,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setShops(prevShops);
+        toast.error(data.error || "Could not update shop availability. Reverted.");
+        return;
+      }
+      setShops(data.shops);
+      if (Array.isArray(data.shopStatusLogs)) setShopStatusLogs(data.shopStatusLogs);
+      setCloseModalOpen(false);
+      notifyStorefront();
+      if (openMode === "force_open") {
+        toast.success("Shop is now OPEN and accepting FissoFish orders.");
+      } else if (openMode === "force_closed") {
+        toast.success("Shop paused. Existing orders & Walk-in POS remain active.");
+      } else {
+        toast.success("Shop switched to Auto daily schedule (IST).");
+      }
+    } catch {
+      setShops(prevShops);
+      toast.error("Network error updating shop status. Reverted.");
+    } finally {
+      setStatusBusy(false);
+    }
+  };
+
+  const saveOperatingHours = async (operatingHours: OperatingHours, switchToAuto: boolean) => {
+    if (!myShop) return;
+    setStatusBusy(true);
+    try {
+      const res = await fetch("/api/marketplace", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "update_operating_hours",
+          shopId: myShop.id,
+          operatingHours,
+          switchToAuto,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.error || "Could not save operating hours.");
+        return;
+      }
+      setShops(data.shops);
+      if (Array.isArray(data.shopStatusLogs)) setShopStatusLogs(data.shopStatusLogs);
+      notifyStorefront();
+      toast.success("Weekly operating hours saved (IST)!");
+    } catch {
+      toast.error("Network error saving operating hours.");
+    } finally {
+      setStatusBusy(false);
+    }
+  };
 
   const handleToggleRushMode = async () => {
     if (!myShop) return;
@@ -1140,6 +1243,15 @@ export function OwnerPortalClient() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {/* Swiggy Partner–Style Prominent Shop OPEN / CLOSED Switch */}
+            <ShopStatusHeaderSwitch
+              shop={myShop}
+              busy={statusBusy}
+              nowMs={nowMs}
+              onToggleOpen={() => void updateShopAvailability("force_open")}
+              onRequestClose={() => setCloseModalOpen(true)}
+            />
+
             {/* Large Language Switch */}
             <button
               type="button"
@@ -1185,6 +1297,13 @@ export function OwnerPortalClient() {
       </header>
 
       <main className="mx-auto max-w-7xl px-4 py-5 sm:px-6 space-y-6">
+        <ShopPausedBanner
+          shop={myShop}
+          busy={statusBusy}
+          nowMs={nowMs}
+          onReopen={() => void updateShopAvailability("force_open")}
+          onSwitchAuto={() => void updateShopAvailability("auto")}
+        />
         {/* PERSISTENT RINGING NEW ORDER ALERT BANNER (STAYS UNTIL ACCEPTED OR SILENCED) */}
         {ringingOrders.length > 0 && (
           <div
@@ -2211,6 +2330,7 @@ export function OwnerPortalClient() {
               {(
                 [
                   { id: "location", label: "Location & Shop Details", icon: MapPin },
+                  { id: "hours", label: "Operating Hours", icon: Clock },
                   { id: "payments", label: "UPI QR & Payments", icon: Wallet },
                   { id: "team", label: `Staff & Team (${staffMembers.length})`, icon: Users },
                   { id: "offers", label: "Offers", icon: Tag },
@@ -2244,6 +2364,16 @@ export function OwnerPortalClient() {
                 setCustomDraft={setCustomDraft}
                 onSave={saveShopCustomizer}
                 lang={lang}
+              />
+            )}
+
+            {shopSub === "hours" && (
+              <OwnerOperatingHoursTab
+                shop={myShop}
+                logs={shopStatusLogs}
+                saving={statusBusy}
+                onSaveHours={saveOperatingHours}
+                onChangeMode={(mode) => updateShopAvailability(mode)}
               />
             )}
 
@@ -2580,6 +2710,15 @@ export function OwnerPortalClient() {
         existingBooking={myBookings.find((b) => b.orderId === dispatchModalOrder?.id)}
         onClose={() => setDispatchModalOrder(null)}
         onUpdated={() => loadMarketplace(myShop?.id)}
+      />
+      <CloseShopModal
+        open={closeModalOpen}
+        shop={myShop}
+        busy={statusBusy}
+        onClose={() => setCloseModalOpen(false)}
+        onConfirmClose={({ autoReopenAt, closedReason }) =>
+          void updateShopAvailability("force_closed", { autoReopenAt, closedReason })
+        }
       />
       <MorningCatchBroadcastModal
         open={broadcastOpen}

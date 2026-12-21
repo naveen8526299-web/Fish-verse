@@ -40,6 +40,7 @@ import {
 } from "@/lib/marketplace-types";
 import type { SelectedLocation } from "./LocationPickerModal";
 import { type AppLang, UI_TEXT } from "@/lib/i18n";
+import { computeShopAvailability } from "@/lib/shop-availability";
 import { UpiQrCodeImage } from "./UpiQrCodeImage";
 import { formatCustomerToShopWhatsAppUrl } from "./InvoiceAndBillsModal";
 
@@ -123,6 +124,7 @@ export function CartAndCheckoutDrawer({
   onOrderCreated,
   resumePaymentOrder,
   onClearResumePayment,
+  onShopClosedRefresh,
 }: {
   open: boolean;
   onClose: () => void;
@@ -144,6 +146,7 @@ export function CartAndCheckoutDrawer({
   onOrderCreated: (order: MarketplaceOrder) => void;
   resumePaymentOrder?: MarketplaceOrder | null;
   onClearResumePayment?: () => void;
+  onShopClosedRefresh?: () => void;
 }) {
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
@@ -509,6 +512,9 @@ export function CartAndCheckoutDrawer({
       });
       const data = await res.json();
       if (!res.ok) {
+        if (data.code === "SHOP_CLOSED") {
+          onShopClosedRefresh?.();
+        }
         toast.error(data.error || "Could not place order.");
         return;
       }
@@ -1496,8 +1502,16 @@ export function CartAndCheckoutDrawer({
               )}
             </div>
 
-            {cart.length > 0 && (
+            {cart.length > 0 && (() => {
+              const shopAvail = shop ? computeShopAvailability(shop) : null;
+              const isShopClosed = Boolean(shopAvail && !shopAvail.isOpen);
+              return (
               <div className="bg-white border-t border-slate-200 p-4 space-y-2 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+                {isShopClosed && (
+                  <div className="rounded-xl bg-rose-50 px-3 py-2 text-xs font-extrabold text-rose-800 ring-1 ring-rose-300 text-center">
+                    {shop?.name} is currently closed · {shopAvail?.nextOpenLabel}
+                  </div>
+                )}
                 {reviewStep ? (
                   <div className="space-y-2">
                     <p className="text-center text-[11px] text-slate-500">
@@ -1521,22 +1535,28 @@ export function CartAndCheckoutDrawer({
                       </button>
                       <button
                         type="button"
-                        disabled={submitting || (effectiveOrderType === "Delivery" && etaInfo.outOfZone)}
+                        disabled={submitting || isShopClosed || (effectiveOrderType === "Delivery" && etaInfo.outOfZone)}
                         onClick={() => {
                           setReviewStep(false);
                           void handleCheckout();
                         }}
-                        className="flex-1 min-h-[44px] flex items-center justify-center gap-2 rounded-2xl bg-[#16A34A] hover:bg-emerald-700 disabled:opacity-50 py-3 text-sm font-extrabold text-white shadow-lg cursor-pointer"
+                        className="flex-1 min-h-[44px] flex items-center justify-center gap-2 rounded-2xl bg-[#16A34A] hover:bg-emerald-700 disabled:bg-slate-300 disabled:text-slate-600 disabled:cursor-not-allowed py-3 text-sm font-extrabold text-white shadow-lg cursor-pointer"
                       >
-                        <span>{submitting ? "Saving Order..." : `${t.confirmPlaceOrder} • ₹${grandTotal}`}</span>
-                        <ArrowRight className="h-4 w-4" />
+                        <span>
+                          {isShopClosed
+                            ? "Currently Closed"
+                            : submitting
+                            ? "Saving Order..."
+                            : `${t.confirmPlaceOrder} • ₹${grandTotal}`}
+                        </span>
+                        {!isShopClosed && <ArrowRight className="h-4 w-4" />}
                       </button>
                     </div>
                   </div>
                 ) : (
                   <button
                     type="button"
-                    disabled={submitting || (effectiveOrderType === "Delivery" && etaInfo.outOfZone)}
+                    disabled={submitting || isShopClosed || (effectiveOrderType === "Delivery" && etaInfo.outOfZone)}
                     onClick={() => {
                       if (!validName || !validPhoneDigits || !validAltDigits || !validDeliveryAddress) {
                         void handleCheckout();
@@ -1544,14 +1564,17 @@ export function CartAndCheckoutDrawer({
                       }
                       setReviewStep(true);
                     }}
-                    className="w-full min-h-[44px] flex items-center justify-center gap-2 rounded-2xl bg-[#C2410C] hover:bg-[#9A3412] disabled:opacity-50 py-3.5 text-sm font-extrabold text-white shadow-lg transition-colors cursor-pointer"
+                    className="w-full min-h-[44px] flex items-center justify-center gap-2 rounded-2xl bg-[#C2410C] hover:bg-[#9A3412] disabled:bg-slate-300 disabled:text-slate-600 disabled:cursor-not-allowed py-3.5 text-sm font-extrabold text-white shadow-lg transition-colors cursor-pointer"
                   >
-                    <span>{t.proceedToReview} (₹{grandTotal})</span>
-                    <ArrowRight className="h-4 w-4" />
+                    <span>
+                      {isShopClosed ? "Currently Closed" : `${t.proceedToReview} (₹${grandTotal})`}
+                    </span>
+                    {!isShopClosed && <ArrowRight className="h-4 w-4" />}
                   </button>
                 )}
               </div>
-            )}
+              );
+            })()}
           </div>
         </div>
       )}

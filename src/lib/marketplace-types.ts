@@ -1,3 +1,5 @@
+import type { OperatingHours, ShopOpenMode, ShopStatusLog } from "./shop-availability";
+
 export type WaterType = "DAM FISH" | "SEA FISH";
 export type SpecialistType = "dam" | "sea" | "both";
 export type DiscountType = "percent" | "flat" | "free_delivery";
@@ -198,11 +200,17 @@ export interface MarketplaceShop {
   accentColor: string;
   hours: string;
   isOpen: boolean;
+  openMode?: ShopOpenMode;
+  autoReopenAt?: string | null;
+  closedReason?: string | null;
+  operatingHours?: OperatingHours;
+  lastStatusChangedAt?: string;
+  lastStatusChangedBy?: string;
   deliveryEnabled?: boolean;
   isVerified?: boolean;
   isSample?: boolean;
   isDemo?: boolean;
-  status?: "pending" | "active" | "rejected";
+  status?: "pending" | "active" | "suspended" | "rejected";
   rushModeUntil?: string;
   hourlySlotCap: number;
   rating: number;
@@ -455,6 +463,7 @@ export interface MarketplaceState {
   subscriptions: CatchSubscription[];
   stockAlerts: StockAlertRequest[];
   fishLibrary: FishLibraryItem[];
+  shopStatusLogs?: ShopStatusLog[];
 }
 
 export interface CustomerPrefs {

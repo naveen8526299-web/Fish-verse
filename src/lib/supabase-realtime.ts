@@ -1,6 +1,29 @@
 import { getSupabaseClient } from "@/integrations/supabase/client";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 
+export function subscribeToShopsRealtime(
+  onChange: (payload: { eventType: string; new: Record<string, unknown> }) => void
+): RealtimeChannel | null {
+  const client = getSupabaseClient();
+  if (!client) return null;
+  return client
+    .channel("public-shops-availability")
+    .on(
+      "postgres_changes",
+      {
+        event: "*",
+        schema: "public",
+        table: "shops",
+      },
+      (payload) =>
+        onChange({
+          eventType: payload.eventType,
+          new: (payload.new || {}) as Record<string, unknown>,
+        })
+    )
+    .subscribe();
+}
+
 export function subscribeToShopProducts(
   shopId: string,
   onChange: () => void
