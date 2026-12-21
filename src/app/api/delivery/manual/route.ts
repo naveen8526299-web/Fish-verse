@@ -72,7 +72,7 @@ export async function POST(request: Request) {
         existing?.externalBookingId || `MAN-${Math.floor(100000 + Math.random() * 899999)}`,
       liveTrackingUrl:
         String(body.liveTrackingUrl || "").trim() ||
-        `https://fissofish.vercel.app/track/${encodeURIComponent(order.invoiceNumber)}`,
+        `https://fissofish.in/track/${encodeURIComponent(order.invoiceNumber)}`,
       sealedParcelPhotoUrl: body.sealedParcelPhotoUrl || order.sealedParcelPhotoUrl,
       bookedAt: existing?.bookedAt || new Date().toISOString(),
     };

@@ -303,7 +303,7 @@ export function OwnerMessagingHub({ shop }: { shop: MarketplaceShop | undefined 
             type="button"
             onClick={() =>
               copyText(
-                `${message.replace(/\{\{name\}\}/gi, "Customer")}\n${couponCode ? `Use Code: ${couponCode}\n` : ""}Order fresh: https://fissofish.vercel.app${shop ? `/s/${shop.slug}` : ""}`,
+                `${message.replace(/\{\{name\}\}/gi, "Customer")}\n${couponCode ? `Use Code: ${couponCode}\n` : ""}Order fresh: https://fissofish.in${shop ? `/s/${shop.slug}` : ""}`,
                 "WhatsApp Broadcast Ad"
               )
             }
@@ -391,13 +391,13 @@ export function OwnerMessagingHub({ shop }: { shop: MarketplaceShop | undefined 
             ))}
             <div className="pt-2 flex items-center justify-between gap-2">
               <span className="text-[11px] text-slate-300 truncate">
-                Webhook: {status?.webhookUrl || "https://fissofish.vercel.app/api/messaging/webhook"}
+                Webhook: {status?.webhookUrl || "https://fissofish.in/api/messaging/webhook"}
               </span>
               <button
                 type="button"
                 onClick={() =>
                   copyText(
-                    status?.webhookUrl || "https://fissofish.vercel.app/api/messaging/webhook",
+                    status?.webhookUrl || "https://fissofish.in/api/messaging/webhook",
                     "Meta Webhook URL"
                   )
                 }

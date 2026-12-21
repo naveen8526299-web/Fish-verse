@@ -69,7 +69,7 @@ export const LEGAL_COMPLIANCE_DEFAULTS: LegalComplianceSettings = {
   cookieRetentionDays: 180,
   dpbPortalUrl: "https://dpbi.gov.in",
   nchUrl: "https://consumerhelpline.gov.in",
-  websiteUrl: "https://fissofish.vercel.app",
+  websiteUrl: "https://fissofish.in",
 };
 
 export interface LegalSection {

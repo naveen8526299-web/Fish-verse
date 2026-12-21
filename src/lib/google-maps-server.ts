@@ -328,7 +328,7 @@ export async function resolveGoogleMapsLinkServer(rawInput: string): Promise<{
         redirect: "manual",
         headers: {
           "User-Agent":
-            "Mozilla/5.0 (compatible; Fisso/1.0; +https://fissofish.vercel.app)",
+            "Mozilla/5.0 (compatible; Fisso/1.0; +https://fissofish.in)",
         },
         signal: AbortSignal.timeout(6000),
       });

@@ -273,7 +273,7 @@ export function InstallAppModal({
               </p>
               <ol className="list-decimal list-inside space-y-1.5 text-slate-700">
                 <li>
-                  Open <strong>fissofish.vercel.app</strong> in{" "}
+                  Open <strong>fissofish.in</strong> in{" "}
                   <strong>Google Chrome</strong> on Android.
                 </li>
                 <li>

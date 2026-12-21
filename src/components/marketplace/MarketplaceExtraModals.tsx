@@ -14,7 +14,7 @@ export function WalletReferralModal({
 }) {
   if (!open) return null;
   const referralCode = "FISH-9840";
-  const shareMsg = `Order chemical-free Dam & Sea fish delivered chilled in 30 mins on Fisso! Use my referral code ${referralCode} to get ₹50 OFF on ₹499+: https://fissofish.vercel.app`;
+  const shareMsg = `Order chemical-free Dam & Sea fish delivered chilled in 30 mins on Fisso! Use my referral code ${referralCode} to get ₹50 OFF on ₹499+: https://fissofish.in`;
 
   return (
     <div

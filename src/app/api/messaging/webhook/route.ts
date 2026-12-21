@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 /**
  * Official Meta WhatsApp Cloud API Webhook Verification & Delivery Receipts.
  * Configure in Meta Developer Console -> WhatsApp -> Configuration:
- *   Callback URL: https://fissofish.vercel.app/api/messaging/webhook
+ *   Callback URL: https://fissofish.in/api/messaging/webhook
  *   Verify Token: same value as WHATSAPP_VERIFY_TOKEN in Vercel Environment Variables
  */
 export async function GET(request: Request) {

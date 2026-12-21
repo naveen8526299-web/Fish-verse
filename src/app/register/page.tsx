@@ -65,7 +65,7 @@ export default function RegisterPage() {
                   Your shop record and owner session have been saved to Neon Postgres. Share your customer storefront link:
                 </p>
                 <div className="rounded-xl bg-[#061526] p-3 font-mono text-xs text-[#29D9F2]">
-                  https://fissofish.vercel.app/s/{createdShop.slug}
+                  https://fissofish.in/s/{createdShop.slug}
                 </div>
                 <div className="flex flex-wrap gap-3">
                   <Link

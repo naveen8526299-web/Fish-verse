@@ -49,7 +49,7 @@ export async function ensureLegalSchema(): Promise<void> {
           cookie_retention_days INT NOT NULL DEFAULT 180,
           dpb_portal_url TEXT NOT NULL DEFAULT 'https://dpbi.gov.in',
           nch_url TEXT NOT NULL DEFAULT 'https://consumerhelpline.gov.in',
-          website_url TEXT NOT NULL DEFAULT 'https://fissofish.vercel.app',
+          website_url TEXT NOT NULL DEFAULT 'https://fissofish.in',
           updated_by TEXT,
           updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         )
@@ -59,6 +59,7 @@ export async function ensureLegalSchema(): Promise<void> {
       await sql`ALTER TABLE legal_compliance_settings ADD COLUMN IF NOT EXISTS platform_escalation_whatsapp TEXT NOT NULL DEFAULT '9363228912'`;
       await sql`ALTER TABLE legal_compliance_settings ADD COLUMN IF NOT EXISTS platform_escalation_hours TEXT NOT NULL DEFAULT '8:00 AM – 9:00 PM IST'`;
       await sql`UPDATE legal_compliance_settings SET grievance_officer_phone = '9363228912' WHERE id = 'default' AND (grievance_officer_phone IS NULL OR trim(grievance_officer_phone) = '')`;
+      await sql`UPDATE legal_compliance_settings SET website_url = 'https://fissofish.in' WHERE id = 'default' AND website_url = 'https://fissofish.vercel.app'`;
 
       await sql`
         CREATE TABLE IF NOT EXISTS legal_documents (

@@ -305,7 +305,7 @@ export const PRICING_PLANS: SubscriptionPlan[] = [
     priceMonthlyINR: 499,
     tagline: "Essential digital storefront & catalog for single-location seafood shops.",
     features: [
-      "Unique QR storefront (fissofish.vercel.app/s/your-shop)",
+      "Unique QR storefront (fissofish.in/s/your-shop)",
       "Shop profile, timings & branding",
       "Live seafood catalog with stock badges",
       "Weight-based pricing (250g, 500g, 1kg, custom)",

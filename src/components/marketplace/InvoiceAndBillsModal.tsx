@@ -348,10 +348,10 @@ export function printOrDownloadBill(order: MarketplaceOrder, shop?: MarketplaceS
         Shop Care (${order.shopName}): ${order.shopCarePhoneSnapshot || shop?.customerCarePhone || shop?.phone || ""}
       </p>
       <p style="margin-top:6px;font-size:11px;color:#b91c1c;text-align:center;font-weight:700;">
-        Big Issue / Grievance Helpline (FissoFish): +91 ${order.platformEscalationPhoneSnapshot || "9363228912"} • fissofish.vercel.app/grievance
+        Big Issue / Grievance Helpline (FissoFish): +91 ${order.platformEscalationPhoneSnapshot || "9363228912"} • fissofish.in/grievance
       </p>
       <p style="margin-top:8px;font-size:10px;color:#64748b;text-align:center;">
-        Powered by FissoFish (VABNEX Innovations) • fissofish.vercel.app
+        Powered by FissoFish (VABNEX Innovations) • fissofish.in
       </p>
       <script>window.onload = function(){ window.print(); };</script>
     </body>

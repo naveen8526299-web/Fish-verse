@@ -575,7 +575,7 @@ export const DEFAULT_LOCATION = {
   lng: 76.96777,
 } as const;
 
-export const LIVE_SITE_URL = "https://fissofish.vercel.app";
+export const LIVE_SITE_URL = "https://fissofish.in";
 
 export const CART_UPSELL_ADDONS = [
   { id: "addon-masala", name: "Homemade Fish Fry Masala (100g)", price: 40 },
