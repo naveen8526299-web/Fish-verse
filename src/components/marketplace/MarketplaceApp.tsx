@@ -917,7 +917,7 @@ export function MarketplaceApp({
                       key={areaItem.label}
                       type="button"
                       onClick={() => applyAreaSelection(areaItem)}
-                      className="min-h-[38px] rounded-full bg-slate-100 px-3 py-1.5 text-[11px] font-bold text-[#0F2942] hover:bg-orange-50 hover:text-[#C2410C] cursor-pointer"
+                      className="min-h-[44px] rounded-full bg-slate-100 px-3 py-1.5 text-[11px] font-bold text-[#0F2942] hover:bg-orange-50 hover:text-[#C2410C] cursor-pointer"
                     >
                       {areaItem.label} ({areaItem.pincode})
                     </button>
@@ -1435,7 +1435,7 @@ export function MarketplaceApp({
                     </span>
                     <a
                       href={buildTelHref(activeShop.customerCarePhone || activeShop.phone)}
-                      className="inline-flex min-h-[36px] items-center gap-1 rounded-full bg-[#031628] px-3 text-[11px] font-bold text-white"
+                      className="inline-flex min-h-[44px] items-center gap-1 rounded-full bg-[#031628] px-3 text-[11px] font-bold text-white"
                     >
                       <Phone className="h-3 w-3" /> Call
                     </a>
@@ -1446,7 +1446,7 @@ export function MarketplaceApp({
                       )}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex min-h-[36px] items-center gap-1 rounded-full bg-[#10B981] px-3 text-[11px] font-bold text-white"
+                      className="inline-flex min-h-[44px] items-center gap-1 rounded-full bg-[#047857] px-3 text-xs font-bold text-white"
                     >
                       WhatsApp
                     </a>

@@ -101,7 +101,7 @@ export default function AdminLoginPage() {
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
                   placeholder="Naveen S"
-                  className="w-full min-h-[44px] rounded-xl bg-[#061526] px-3.5 text-sm text-white ring-1 ring-white/15 focus:outline-none focus:ring-2 focus:ring-cyan-400"
+                  className="w-full min-h-[44px] rounded-xl bg-[#061526] px-3.5 text-base sm:text-sm text-white ring-1 ring-white/15 focus:outline-none focus:ring-2 focus:ring-cyan-400"
                 />
               </div>
             )}
@@ -116,7 +116,7 @@ export default function AdminLoginPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="admin@fisso.in"
-                className="w-full min-h-[44px] rounded-xl bg-[#061526] px-3.5 text-sm text-white ring-1 ring-white/15 focus:outline-none focus:ring-2 focus:ring-cyan-400"
+                className="w-full min-h-[44px] rounded-xl bg-[#061526] px-3.5 text-base sm:text-sm text-white ring-1 ring-white/15 focus:outline-none focus:ring-2 focus:ring-cyan-400"
               />
             </div>
             <div>
@@ -131,7 +131,7 @@ export default function AdminLoginPage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
-                className="w-full min-h-[44px] rounded-xl bg-[#061526] px-3.5 text-sm text-white ring-1 ring-white/15 focus:outline-none focus:ring-2 focus:ring-cyan-400"
+                className="w-full min-h-[44px] rounded-xl bg-[#061526] px-3.5 text-base sm:text-sm text-white ring-1 ring-white/15 focus:outline-none focus:ring-2 focus:ring-cyan-400"
               />
             </div>
             <button

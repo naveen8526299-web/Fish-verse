@@ -55,7 +55,7 @@ export default function FoodSafetyPage() {
                       <h3 className="font-display text-sm font-extrabold text-[#031628]">
                         {s.name}
                       </h3>
-                      <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-extrabold text-emerald-800 shrink-0">
+                      <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-extrabold text-emerald-800 shrink-0">
                         <Star className="h-3 w-3 fill-emerald-700" /> {s.rating}
                       </span>
                     </div>
@@ -72,7 +72,7 @@ export default function FoodSafetyPage() {
                         {formatIndianPhone(s.customerCarePhone || s.phone)}
                       </a>
                       {s.customerCareHours && (
-                        <span className="text-[10px] text-slate-500">({s.customerCareHours})</span>
+                        <span className="text-xs text-slate-600">({s.customerCareHours})</span>
                       )}
                     </p>
                     <p className="flex items-center gap-1.5 font-semibold text-slate-700">

@@ -11,6 +11,7 @@ type FinTab = "plans" | "subscriptions" | "webhooks" | "refunds" | "payouts";
 
 export default function AdminFinancePage() {
   const [tab, setTab] = useState<FinTab>("plans");
+  const [editingPlan, setEditingPlan] = useState<{ id: string; price: string; trialDays: number } | null>(null);
   const [data, setData] = useState<{
     plans: Array<{ id: string; name: string; price_inr: number; billing_cycle: string; trial_days: number }>;
     subscriptions: Array<{ id: string; shop_name: string; plan_name: string; status: string; amount_inr: number; renewal_date: string; is_demo: boolean }>;
@@ -79,17 +80,48 @@ export default function AdminFinancePage() {
                       ₹{p.price_inr} <span className="text-xs text-slate-400">/ {p.billing_cycle}</span>
                     </p>
                     <p className="text-xs text-slate-400">Trial: {p.trial_days} days</p>
-                    {canWrite && (
+                    {canWrite && editingPlan?.id !== p.id && (
                       <button
                         type="button"
-                        onClick={() => {
-                          const next = prompt(`New monthly INR price for ${p.name}:`, String(p.price_inr));
-                          if (next) void mutate({ action: "update_plan", planId: p.id, priceInr: Number(next), trialDays: p.trial_days }, "Plan updated & audited.");
-                        }}
-                        className="min-h-[38px] w-full rounded-xl bg-white/10 text-xs font-bold text-white cursor-pointer"
+                        onClick={() => setEditingPlan({ id: p.id, price: String(p.price_inr), trialDays: p.trial_days })}
+                        className="min-h-[44px] w-full rounded-xl bg-white/10 text-xs font-bold text-white cursor-pointer"
                       >
                         Edit Price
                       </button>
+                    )}
+                    {canWrite && editingPlan?.id === p.id && (
+                      <div className="flex flex-wrap gap-2">
+                        <input
+                          type="number"
+                          min={0}
+                          value={editingPlan.price}
+                          onChange={(e) => setEditingPlan({ ...editingPlan, price: e.target.value })}
+                          className="flex-1 min-w-[90px] min-h-[44px] rounded-xl bg-[#061526] px-3 text-base sm:text-sm font-mono text-white ring-1 ring-cyan-400/40"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const val = Number(editingPlan.price);
+                            if (Number.isFinite(val) && val >= 0) {
+                              void mutate(
+                                { action: "update_plan", planId: p.id, priceInr: val, trialDays: editingPlan.trialDays },
+                                "Plan updated & audited."
+                              );
+                            }
+                            setEditingPlan(null);
+                          }}
+                          className="min-h-[44px] rounded-xl bg-cyan-600 px-3 text-xs font-extrabold text-white cursor-pointer"
+                        >
+                          Save
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEditingPlan(null)}
+                          className="min-h-[44px] rounded-xl bg-white/10 px-3 text-xs font-bold text-white cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                      </div>
                     )}
                   </div>
                 ))}

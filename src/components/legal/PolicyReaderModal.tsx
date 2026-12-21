@@ -53,6 +53,9 @@ export function PolicyReaderModal({
   const [fssaiChecked, setFssaiChecked] = useState(false);
   const [marketingOptIn, setMarketingOptIn] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [publishedDocsMap, setPublishedDocsMap] = useState<
+    Record<string, { title?: string; plainSummary?: string[]; contentMd?: string; effectiveDate?: string }>
+  >({});
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const startMsRef = useRef<number>(Date.now());
@@ -72,6 +75,7 @@ export function PolicyReaderModal({
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         if (d?.settings) setSettings(d.settings);
+        if (d?.documents) setPublishedDocsMap(d.documents);
       })
       .catch(() => {});
 
@@ -81,7 +85,29 @@ export function PolicyReaderModal({
     return () => clearInterval(timer);
   }, [open, docKey]);
 
-  const doc = getDefaultLegalDocument(docKey, lang, settings);
+  const fallbackDoc = getDefaultLegalDocument(docKey, lang, settings);
+  const publishedDoc = publishedDocsMap[`${docKey}:${lang}`];
+  const doc =
+    publishedDoc && publishedDoc.contentMd && publishedDoc.contentMd.trim().length > 0
+      ? {
+          title: publishedDoc.title || fallbackDoc.title,
+          effectiveDate: publishedDoc.effectiveDate || fallbackDoc.effectiveDate,
+          plainSummary:
+            publishedDoc.plainSummary && publishedDoc.plainSummary.length > 0
+              ? publishedDoc.plainSummary
+              : fallbackDoc.plainSummary,
+          sections: [
+            {
+              id: "published-content",
+              heading: publishedDoc.title || fallbackDoc.title,
+              body: publishedDoc.contentMd
+                .split(/\n{2,}/)
+                .map((p) => p.trim())
+                .filter(Boolean),
+            },
+          ],
+        }
+      : fallbackDoc;
 
   const checkScroll = () => {
     const el = scrollRef.current;
@@ -199,7 +225,7 @@ export function PolicyReaderModal({
             <button
               type="button"
               onClick={() => setLang(lang === "en" ? "ta" : "en")}
-              className="inline-flex min-h-[38px] items-center gap-1 rounded-xl bg-white/10 px-2.5 text-xs font-bold text-white hover:bg-white/20 cursor-pointer"
+              className="inline-flex min-h-[44px] items-center gap-1 rounded-xl bg-white/10 px-3 text-xs font-bold text-white hover:bg-white/20 cursor-pointer"
             >
               <Languages className="h-3.5 w-3.5" />
               {lang === "en" ? "தமிழ்" : "EN"}
@@ -208,7 +234,7 @@ export function PolicyReaderModal({
               type="button"
               onClick={() => window.print()}
               aria-label="Print or Save PDF"
-              className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl bg-white/10 hover:bg-white/20 cursor-pointer"
+              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-white/10 hover:bg-white/20 cursor-pointer"
             >
               <Printer className="h-4 w-4" />
             </button>
@@ -220,7 +246,7 @@ export function PolicyReaderModal({
                 toast.success("Policy link copied!");
               }}
               aria-label="Copy policy link"
-              className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl bg-white/10 hover:bg-white/20 cursor-pointer"
+              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-white/10 hover:bg-white/20 cursor-pointer"
             >
               <Copy className="h-4 w-4" />
             </button>
@@ -228,7 +254,7 @@ export function PolicyReaderModal({
               type="button"
               onClick={onClose}
               aria-label="Close policy reader"
-              className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl bg-white/10 hover:bg-white/20 cursor-pointer"
+              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-white/10 hover:bg-white/20 cursor-pointer"
             >
               <X className="h-4 w-4" />
             </button>
@@ -319,7 +345,7 @@ export function PolicyReaderModal({
 
           <label
             className={`flex items-start gap-2.5 text-xs font-bold ${
-              scrollCompleted ? "text-[#031628] cursor-pointer" : "text-slate-400 cursor-not-allowed"
+              scrollCompleted ? "text-[#031628] cursor-pointer" : "text-slate-600 cursor-not-allowed"
             }`}
           >
             <input
@@ -397,7 +423,7 @@ export function PolicyReaderModal({
               type="button"
               disabled={!canConfirm || submitting}
               onClick={() => void handleSubmit()}
-              className="flex-1 min-h-[46px] inline-flex items-center justify-center gap-2 rounded-2xl bg-[#10B981] px-4 text-xs sm:text-sm font-extrabold text-white shadow hover:bg-emerald-600 disabled:bg-slate-300 disabled:text-slate-500 disabled:cursor-not-allowed cursor-pointer"
+              className="flex-1 min-h-[46px] inline-flex items-center justify-center gap-2 rounded-2xl bg-[#047857] px-4 text-xs sm:text-sm font-extrabold text-white shadow hover:bg-emerald-800 disabled:bg-slate-300 disabled:text-slate-600 disabled:cursor-not-allowed cursor-pointer"
             >
               <CheckCircle2 className="h-4 w-4" />
               {submitting

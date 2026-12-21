@@ -31,6 +31,7 @@ export default function AdminSettingsPage() {
   const [newName, setNewName] = useState("");
   const [newPass, setNewPass] = useState("");
   const [newRole, setNewRole] = useState<AdminRole>("ops_manager");
+  const [editingCommission, setEditingCommission] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const res = await fetch("/api/admin/settings", { cache: "no-store" });
@@ -127,17 +128,47 @@ export default function AdminSettingsPage() {
                 Global Commission: <strong className="text-cyan-300 font-mono">{fees.globalCommissionPct ?? 8}%</strong> •
                 Customer Platform Fee: <strong className="text-cyan-300 font-mono">₹{fees.customerPlatformFeeInr ?? 6}</strong>
               </p>
-              {!user.readOnlySupport && (
+              {!user.readOnlySupport && editingCommission === null && (
                 <button
                   type="button"
-                  onClick={() => {
-                    const next = prompt("Global commission %:", String(fees.globalCommissionPct ?? 8));
-                    if (next) void saveSetting("platform_fees", { ...fees, globalCommissionPct: Number(next) });
-                  }}
-                  className="min-h-[40px] rounded-xl bg-white/10 px-4 text-xs font-bold text-white cursor-pointer"
+                  onClick={() => setEditingCommission(String(fees.globalCommissionPct ?? 8))}
+                  className="min-h-[44px] rounded-xl bg-white/10 px-4 text-xs font-bold text-white cursor-pointer"
                 >
                   Edit Commission %
                 </button>
+              )}
+              {!user.readOnlySupport && editingCommission !== null && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="number"
+                    min={0}
+                    max={50}
+                    step="0.5"
+                    value={editingCommission}
+                    onChange={(e) => setEditingCommission(e.target.value)}
+                    className="w-28 min-h-[44px] rounded-xl bg-[#061526] px-3 text-base sm:text-sm font-mono text-white ring-1 ring-cyan-400/40"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const val = Number(editingCommission);
+                      if (Number.isFinite(val) && val >= 0 && val <= 50) {
+                        void saveSetting("platform_fees", { ...fees, globalCommissionPct: val });
+                      }
+                      setEditingCommission(null);
+                    }}
+                    className="min-h-[44px] rounded-xl bg-cyan-600 px-4 text-xs font-extrabold text-white cursor-pointer"
+                  >
+                    Save
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditingCommission(null)}
+                    className="min-h-[44px] rounded-xl bg-white/10 px-3 text-xs font-bold text-white cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                </div>
               )}
             </div>
 

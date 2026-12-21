@@ -29,6 +29,25 @@ export function LegalDocumentView({
     initialSettings || LEGAL_COMPLIANCE_DEFAULTS
   );
   const [version, setVersion] = useState(initialVersion);
+  const [publishedDoc, setPublishedDoc] = useState<{
+    title?: string;
+    plainSummary?: string[];
+    contentMd?: string;
+    effectiveDate?: string;
+    version?: string;
+  } | null>(null);
+  const [publishedDocsMap, setPublishedDocsMap] = useState<
+    Record<
+      string,
+      {
+        title?: string;
+        plainSummary?: string[];
+        contentMd?: string;
+        effectiveDate?: string;
+        version?: string;
+      }
+    >
+  >({});
 
   useEffect(() => {
     fetch("/api/legal/settings")
@@ -36,11 +55,37 @@ export function LegalDocumentView({
       .then((d) => {
         if (d?.settings) setSettings(d.settings);
         if (d?.versions?.[docKey]) setVersion(d.versions[docKey]);
+        if (d?.documents) setPublishedDocsMap(d.documents);
       })
       .catch(() => {});
   }, [docKey]);
 
-  const doc = getDefaultLegalDocument(docKey, lang, settings);
+  useEffect(() => {
+    setPublishedDoc(publishedDocsMap[`${docKey}:${lang}`] || null);
+  }, [publishedDocsMap, docKey, lang]);
+
+  const fallbackDoc = getDefaultLegalDocument(docKey, lang, settings);
+  const doc =
+    publishedDoc && publishedDoc.contentMd && publishedDoc.contentMd.trim().length > 0
+      ? {
+          title: publishedDoc.title || fallbackDoc.title,
+          effectiveDate: publishedDoc.effectiveDate || fallbackDoc.effectiveDate,
+          plainSummary:
+            publishedDoc.plainSummary && publishedDoc.plainSummary.length > 0
+              ? publishedDoc.plainSummary
+              : fallbackDoc.plainSummary,
+          sections: [
+            {
+              id: "published-content",
+              heading: publishedDoc.title || fallbackDoc.title,
+              body: publishedDoc.contentMd
+                .split(/\n{2,}/)
+                .map((p) => p.trim())
+                .filter(Boolean),
+            },
+          ],
+        }
+      : fallbackDoc;
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] text-[#0F2942] px-4 py-8 sm:py-10">
@@ -101,17 +146,17 @@ export function LegalDocumentView({
             {/* Hide optional licenses unless genuinely populated */}
             <div className="flex flex-wrap gap-1.5">
               {settings.platformFssaiNo && (
-                <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-extrabold text-emerald-800 ring-1 ring-emerald-200">
+                <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-extrabold text-emerald-800 ring-1 ring-emerald-200">
                   FSSAI: {settings.platformFssaiNo}
                 </span>
               )}
               {settings.platformGstin && (
-                <span className="rounded-full bg-blue-50 px-2.5 py-1 text-[10px] font-extrabold text-blue-800 ring-1 ring-blue-200">
+                <span className="rounded-full bg-blue-50 px-2.5 py-1 text-xs font-extrabold text-blue-800 ring-1 ring-blue-200">
                   GSTIN: {settings.platformGstin}
                 </span>
               )}
               {settings.platformCin && (
-                <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-extrabold text-slate-700 ring-1 ring-slate-200">
+                <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-extrabold text-slate-700 ring-1 ring-slate-200">
                   CIN: {settings.platformCin}
                 </span>
               )}

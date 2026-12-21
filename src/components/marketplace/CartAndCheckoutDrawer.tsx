@@ -834,14 +834,14 @@ export function CartAndCheckoutDrawer({
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
                           <p className="font-bold text-[#0F2942] flex items-center gap-1">
-                            <MapPin className="h-3.5 w-3.5 text-[#FC8019] shrink-0" />
+                            <MapPin className="h-3.5 w-3.5 text-[#C2410C] shrink-0" />
                             <span className="truncate">{location.label}</span>
                           </p>
                           <p className="text-[11px] text-slate-500 line-clamp-2 mt-0.5">
                             {location.address}
                           </p>
                           {(!location.houseNo || !location.landmark) && (
-                            <p className="text-[10px] font-semibold text-[#FC8019] mt-0.5">
+                            <p className="text-[10px] font-semibold text-[#C2410C] mt-0.5">
                               Add flat/landmark for faster rider drop
                             </p>
                           )}
@@ -851,7 +851,7 @@ export function CartAndCheckoutDrawer({
                             className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
                               etaInfo.outOfZone
                                 ? "bg-rose-100 text-rose-700"
-                                : "bg-emerald-50 text-[#16A34A]"
+                                : "bg-emerald-50 text-[#15803D]"
                             }`}
                           >
                             <Clock className="h-3 w-3" />
@@ -861,7 +861,7 @@ export function CartAndCheckoutDrawer({
                             <button
                               type="button"
                               onClick={onOpenLocationPicker}
-                              className="text-[11px] font-bold text-[#FC8019] hover:underline cursor-pointer"
+                              className="text-[11px] font-bold text-[#C2410C] hover:underline cursor-pointer"
                             >
                               Change Pin
                             </button>
@@ -938,11 +938,11 @@ export function CartAndCheckoutDrawer({
                                         item.weightGrams - 250
                                       )
                                 }
-                                className="px-2 py-1 text-[#16A34A] cursor-pointer"
+                                className="px-2 py-1 text-[#15803D] cursor-pointer"
                               >
                                 <Minus className="h-3 w-3" />
                               </button>
-                              <span className="px-1.5 font-mono text-xs font-bold text-[#16A34A]">
+                              <span className="px-1.5 font-mono text-xs font-bold text-[#15803D]">
                                 {item.weightGrams >= 1000
                                   ? `${item.weightGrams / 1000}kg`
                                   : `${item.weightGrams}g`}
@@ -957,7 +957,7 @@ export function CartAndCheckoutDrawer({
                                     item.weightGrams + 250
                                   )
                                 }
-                                className="px-2 py-1 text-[#16A34A] cursor-pointer"
+                                className="px-2 py-1 text-[#15803D] cursor-pointer"
                               >
                                 <Plus className="h-3 w-3" />
                               </button>
@@ -987,7 +987,7 @@ export function CartAndCheckoutDrawer({
                       <p className="text-xs font-bold text-[#0F2942]">
                         Frequently Paired With Your Catch
                       </p>
-                      <span className="text-[10px] font-bold text-[#FC8019]">1-Tap Add</span>
+                      <span className="text-[10px] font-bold text-[#C2410C]">1-Tap Add</span>
                     </div>
                     <div className="flex gap-2 overflow-x-auto pb-1">
                       {CART_UPSELL_ADDONS.map((addon) => {
@@ -1010,7 +1010,7 @@ export function CartAndCheckoutDrawer({
                             }`}
                           >
                             <p className="font-bold">{addon.name}</p>
-                            <p className="text-[10px] font-semibold text-[#FC8019]">
+                            <p className="text-[10px] font-semibold text-[#C2410C]">
                               ₹{addon.price} • {added ? "Added ✓" : "+ Add"}
                             </p>
                           </button>
@@ -1044,7 +1044,7 @@ export function CartAndCheckoutDrawer({
                       <select
                         value={tomorrowSlot}
                         onChange={(e) => setTomorrowSlot(e.target.value)}
-                        className="w-full rounded-xl bg-slate-50 px-3 py-2 text-xs font-semibold text-[#0F2942] ring-1 ring-slate-200"
+                        className="w-full rounded-xl bg-slate-50 px-3 py-2 text-base sm:text-xs font-semibold text-[#0F2942] ring-1 ring-slate-200"
                       >
                         <option value="Morning Catch (6:30 – 8:00 AM)">Tomorrow 6:30 – 8:00 AM</option>
                         <option value="Morning Catch (8:00 – 10:00 AM)">Tomorrow 8:00 – 10:00 AM</option>
@@ -1109,7 +1109,7 @@ export function CartAndCheckoutDrawer({
                         value={referralInput}
                         onChange={(e) => setReferralInput(e.target.value)}
                         placeholder="Referral code (e.g. FISH-9840)"
-                        className="rounded-xl bg-slate-50 px-3 py-2 text-xs font-mono text-[#0F2942] ring-1 ring-slate-200"
+                        className="rounded-xl bg-slate-50 px-3 py-2 text-base sm:text-xs font-mono text-[#0F2942] ring-1 ring-slate-200"
                       />
                       <button
                         type="button"
@@ -1129,7 +1129,7 @@ export function CartAndCheckoutDrawer({
                   <div className="rounded-2xl bg-white p-4 ring-1 ring-slate-200/80 space-y-2">
                     <div className="flex items-center justify-between">
                       <span className="inline-flex items-center gap-2 text-xs font-bold text-[#0F2942]">
-                        <Tag className="h-4 w-4 text-[#FC8019]" />
+                        <Tag className="h-4 w-4 text-[#C2410C]" />
                         {activeOffer && discountAmount > 0
                           ? `Applied: ${activeOffer.couponCode} (-₹${discountAmount})`
                           : "Apply Early-Bird or Bill Offer"}
@@ -1137,7 +1137,7 @@ export function CartAndCheckoutDrawer({
                       <button
                         type="button"
                         onClick={() => setShowOffersModal((v) => !v)}
-                        className="text-xs font-bold text-[#FC8019] hover:underline cursor-pointer"
+                        className="text-xs font-bold text-[#C2410C] hover:underline cursor-pointer"
                       >
                         {showOffersModal ? "Hide" : "Browse Offers"}
                       </button>
@@ -1166,7 +1166,7 @@ export function CartAndCheckoutDrawer({
                                 }`}
                               >
                                 <div className="flex items-center justify-between">
-                                  <span className="font-mono text-xs font-extrabold text-[#FC8019]">
+                                  <span className="font-mono text-xs font-extrabold text-[#C2410C]">
                                     {off.couponCode}
                                   </span>
                                   <span className="text-[10px] font-semibold text-slate-500">
@@ -1202,7 +1202,7 @@ export function CartAndCheckoutDrawer({
                           value={customerName}
                           onChange={(e) => setCustomerName(e.target.value)}
                           placeholder="Enter your full name"
-                          className={`mt-1 w-full rounded-xl bg-slate-50 px-3 py-2 text-xs text-[#0F2942] ring-1 ${
+                          className={`mt-1 w-full rounded-xl bg-slate-50 px-3 py-2 text-base sm:text-xs text-[#0F2942] ring-1 ${
                             validName || !customerName ? "ring-slate-200" : "ring-rose-400"
                           }`}
                         />
@@ -1220,7 +1220,7 @@ export function CartAndCheckoutDrawer({
                             onChange={(e) => setCustomerPhone(e.target.value)}
                             placeholder="10-digit mobile number"
                             inputMode="tel"
-                            className="flex-1 bg-transparent px-3 py-2 text-xs text-[#0F2942] focus:outline-none"
+                            className="flex-1 bg-transparent px-3 py-2 text-base sm:text-xs text-[#0F2942] focus:outline-none"
                           />
                         </div>
                         {customerPhone && !validPhoneDigits && (
@@ -1240,7 +1240,7 @@ export function CartAndCheckoutDrawer({
                               type="button"
                               disabled={locatingPin}
                               onClick={handleUseCurrentPinInCheckout}
-                              className="inline-flex min-h-[36px] items-center gap-1 rounded-xl bg-[#FC8019]/12 px-2.5 py-1 text-[11px] font-bold text-[#C2410C] ring-1 ring-[#FC8019]/30 hover:bg-[#FC8019]/20 cursor-pointer"
+                              className="inline-flex min-h-[44px] items-center gap-1 rounded-xl bg-[#FC8019]/12 px-2.5 py-1 text-[11px] font-bold text-[#C2410C] ring-1 ring-[#FC8019]/30 hover:bg-[#FC8019]/20 cursor-pointer"
                             >
                               <LocateFixed className="h-3.5 w-3.5" />
                               {locatingPin ? "Getting Pin..." : "Use my current location"}
@@ -1294,14 +1294,14 @@ export function CartAndCheckoutDrawer({
                               onChange={(e) => setHouseNo(e.target.value)}
                               placeholder="House / Flat No. *"
                               required
-                              className="rounded-xl bg-white px-3 py-2 text-xs text-[#0F2942] ring-1 ring-slate-200"
+                              className="rounded-xl bg-white px-3 py-2 text-base sm:text-xs text-[#0F2942] ring-1 ring-slate-200"
                             />
                             <input
                               value={landmark}
                               onChange={(e) => setLandmark(e.target.value)}
                               placeholder="Landmark *"
                               required
-                              className="rounded-xl bg-white px-3 py-2 text-xs text-[#0F2942] ring-1 ring-slate-200"
+                              className="rounded-xl bg-white px-3 py-2 text-base sm:text-xs text-[#0F2942] ring-1 ring-slate-200"
                             />
                           </div>
                           <input
@@ -1309,7 +1309,7 @@ export function CartAndCheckoutDrawer({
                             onChange={(e) => setStreet(e.target.value)}
                             placeholder="Street / Building *"
                             required
-                            className="w-full rounded-xl bg-white px-3 py-2 text-xs text-[#0F2942] ring-1 ring-slate-200"
+                            className="w-full rounded-xl bg-white px-3 py-2 text-base sm:text-xs text-[#0F2942] ring-1 ring-slate-200"
                           />
                           <div className="grid grid-cols-2 gap-2">
                             <input
@@ -1317,7 +1317,7 @@ export function CartAndCheckoutDrawer({
                               onChange={(e) => setArea(e.target.value)}
                               placeholder="Area * (e.g. Adyar)"
                               required
-                              className="rounded-xl bg-white px-3 py-2 text-xs text-[#0F2942] ring-1 ring-slate-200"
+                              className="rounded-xl bg-white px-3 py-2 text-base sm:text-xs text-[#0F2942] ring-1 ring-slate-200"
                             />
                             <input
                               value={pincode}
@@ -1328,7 +1328,7 @@ export function CartAndCheckoutDrawer({
                               inputMode="numeric"
                               maxLength={6}
                               required
-                              className="rounded-xl bg-white px-3 py-2 text-xs font-mono text-[#0F2942] ring-1 ring-slate-200"
+                              className="rounded-xl bg-white px-3 py-2 text-base sm:text-xs font-mono text-[#0F2942] ring-1 ring-slate-200"
                             />
                           </div>
 
@@ -1378,7 +1378,7 @@ export function CartAndCheckoutDrawer({
                           value={altWhatsapp}
                           onChange={(e) => setAltWhatsapp(e.target.value)}
                           placeholder="Alternate 10-digit WhatsApp number"
-                          className="w-full rounded-xl bg-slate-50 px-3 py-2 text-xs text-[#0F2942] ring-1 ring-slate-200"
+                          className="w-full rounded-xl bg-slate-50 px-3 py-2 text-base sm:text-xs text-[#0F2942] ring-1 ring-slate-200"
                         />
                       )}
                     </div>
@@ -1532,7 +1532,7 @@ export function CartAndCheckoutDrawer({
                         >
                           <div className="flex items-center justify-between font-bold text-[#0F2942]">
                             <span>Pay via Shop UPI / QR Code</span>
-                            <span className="rounded bg-[#FC8019]/15 px-1.5 py-0.5 text-[10px] text-[#FC8019]">
+                            <span className="rounded bg-[#FC8019]/15 px-1.5 py-0.5 text-[10px] text-[#C2410C]">
                               GPay / PhonePe
                             </span>
                           </div>
@@ -1616,7 +1616,7 @@ export function CartAndCheckoutDrawer({
                       </div>
                     )}
                     {discountAmount > 0 && (
-                      <div className="flex justify-between text-[#16A34A] font-semibold">
+                      <div className="flex justify-between text-[#15803D] font-semibold">
                         <span>Offers &amp; Referral Savings</span>
                         <span className="font-mono">-₹{discountAmount}</span>
                       </div>
@@ -1638,7 +1638,7 @@ export function CartAndCheckoutDrawer({
                         Delivery Fee (
                         {effectiveOrderType === "Pickup" ? "Pickup" : `${etaInfo.distanceKm} km`})
                       </span>
-                      <span className="font-mono text-[#16A34A] font-semibold">
+                      <span className="font-mono text-[#15803D] font-semibold">
                         {effectiveDelivery === 0 ? "FREE" : `₹${effectiveDelivery}`}
                       </span>
                     </div>
@@ -1649,7 +1649,7 @@ export function CartAndCheckoutDrawer({
                       effectiveOrderType === "Delivery" &&
                       !etaInfo.freeDeliveryApplied &&
                       shop.freeDeliveryMinBill > subtotal && (
-                        <p className="text-[10px] text-[#FC8019] font-semibold">
+                        <p className="text-[10px] text-[#C2410C] font-semibold">
                           Add ₹{shop.freeDeliveryMinBill - subtotal} more for FREE delivery!
                         </p>
                       )}
@@ -1684,7 +1684,7 @@ export function CartAndCheckoutDrawer({
                   {/* Review Step Confirmation Panel */}
                   {reviewStep && (
                     <div className="rounded-2xl bg-slate-900 text-white p-4 space-y-2.5 text-xs">
-                      <p className="font-display text-sm font-extrabold text-[#FC8019]">
+                      <p className="font-display text-sm font-extrabold text-[#C2410C]">
                         {t.reviewOrderStep}
                       </p>
                       <p>
@@ -1822,7 +1822,7 @@ export function CartAndCheckoutDrawer({
         >
           <div className="w-full max-w-md max-h-[92dvh] overflow-y-auto rounded-3xl bg-white p-6 shadow-2xl space-y-4">
             <div className="flex items-center justify-between">
-              <span className="font-mono text-xs font-bold text-[#FC8019]">
+              <span className="font-mono text-xs font-bold text-[#C2410C]">
                 {paymentModalOrder.invoiceNumber} • {paymentModalOrder.shopName}
               </span>
               <button
@@ -1842,7 +1842,7 @@ export function CartAndCheckoutDrawer({
             </div>
 
             <div className="text-center space-y-1">
-              <span className="inline-flex items-center gap-1 rounded-full bg-orange-100 px-3 py-1 text-[11px] font-bold text-[#FC8019]">
+              <span className="inline-flex items-center gap-1 rounded-full bg-orange-100 px-3 py-1 text-[11px] font-bold text-[#C2410C]">
                 Exact Amount Due: ₹{paymentModalOrder.grandTotal}
               </span>
               <h3 className="font-display text-xl font-bold text-[#0F2942]">
@@ -1917,7 +1917,7 @@ export function CartAndCheckoutDrawer({
             {/* UTR + Screenshot Verification Submission */}
             <div className="rounded-2xl bg-amber-50/70 p-4 ring-1 ring-amber-200 space-y-3 text-left">
               <p className="text-xs font-bold text-[#0F2942] flex items-center gap-1.5">
-                <ShieldCheck className="h-4 w-4 text-[#FC8019]" />
+                <ShieldCheck className="h-4 w-4 text-[#C2410C]" />
                 Submit Payment Proof (Owner Verified)
               </p>
               <div className="grid grid-cols-2 gap-2">
@@ -1929,7 +1929,7 @@ export function CartAndCheckoutDrawer({
                     value={utrInput}
                     onChange={(e) => setUtrInput(e.target.value)}
                     placeholder="e.g. 435198204112"
-                    className="mt-1 w-full rounded-xl bg-white px-3 py-2 text-xs font-mono text-[#0F2942] ring-1 ring-slate-200"
+                    className="mt-1 w-full rounded-xl bg-white px-3 py-2 text-base sm:text-xs font-mono text-[#0F2942] ring-1 ring-slate-200"
                   />
                 </div>
                 <div>
@@ -1940,14 +1940,14 @@ export function CartAndCheckoutDrawer({
                     type="number"
                     value={paidAmountInput || paymentModalOrder.grandTotal}
                     onChange={(e) => setPaidAmountInput(e.target.value)}
-                    className="mt-1 w-full rounded-xl bg-white px-3 py-2 text-xs font-mono text-[#0F2942] ring-1 ring-slate-200"
+                    className="mt-1 w-full rounded-xl bg-white px-3 py-2 text-base sm:text-xs font-mono text-[#0F2942] ring-1 ring-slate-200"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="inline-flex items-center gap-2 rounded-xl bg-white px-3 py-2 text-xs font-semibold text-[#0F2942] ring-1 ring-slate-200 cursor-pointer hover:bg-slate-50 w-full justify-center">
-                  <Upload className="h-3.5 w-3.5 text-[#FC8019]" />
+                <label className="inline-flex items-center gap-2 rounded-xl bg-white px-3 py-2 text-base sm:text-xs font-semibold text-[#0F2942] ring-1 ring-slate-200 cursor-pointer hover:bg-slate-50 w-full justify-center">
+                  <Upload className="h-3.5 w-3.5 text-[#C2410C]" />
                   {uploadingProof
                     ? "Uploading screenshot..."
                     : proofUrl

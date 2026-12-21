@@ -281,6 +281,49 @@ export async function getActiveDocVersions(): Promise<Record<string, string>> {
   return defaults;
 }
 
+export interface PublishedLegalDocRecord {
+  docKey: string;
+  language: string;
+  version: string;
+  title: string;
+  plainSummary: string[];
+  contentMd: string;
+  effectiveDate: string;
+}
+
+export async function getActiveLegalDocuments(): Promise<Record<string, PublishedLegalDocRecord>> {
+  const out: Record<string, PublishedLegalDocRecord> = {};
+  if (!isLegalDbConfigured()) return out;
+  try {
+    await ensureLegalSchema();
+    const sql = getSql();
+    const rows = await sql`
+      SELECT doc_key, language, version, title, plain_summary, content_md, effective_date
+      FROM legal_documents
+      WHERE is_active = TRUE
+    `;
+    for (const r of rows as Array<Record<string, unknown>>) {
+      const key = `${String(r.doc_key)}:${String(r.language)}`;
+      out[key] = {
+        docKey: String(r.doc_key),
+        language: String(r.language),
+        version: String(r.version || "1.0.0"),
+        title: String(r.title || ""),
+        plainSummary: Array.isArray(r.plain_summary)
+          ? (r.plain_summary as unknown[]).map((x) => String(x))
+          : [],
+        contentMd: String(r.content_md || ""),
+        effectiveDate: r.effective_date
+          ? String(r.effective_date).slice(0, 10)
+          : new Date().toISOString().slice(0, 10),
+      };
+    }
+  } catch {
+    // fallback to static defaults
+  }
+  return out;
+}
+
 export async function publishLegalDocumentVersion(params: {
   docKey: LegalDocKey;
   version: string;

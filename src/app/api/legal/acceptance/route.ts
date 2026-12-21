@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { CUSTOMER_COOKIE_NAME, decodeCustomerSession } from "@/lib/customer-session";
+import { attachSignedDeviceCookie, getVerifiedDeviceId } from "@/lib/server-secrets";
 import {
   getActiveDocVersions,
   getUserLatestAcceptancesDb,
@@ -9,12 +10,11 @@ import {
 } from "@/lib/legal-db";
 import type { LegalLang } from "@/lib/legal-data";
 
-export async function GET(request: Request) {
+export async function GET() {
   const cookieStore = await cookies();
   const sess = decodeCustomerSession(cookieStore.get(CUSTOMER_COOKIE_NAME)?.value);
-  const { searchParams } = new URL(request.url);
-  const guestSessionId = String(searchParams.get("guestSessionId") || "").trim().slice(0, 128);
-  const principal = sess?.customerId || guestSessionId;
+  const verifiedDevice = await getVerifiedDeviceId();
+  const principal = sess?.customerId || verifiedDevice;
 
   const [versions, accepted] = await Promise.all([
     getActiveDocVersions(),
@@ -70,7 +70,9 @@ export async function POST(request: Request) {
       });
     }
 
-    return NextResponse.json({ ok: true, acceptance: receipt });
+    const res = NextResponse.json({ ok: true, acceptance: receipt });
+    if (guestSessionId) attachSignedDeviceCookie(res, guestSessionId);
+    return res;
   } catch {
     return NextResponse.json({ error: "Could not record policy acceptance." }, { status: 400 });
   }

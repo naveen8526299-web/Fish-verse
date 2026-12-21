@@ -7,6 +7,7 @@ import {
   mutateMarketplace,
   readMarketplace,
   StaffMember,
+  verifyPassword,
 } from "@/lib/marketplace";
 import {
   attachOwnerSessionCookie,
@@ -58,16 +59,16 @@ export async function POST(request: Request) {
     if (action === "login") {
       const email = String(body.email || "").trim().toLowerCase();
       const password = String(body.password || "");
-      const pwHash = hashPassword(password);
 
-      const owner = state.owners.find(
-        (o) => o.email.toLowerCase() === email && o.passwordHash === pwHash
-      );
-      const staff = !owner
-        ? (state.staffMembers || []).find(
-            (s) => s.email.toLowerCase() === email && s.passwordHash === pwHash
-          )
+      const matchedOwner = state.owners.find((o) => o.email.toLowerCase() === email);
+      const ownerCheck = matchedOwner ? verifyPassword(password, matchedOwner.passwordHash) : null;
+      const owner = matchedOwner && ownerCheck?.valid ? matchedOwner : undefined;
+
+      const matchedStaff = !owner
+        ? (state.staffMembers || []).find((s) => s.email.toLowerCase() === email)
         : undefined;
+      const staffCheck = matchedStaff ? verifyPassword(password, matchedStaff.passwordHash) : null;
+      const staff = matchedStaff && staffCheck?.valid ? matchedStaff : undefined;
 
       if (staff && !staff.active) {
         return NextResponse.json(
@@ -85,6 +86,24 @@ export async function POST(request: Request) {
       if (!account) {
         return NextResponse.json({ error: "Invalid email or password." }, { status: 401 });
       }
+
+      // Transparently upgrade legacy SHA-256 hashes to per-user salted scrypt
+      if (owner && ownerCheck?.needsRehash) {
+        const nextHash = hashPassword(password);
+        await mutateMarketplace((latest) => ({
+          ...latest,
+          owners: latest.owners.map((o) => (o.id === owner.id ? { ...o, passwordHash: nextHash } : o)),
+        })).catch(() => {});
+      } else if (staff && staffCheck?.needsRehash) {
+        const nextHash = hashPassword(password);
+        await mutateMarketplace((latest) => ({
+          ...latest,
+          staffMembers: (latest.staffMembers || []).map((s) =>
+            s.id === staff.id ? { ...s, passwordHash: nextHash } : s
+          ),
+        })).catch(() => {});
+      }
+
       const res = NextResponse.json({ owner: account });
       attachOwnerSessionCookie(res, account.id);
       return res;

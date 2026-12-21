@@ -130,7 +130,7 @@ export function OwnerDailyMonthlyView({
         <div className="flex flex-wrap items-center gap-2">
           {mode === "daily" ? (
             <label className="inline-flex items-center gap-2 rounded-2xl bg-slate-50 px-3 py-2 ring-1 ring-slate-300">
-              <Calendar className="h-5 w-5 text-[#FC8019]" />
+              <Calendar className="h-5 w-5 text-[#C2410C]" />
               <input
                 type="date"
                 value={selectedDate}
@@ -141,7 +141,7 @@ export function OwnerDailyMonthlyView({
             </label>
           ) : (
             <label className="inline-flex items-center gap-2 rounded-2xl bg-slate-50 px-3 py-2 ring-1 ring-slate-300">
-              <Calendar className="h-5 w-5 text-[#FC8019]" />
+              <Calendar className="h-5 w-5 text-[#C2410C]" />
               <input
                 type="month"
                 value={selectedMonth}
@@ -196,7 +196,7 @@ export function OwnerDailyMonthlyView({
               { label: "New Orders", val: String(dayStats.newCount), cls: "text-amber-600" },
               { label: "Live Orders", val: String(dayStats.liveCount), cls: "text-sky-700" },
               { label: "Completed", val: String(dayStats.completedCount), cls: "text-[#16A34A]" },
-              { label: "Day Sales", val: `₹${dayStats.revenue.toLocaleString("en-IN")}`, cls: "text-[#FC8019]" },
+              { label: "Day Sales", val: `₹${dayStats.revenue.toLocaleString("en-IN")}`, cls: "text-[#C2410C]" },
             ].map((k) => (
               <div key={k.label} className="rounded-3xl bg-white p-4 ring-2 ring-slate-200">
                 <p className="text-sm font-bold text-slate-600">{k.label}</p>
@@ -243,7 +243,7 @@ export function OwnerDailyMonthlyView({
               { label: "Month Orders", val: String(monthStats.total), cls: "text-[#0F2942]" },
               { label: "Month Sales", val: `₹${monthStats.revenue.toLocaleString("en-IN")}`, cls: "text-[#16A34A]" },
               { label: "Completed", val: String(monthStats.completed), cls: "text-sky-700" },
-              { label: "Avg / Active Day", val: monthStats.avgPerDay, cls: "text-[#FC8019]" },
+              { label: "Avg / Active Day", val: monthStats.avgPerDay, cls: "text-[#C2410C]" },
             ].map((k) => (
               <div key={k.label} className="rounded-3xl bg-white p-4 ring-2 ring-slate-200">
                 <p className="text-sm font-bold text-slate-600">{k.label}</p>
@@ -254,7 +254,7 @@ export function OwnerDailyMonthlyView({
 
           <div className="rounded-3xl bg-white p-5 ring-2 ring-slate-200 space-y-4">
             <h3 className="font-display text-xl font-extrabold text-[#0F2942] flex items-center gap-2">
-              <TrendingUp className="h-5 w-5 text-[#FC8019]" />
+              <TrendingUp className="h-5 w-5 text-[#C2410C]" />
               Every Day Orders — {selectedMonth}
             </h3>
             {dailyBreakdown.length === 0 ? (
@@ -286,7 +286,7 @@ export function OwnerDailyMonthlyView({
                       {dailyBreakdown.map((d) => (
                         <tr key={d.date}>
                           <td className="py-2.5 pr-4 font-mono font-bold text-[#0F2942]">{d.date}</td>
-                          <td className="py-2.5 pr-4 font-mono font-extrabold text-[#FC8019]">{d.orders}</td>
+                          <td className="py-2.5 pr-4 font-mono font-extrabold text-[#C2410C]">{d.orders}</td>
                           <td className="py-2.5 pr-4 font-mono text-[#16A34A]">{d.completed}</td>
                           <td className="py-2.5 font-mono font-extrabold text-[#0F2942]">₹{d.revenue.toLocaleString("en-IN")}</td>
                         </tr>
@@ -491,7 +491,7 @@ export function OwnerRepeatCustomersTab({
                   <button
                     type="button"
                     onClick={() => setSelected(c)}
-                    className="flex-1 inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#FC8019] px-4 text-base font-extrabold text-white cursor-pointer"
+                    className="flex-1 inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#C2410C] px-4 text-base font-extrabold text-white cursor-pointer"
                   >
                     <Gift className="h-5 w-5" /> Send Extra Offer
                   </button>

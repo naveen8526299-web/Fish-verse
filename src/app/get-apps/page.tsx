@@ -140,7 +140,7 @@ export default function GetAppsPage() {
                 <button
                   type="button"
                   onClick={() => setIosGuideFor(null)}
-                  className="rounded-full bg-slate-100 px-3 py-1 text-sm font-bold cursor-pointer"
+                  className="min-h-[44px] min-w-[44px] rounded-full bg-slate-100 px-4 py-2 text-sm font-bold cursor-pointer"
                 >
                   Close
                 </button>

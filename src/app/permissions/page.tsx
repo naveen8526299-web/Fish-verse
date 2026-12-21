@@ -24,6 +24,7 @@ import {
 } from "@/lib/legal-consent";
 import type { LegalLang } from "@/lib/legal-data";
 import { LegalFooterBar } from "@/components/legal/LegalFooterBar";
+import { DeleteAccountCard } from "@/components/legal/DeleteAccountCard";
 
 export default function PermissionsPage() {
   const [lang, setLang] = useState<LegalLang>("en");
@@ -48,8 +49,7 @@ export default function PermissionsPage() {
       setNotifStatus(Notification.permission);
     }
 
-    const deviceId = getOrCreateDeviceId();
-    fetch(`/api/legal/consent?deviceId=${encodeURIComponent(deviceId)}`)
+    fetch("/api/legal/consent")
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         const list = (d?.consents || []) as Array<{ consent_type: string; granted: boolean }>;
@@ -399,7 +399,7 @@ export default function PermissionsPage() {
           )}
 
           <div className="flex flex-wrap gap-3 pt-2 border-t border-slate-100 text-xs font-bold">
-            <Link href="/grievance?category=privacy_data" className="text-[#FC8019] hover:underline">
+            <Link href="/grievance?category=privacy_data" className="text-[#C2410C] hover:underline">
               File a Data / Privacy Complaint →
             </Link>
             <a
@@ -412,6 +412,8 @@ export default function PermissionsPage() {
             </a>
           </div>
         </div>
+
+        <DeleteAccountCard scope="customer" lang={lang} />
 
         <div className="rounded-3xl bg-white px-6 py-4 ring-1 ring-slate-200">
           <LegalFooterBar lang={lang} theme="light" />

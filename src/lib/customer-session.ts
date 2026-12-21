@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { cookies } from "next/headers";
 import type { NextResponse } from "next/server";
+import { resolveServerSecret } from "./server-secrets";
 import type {
   CatchSubscription,
   CustomerSavedAddress,
@@ -27,12 +28,11 @@ export interface CustomerSessionPayload {
 }
 
 function getSessionSecret(): string {
-  const raw =
-    process.env.CUSTOMER_SESSION_SECRET ||
-    process.env.DATABASE_URL ||
-    process.env.SUPABASE_SERVICE_ROLE_KEY ||
-    "fishverse-local-customer-cookie-secret";
-  return crypto.createHash("sha256").update(raw).digest("hex");
+  return resolveServerSecret("customer-session", [
+    process.env.CUSTOMER_SESSION_SECRET,
+    process.env.DATABASE_URL,
+    process.env.SUPABASE_SERVICE_ROLE_KEY,
+  ]);
 }
 
 function digits10(phone: string): string {

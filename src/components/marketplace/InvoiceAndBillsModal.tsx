@@ -752,7 +752,7 @@ export function MyBillsModal({
             <input
               value={lookupInvoice}
               onChange={(e) => setLookupInvoice(e.target.value)}
-              placeholder="Invoice (e.g. FV-INV-2042)"
+              placeholder="Invoice (e.g. FF-INV-2042)"
               className="rounded-xl bg-white px-3 py-1.5 text-xs text-[#0F2942] ring-1 ring-slate-200"
             />
             <input
@@ -786,7 +786,7 @@ export function MyBillsModal({
                   setLookupBusy(false);
                 }
               }}
-              className="w-full min-h-[38px] rounded-xl bg-[#0F2942] px-3 py-1.5 text-[11px] font-bold text-white hover:bg-[#163a5c] disabled:opacity-60 cursor-pointer"
+              className="w-full min-h-[44px] rounded-xl bg-[#0F2942] px-3 py-2 text-xs font-bold text-white hover:bg-[#163a5c] disabled:opacity-60 cursor-pointer"
             >
               {lookupBusy ? "Checking Database..." : "Verify & Load Bill from Cloud"}
             </button>

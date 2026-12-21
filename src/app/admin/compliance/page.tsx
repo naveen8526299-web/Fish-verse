@@ -24,6 +24,7 @@ export default function AdminCompliancePage() {
   const [pubTitle, setPubTitle] = useState("Customer Terms & Conditions");
   const [pubSummary, setPubSummary] = useState("");
   const [pubContent, setPubContent] = useState("");
+  const [resolveTarget, setResolveTarget] = useState<{ ticketNo: string; summary: string } | null>(null);
 
   const load = useCallback(async () => {
     const res = await fetch("/api/admin/compliance", { cache: "no-store" });
@@ -93,8 +94,12 @@ export default function AdminCompliancePage() {
     }
   };
 
-  const updateGrievance = async (ticketNo: string, status: string) => {
-    const resolutionSummary = status === "resolved" ? window.prompt("Resolution summary:") || "Resolved" : undefined;
+  const updateGrievance = async (ticketNo: string, status: string, providedSummary?: string) => {
+    if (status === "resolved" && providedSummary === undefined) {
+      setResolveTarget({ ticketNo, summary: "Resolved" });
+      return;
+    }
+    const resolutionSummary = status === "resolved" ? (providedSummary || "Resolved") : undefined;
     const res = await fetch("/api/admin/compliance", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -102,6 +107,7 @@ export default function AdminCompliancePage() {
     });
     if (res.ok) {
       toast.success(`Ticket ${ticketNo} marked ${status}`);
+      setResolveTarget(null);
       await load();
     }
   };
@@ -278,6 +284,31 @@ export default function AdminCompliancePage() {
 
           {tab === "grievances" && (
             <div className="rounded-2xl bg-white p-5 ring-1 ring-slate-200 space-y-3">
+              {resolveTarget && (
+                <div className="rounded-xl bg-emerald-50 p-4 ring-2 ring-emerald-500/40 space-y-3">
+                  <p className="text-xs font-bold text-[#031628]">
+                    Resolution summary for <span className="font-mono text-emerald-800">{resolveTarget.ticketNo}</span>
+                  </p>
+                  <input
+                    type="text"
+                    value={resolveTarget.summary}
+                    onChange={(e) => setResolveTarget({ ...resolveTarget, summary: e.target.value })}
+                    className="w-full min-h-[44px] rounded-xl bg-white px-3 text-base sm:text-sm text-[#031628] ring-1 ring-emerald-300"
+                  />
+                  <div className="flex gap-2">
+                    <button type="button" onClick={() => setResolveTarget(null)} className="min-h-[44px] rounded-xl bg-white px-4 text-xs font-bold text-[#031628] ring-1 ring-slate-300 cursor-pointer">
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void updateGrievance(resolveTarget.ticketNo, "resolved", resolveTarget.summary)}
+                      className="min-h-[44px] rounded-xl bg-emerald-700 px-4 text-xs font-extrabold text-white cursor-pointer"
+                    >
+                      Confirm Resolved
+                    </button>
+                  </div>
+                </div>
+              )}
               {grievances.length === 0 ? (
                 <p className="text-sm text-slate-500">No grievance tickets submitted yet.</p>
               ) : (
@@ -310,7 +341,7 @@ export default function AdminCompliancePage() {
                             <button
                               type="button"
                               onClick={() => void updateGrievance(String(g.ticket_no), "resolved")}
-                              className="rounded-lg bg-emerald-600 px-2.5 py-1 font-bold text-white cursor-pointer"
+                              className="min-h-[44px] rounded-lg bg-emerald-700 px-3 py-1 font-bold text-white cursor-pointer"
                             >
                               Mark Resolved
                             </button>

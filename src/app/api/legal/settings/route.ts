@@ -1,13 +1,18 @@
 import { NextResponse } from "next/server";
-import { getActiveDocVersions, getLegalComplianceSettings } from "@/lib/legal-db";
+import {
+  getActiveDocVersions,
+  getActiveLegalDocuments,
+  getLegalComplianceSettings,
+} from "@/lib/legal-db";
 
 export async function GET() {
-  const [settings, versions] = await Promise.all([
+  const [settings, versions, documents] = await Promise.all([
     getLegalComplianceSettings(),
     getActiveDocVersions(),
+    getActiveLegalDocuments(),
   ]);
   return NextResponse.json(
-    { settings, versions },
+    { settings, versions, documents },
     { headers: { "Cache-Control": "public, s-maxage=30, stale-while-revalidate=60" } }
   );
 }

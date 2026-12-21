@@ -1,19 +1,19 @@
 import crypto from "node:crypto";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
+import { resolveServerSecret } from "./server-secrets";
 import type { MarketplaceState, OwnerAccount, StaffRole } from "./marketplace-types";
 
 export const OWNER_COOKIE_NAME = "fv_owner_id";
 
 function getOwnerCookieSecret(): string {
-  const material =
-    process.env.OWNER_SESSION_SECRET ||
-    process.env.CUSTOMER_SESSION_SECRET ||
-    process.env.ADMIN_SESSION_SECRET ||
-    process.env.DATABASE_URL ||
-    process.env.SUPABASE_SERVICE_ROLE_KEY ||
-    "fisso-local-owner-cookie-secret";
-  return crypto.createHash("sha256").update(`owner-session:${material}`).digest("hex");
+  return resolveServerSecret("owner-session", [
+    process.env.OWNER_SESSION_SECRET,
+    process.env.CUSTOMER_SESSION_SECRET,
+    process.env.ADMIN_SESSION_SECRET,
+    process.env.DATABASE_URL,
+    process.env.SUPABASE_SERVICE_ROLE_KEY,
+  ]);
 }
 
 function signAccountId(accountId: string): string {

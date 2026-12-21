@@ -67,7 +67,7 @@ export default function CookiesPage() {
                       Auth session, basket state, location pin &amp; security.
                     </p>
                   </div>
-                  <span className="h-fit rounded-full bg-emerald-100 px-2.5 py-1 text-[10px] font-extrabold text-emerald-800">
+                  <span className="h-fit rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-extrabold text-emerald-800">
                     LOCKED ON
                   </span>
                 </div>

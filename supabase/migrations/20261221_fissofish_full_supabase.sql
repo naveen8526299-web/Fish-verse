@@ -905,3 +905,108 @@ DO $$
 BEGIN
   ALTER PUBLICATION supabase_realtime ADD TABLE public.order_status_events;
 EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+-- =====================================================================
+-- 12. LEAST-PRIVILEGE POLICIES FOR REMAINING RLS-ENABLED TABLES
+-- =====================================================================
+DROP POLICY IF EXISTS platform_settings_public_read ON public.platform_settings;
+CREATE POLICY platform_settings_public_read ON public.platform_settings
+  FOR SELECT TO anon, authenticated
+  USING (key IN ('legal_compliance', 'platform_fees', 'service_areas', 'maintenance_mode', 'support_contact'));
+
+DROP POLICY IF EXISTS content_blocks_public_read ON public.content_blocks;
+CREATE POLICY content_blocks_public_read ON public.content_blocks
+  FOR SELECT TO anon, authenticated
+  USING (is_active = TRUE AND is_demo = FALSE);
+
+DROP POLICY IF EXISTS coupons_public_active ON public.coupons;
+CREATE POLICY coupons_public_active ON public.coupons
+  FOR SELECT TO anon, authenticated
+  USING (is_active = TRUE);
+
+DROP POLICY IF EXISTS coupon_redemptions_own_read ON public.coupon_redemptions;
+CREATE POLICY coupon_redemptions_own_read ON public.coupon_redemptions
+  FOR SELECT TO authenticated
+  USING (
+    user_id = auth.uid()
+    OR ((auth.jwt() ->> 'aal') = 'aal2' AND public.has_admin_permission(auth.uid(), 'offers', 'view'))
+  );
+
+DROP POLICY IF EXISTS subscription_plans_public_read ON public.subscription_plans;
+CREATE POLICY subscription_plans_public_read ON public.subscription_plans
+  FOR SELECT TO anon, authenticated
+  USING (is_active = TRUE);
+
+DROP POLICY IF EXISTS shop_subscriptions_member_read ON public.shop_subscriptions;
+CREATE POLICY shop_subscriptions_member_read ON public.shop_subscriptions
+  FOR SELECT TO authenticated
+  USING (
+    public.is_shop_member(auth.uid(), shop_id)
+    OR ((auth.jwt() ->> 'aal') = 'aal2' AND public.has_admin_permission(auth.uid(), 'finance', 'view'))
+  );
+
+DROP POLICY IF EXISTS invoices_member_or_admin_read ON public.invoices;
+CREATE POLICY invoices_member_or_admin_read ON public.invoices
+  FOR SELECT TO authenticated
+  USING (
+    (shop_id IS NOT NULL AND public.is_shop_member(auth.uid(), shop_id))
+    OR EXISTS (SELECT 1 FROM public.orders o WHERE o.id = invoices.order_id AND o.customer_id = auth.uid())
+    OR ((auth.jwt() ->> 'aal') = 'aal2' AND public.has_admin_permission(auth.uid(), 'finance', 'view'))
+  );
+
+DROP POLICY IF EXISTS refund_requests_member_or_admin_read ON public.refund_requests;
+CREATE POLICY refund_requests_member_or_admin_read ON public.refund_requests
+  FOR SELECT TO authenticated
+  USING (
+    public.is_shop_member(auth.uid(), shop_id)
+    OR EXISTS (SELECT 1 FROM public.orders o WHERE o.id = refund_requests.order_id AND o.customer_id = auth.uid())
+    OR ((auth.jwt() ->> 'aal') = 'aal2' AND public.has_admin_permission(auth.uid(), 'finance', 'view'))
+  );
+
+DROP POLICY IF EXISTS payouts_member_or_admin_read ON public.payouts;
+CREATE POLICY payouts_member_or_admin_read ON public.payouts
+  FOR SELECT TO authenticated
+  USING (
+    public.is_shop_member(auth.uid(), shop_id)
+    OR ((auth.jwt() ->> 'aal') = 'aal2' AND public.has_admin_permission(auth.uid(), 'finance', 'view'))
+  );
+
+DROP POLICY IF EXISTS order_status_events_read ON public.order_status_events;
+CREATE POLICY order_status_events_read ON public.order_status_events
+  FOR SELECT TO authenticated
+  USING (
+    EXISTS (
+      SELECT 1 FROM public.orders o
+      WHERE o.id = order_status_events.order_id
+        AND (
+          o.customer_id = auth.uid()
+          OR public.is_shop_member(auth.uid(), o.shop_id)
+          OR ((auth.jwt() ->> 'aal') = 'aal2' AND public.has_admin_permission(auth.uid(), 'orders', 'view'))
+        )
+    )
+  );
+
+DROP POLICY IF EXISTS ticket_messages_read ON public.ticket_messages;
+CREATE POLICY ticket_messages_read ON public.ticket_messages
+  FOR SELECT TO authenticated
+  USING (
+    (
+      is_internal = FALSE
+      AND EXISTS (
+        SELECT 1 FROM public.support_tickets t
+        WHERE t.id = ticket_messages.ticket_id AND t.user_id = auth.uid()
+      )
+    )
+    OR ((auth.jwt() ->> 'aal') = 'aal2' AND public.has_admin_permission(auth.uid(), 'support', 'view'))
+  );
+
+DROP POLICY IF EXISTS canned_replies_admin_read ON public.canned_replies;
+CREATE POLICY canned_replies_admin_read ON public.canned_replies
+  FOR SELECT TO authenticated
+  USING ((auth.jwt() ->> 'aal') = 'aal2' AND public.has_admin_permission(auth.uid(), 'support', 'view'));
+
+DROP POLICY IF EXISTS admin_login_attempts_admin_read ON public.admin_login_attempts;
+CREATE POLICY admin_login_attempts_admin_read ON public.admin_login_attempts
+  FOR SELECT TO authenticated
+  USING ((auth.jwt() ->> 'aal') = 'aal2' AND public.has_admin_permission(auth.uid(), 'audit_logs', 'view'));
+

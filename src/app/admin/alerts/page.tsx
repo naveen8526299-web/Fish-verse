@@ -70,7 +70,7 @@ export default function AdminAlertsPage() {
                     </div>
                     <h2 className="text-base font-bold text-white">{a.title}</h2>
                     <p className="text-xs text-slate-300">{a.detail}</p>
-                    <p className="text-[10px] font-mono text-slate-500">{new Date(a.created_at).toLocaleString("en-IN")}</p>
+                    <p className="text-xs font-mono text-slate-400">{new Date(a.created_at).toLocaleString("en-IN")}</p>
                   </div>
                   {canWrite && a.status !== "resolved" && (
                     <div className="flex gap-2">

@@ -333,7 +333,7 @@ export function OtpAuthWidget({
             className={`w-full min-h-[52px] rounded-2xl px-5 py-3 text-base font-extrabold cursor-pointer transition disabled:opacity-60 ${
               isDark
                 ? "bg-gradient-to-r from-[#00C9B7] to-[#29D9F2] text-[#061526]"
-                : "bg-[#FC8019] text-white hover:bg-[#e8700d]"
+                : "bg-[#C2410C] text-white hover:bg-[#9A3412]"
             }`}
           >
             {busy

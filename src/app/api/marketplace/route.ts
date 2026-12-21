@@ -674,7 +674,7 @@ export async function POST(request: Request) {
         (effectivePaymentPlan === "advance_token" ? amountDueNow : grandTotal) * 100
       );
 
-      const invoiceNumber = `FV-INV-${Math.floor(2100 + Math.random() * 7800)}`;
+      const invoiceNumber = `FF-INV-${Math.floor(2100 + Math.random() * 7800)}`;
       const upiDeepLink = `upi://pay?pa=${encodeURIComponent(shop.upiId)}&pn=${encodeURIComponent(
         shop.upiPayeeName || shop.name
       )}&am=${amountDueNow > 0 ? amountDueNow : grandTotal}&cu=INR&tn=${encodeURIComponent(invoiceNumber)}`;

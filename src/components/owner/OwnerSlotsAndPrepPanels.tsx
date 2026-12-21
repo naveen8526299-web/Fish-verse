@@ -670,7 +670,7 @@ export function ProductSlotPricingEditor({
             value={morning}
             onChange={(e) => setMorning(e.target.value)}
             placeholder={`Base ₹${product.pricePerKg}`}
-            className="w-full min-h-[38px] rounded-lg bg-white px-2 font-mono ring-1 ring-slate-300"
+            className="w-full min-h-[44px] rounded-lg bg-white px-2 font-mono ring-1 ring-slate-300"
           />
         </label>
         <label className="space-y-0.5">
@@ -680,7 +680,7 @@ export function ProductSlotPricingEditor({
             value={evening}
             onChange={(e) => setEvening(e.target.value)}
             placeholder={`Base ₹${product.pricePerKg}`}
-            className="w-full min-h-[38px] rounded-lg bg-white px-2 font-mono ring-1 ring-slate-300"
+            className="w-full min-h-[44px] rounded-lg bg-white px-2 font-mono ring-1 ring-slate-300"
           />
         </label>
         <label className="space-y-0.5">
@@ -690,7 +690,7 @@ export function ProductSlotPricingEditor({
             value={tomorrow}
             onChange={(e) => setTomorrow(e.target.value)}
             placeholder="Auto"
-            className="w-full min-h-[38px] rounded-lg bg-white px-2 font-mono ring-1 ring-slate-300"
+            className="w-full min-h-[44px] rounded-lg bg-white px-2 font-mono ring-1 ring-slate-300"
           />
         </label>
       </div>
@@ -698,7 +698,7 @@ export function ProductSlotPricingEditor({
         value={note}
         onChange={(e) => setNote(e.target.value)}
         placeholder="Note (e.g., Fresh harbor catch morning rate)"
-        className="w-full min-h-[36px] rounded-lg bg-white px-2.5 ring-1 ring-slate-300"
+        className="w-full min-h-[44px] rounded-lg bg-white px-2.5 ring-1 ring-slate-300"
       />
       <div className="flex gap-2">
         <button

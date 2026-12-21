@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { CUSTOMER_COOKIE_NAME, decodeCustomerSession } from "@/lib/customer-session";
 import { getUserEffectiveConsents, isLegalDbConfigured, recordConsentLogsDb } from "@/lib/legal-db";
+import { attachSignedDeviceCookie, getVerifiedDeviceId } from "@/lib/server-secrets";
 import type { ConsentType, LegalLang } from "@/lib/legal-data";
 
 const ALLOWED_CONSENT_TYPES = new Set<ConsentType>([
@@ -17,13 +18,12 @@ const ALLOWED_CONSENT_TYPES = new Set<ConsentType>([
   "camera_media",
 ]);
 
-export async function GET(request: Request) {
+export async function GET() {
   const cookieStore = await cookies();
   const sess = decodeCustomerSession(cookieStore.get(CUSTOMER_COOKIE_NAME)?.value);
-  const { searchParams } = new URL(request.url);
-  const deviceId = String(searchParams.get("deviceId") || "").trim().slice(0, 128);
-  const key = sess?.customerId || deviceId;
-  if (!key) return NextResponse.json({ consents: [] });
+  const verifiedDevice = await getVerifiedDeviceId();
+  const key = sess?.customerId || verifiedDevice;
+  if (!key) return NextResponse.json({ consents: [] }, { headers: { "Cache-Control": "private, no-store" } });
   const consents = await getUserEffectiveConsents(key).catch(() => []);
   return NextResponse.json({ consents }, { headers: { "Cache-Control": "private, no-store" } });
 }
@@ -68,7 +68,9 @@ export async function POST(request: Request) {
       });
     }
 
-    return NextResponse.json({ ok: true, saved: entries.length, policyVersion });
+    const res = NextResponse.json({ ok: true, saved: entries.length, policyVersion });
+    attachSignedDeviceCookie(res, deviceId);
+    return res;
   } catch {
     return NextResponse.json({ error: "Could not save consent preference." }, { status: 400 });
   }

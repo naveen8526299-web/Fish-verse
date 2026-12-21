@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Plus_Jakarta_Sans, Manrope, JetBrains_Mono } from "next/font/google";
+import { Plus_Jakarta_Sans, Manrope, JetBrains_Mono, Noto_Sans_Tamil } from "next/font/google";
 import { Toaster } from "sonner";
 import { CookieConsentBanner } from "@/components/legal/CookieConsentBanner";
 import { LIVE_SITE_URL } from "@/lib/marketplace-types";
@@ -23,6 +23,13 @@ const jetbrains = JetBrains_Mono({
   subsets: ["latin"],
   weight: ["400", "500", "600"],
   variable: "--font-jetbrains",
+  display: "swap",
+});
+
+const notoTamil = Noto_Sans_Tamil({
+  subsets: ["tamil"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-noto-tamil",
   display: "swap",
 });
 
@@ -115,7 +122,7 @@ export const metadata: Metadata = {
     ],
     shortcut: [{ url: "/favicon.png", sizes: "64x64", type: "image/png" }],
     apple: [
-      { url: "/icons/customer-icon-192.png", sizes: "180x180", type: "image/png" },
+      { url: "/icons/apple-touch-icon.png", sizes: "180x180", type: "image/png" },
     ],
   },
 };
@@ -139,6 +146,7 @@ export default function RootLayout({
       {
         "@type": "WebSite",
         name: "Fisso",
+        alternateName: ["FissoFish", "Fisso Aqua Marketplace"],
         url: LIVE_SITE_URL,
         potentialAction: {
           "@type": "SearchAction",
@@ -152,7 +160,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${jakarta.variable} ${manrope.variable} ${jetbrains.variable} h-full`}
+      className={`${jakarta.variable} ${manrope.variable} ${jetbrains.variable} ${notoTamil.variable} h-full`}
     >
       <body className="min-h-full flex flex-col bg-[#F8FAFC] text-[#0F2942] selection:bg-[#0EA5E9]/20 selection:text-[#031628]">
         <script

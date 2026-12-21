@@ -13,7 +13,10 @@ export function OceanVideoBackdrop({
   useEffect(() => {
     const motionMq = window.matchMedia("(prefers-reduced-motion: reduce)");
     const phoneMq = window.matchMedia("(max-width: 767px)");
-    const sync = () => setDisableHeavyMotion(motionMq.matches || phoneMq.matches);
+    const saveData = Boolean(
+      (navigator as unknown as { connection?: { saveData?: boolean } }).connection?.saveData
+    );
+    const sync = () => setDisableHeavyMotion(motionMq.matches || phoneMq.matches || saveData);
     sync();
     motionMq.addEventListener("change", sync);
     phoneMq.addEventListener("change", sync);

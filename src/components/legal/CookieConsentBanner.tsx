@@ -79,7 +79,7 @@ export function CookieConsentBanner() {
     <div
       role="region"
       aria-label={lang === "ta" ? "குக்கீ ஒப்புதல்" : "Cookie Consent"}
-      className="fixed bottom-0 inset-x-0 z-50 p-3 sm:p-4 pointer-events-none"
+      className="fixed bottom-0 inset-x-0 z-50 p-3 sm:p-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pointer-events-none"
     >
       <div className="mx-auto max-w-4xl pointer-events-auto rounded-3xl bg-white text-[#0F2942] shadow-2xl ring-2 ring-[#031628]/15 p-4 sm:p-5 space-y-4">
         <div className="flex items-start justify-between gap-3">
@@ -108,7 +108,7 @@ export function CookieConsentBanner() {
             <button
               type="button"
               onClick={() => setLang(lang === "en" ? "ta" : "en")}
-              className="inline-flex min-h-[38px] items-center gap-1 rounded-xl bg-slate-100 px-2.5 text-xs font-bold text-[#031628] hover:bg-slate-200 cursor-pointer"
+              className="inline-flex min-h-[44px] items-center gap-1 rounded-xl bg-slate-100 px-3 text-xs font-bold text-[#031628] hover:bg-slate-200 cursor-pointer"
               aria-label="Switch Cookie Banner Language"
             >
               <Languages className="h-3.5 w-3.5" />
@@ -122,7 +122,7 @@ export function CookieConsentBanner() {
                   if (getSavedCookiePrefs()?.decided) setVisible(false);
                 }}
                 aria-label="Close preferences"
-                className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl bg-slate-100 hover:bg-slate-200 cursor-pointer"
+                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-slate-100 hover:bg-slate-200 cursor-pointer"
               >
                 <X className="h-4 w-4" />
               </button>

@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { resolveServerSecret } from "./server-secrets";
 import {
   createNeonOtpChallenge,
   isNeonConfigured,
@@ -22,12 +23,12 @@ interface MemoryOtpEntry {
 const memOtpStore = new Map<string, MemoryOtpEntry>();
 
 function getOtpSecret(): string {
-  const raw =
-    process.env.OTP_SECRET ||
-    process.env.CUSTOMER_SESSION_SECRET ||
-    process.env.DATABASE_URL ||
-    "fishverse-otp-hmac-secret";
-  return crypto.createHash("sha256").update(raw).digest("hex");
+  return resolveServerSecret("otp-hmac", [
+    process.env.OTP_SECRET,
+    process.env.CUSTOMER_SESSION_SECRET,
+    process.env.DATABASE_URL,
+    process.env.SUPABASE_SERVICE_ROLE_KEY,
+  ]);
 }
 
 export function hashOtpCode(destination: string, purpose: OtpPurpose, code: string): string {

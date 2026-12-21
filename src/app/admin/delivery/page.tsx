@@ -40,6 +40,7 @@ interface ActiveDelivery {
 export default function AdminDeliveryPage() {
   const [zones, setZones] = useState<DeliveryZone[]>([]);
   const [deliveries, setDeliveries] = useState<ActiveDelivery[]>([]);
+  const [assignTarget, setAssignTarget] = useState<{ id: string; riderName: string } | null>(null);
 
   const load = useCallback(async () => {
     const res = await fetch("/api/admin/delivery", { cache: "no-store" });
@@ -54,16 +55,19 @@ export default function AdminDeliveryPage() {
     void load();
   }, [load]);
 
-  const assignRider = async (id: string) => {
-    const name = prompt("Assign rider name:", "Senthil K");
-    if (!name) return;
+  const assignRider = async (id: string, riderName?: string) => {
+    if (!riderName) {
+      setAssignTarget({ id, riderName: "Senthil K" });
+      return;
+    }
     const res = await fetch("/api/admin/delivery", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "assign_rider", deliveryId: id, riderName: name, provider: "OWN_RIDER" }),
+      body: JSON.stringify({ action: "assign_rider", deliveryId: id, riderName: riderName.trim(), provider: "OWN_RIDER" }),
     });
     if (res.ok) {
       toast.success("Rider assigned & audited.");
+      setAssignTarget(null);
       await load();
     } else {
       const e = (await res.json()) as { error?: string };
@@ -81,6 +85,31 @@ export default function AdminDeliveryPage() {
         const canWrite = hasPerm(user.permissions, "delivery", "update") && !user.readOnlySupport;
         return (
           <div className="space-y-6">
+            {assignTarget && (
+              <div className="rounded-2xl bg-[#0A1929] p-4 ring-2 ring-cyan-500/50 space-y-3">
+                <p className="text-xs font-bold text-white">Assign Own Rider</p>
+                <input
+                  type="text"
+                  value={assignTarget.riderName}
+                  onChange={(e) => setAssignTarget({ ...assignTarget, riderName: e.target.value })}
+                  placeholder="Rider name"
+                  className="w-full min-h-[44px] rounded-xl bg-[#061526] px-3 text-base sm:text-sm text-white ring-1 ring-white/15"
+                />
+                <div className="flex gap-2">
+                  <button type="button" onClick={() => setAssignTarget(null)} className="min-h-[44px] rounded-xl bg-white/10 px-4 text-xs font-bold text-white cursor-pointer">
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!assignTarget.riderName.trim()}
+                    onClick={() => void assignRider(assignTarget.id, assignTarget.riderName)}
+                    className="min-h-[44px] rounded-xl bg-cyan-600 px-4 text-xs font-extrabold text-white cursor-pointer disabled:opacity-50"
+                  >
+                    Save Rider
+                  </button>
+                </div>
+              </div>
+            )}
             <div className="rounded-2xl bg-[#0A1929] p-4 ring-1 ring-white/10 space-y-2">
               <p className="text-xs text-slate-400">
                 Active pickups &amp; drop pins centered on Gandhipuram, Coimbatore (11.01827, 76.96777)

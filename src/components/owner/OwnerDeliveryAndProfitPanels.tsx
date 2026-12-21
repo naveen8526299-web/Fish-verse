@@ -354,7 +354,7 @@ Note: Perishable ice-packed fresh fish — keep upright & avoid tilt.`;
       <div className="w-full max-w-2xl max-h-[92dvh] overflow-y-auto rounded-3xl bg-white p-5 sm:p-6 shadow-2xl space-y-5">
         <div className="flex items-start justify-between gap-2 border-b border-slate-100 pb-3">
           <div>
-            <span className="font-mono text-xs font-extrabold text-[#FC8019]">
+            <span className="font-mono text-xs font-extrabold text-[#C2410C]">
               {order.invoiceNumber} • {order.distanceKm} km • {totalKg.toFixed(2)} kg
             </span>
             <h3 className="font-display text-lg font-extrabold text-[#0F2942]">
@@ -407,7 +407,7 @@ Note: Perishable ice-packed fresh fish — keep upright & avoid tilt.`;
 
           <div className="pt-2 flex flex-wrap items-center gap-3">
             <label className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3 py-1.5 text-xs font-bold text-[#0F2942] ring-1 ring-slate-200 cursor-pointer hover:bg-slate-50">
-              <Upload className="h-3.5 w-3.5 text-[#FC8019]" />
+              <Upload className="h-3.5 w-3.5 text-[#C2410C]" />
               {uploadingPhoto ? "Uploading..." : "Snap Sealed Parcel Photo (Optional)"}
               <input
                 type="file"
@@ -434,7 +434,7 @@ Note: Perishable ice-packed fresh fish — keep upright & avoid tilt.`;
             <button
               type="button"
               onClick={() => void handleGetQuotes()}
-              className="text-xs font-bold text-[#FC8019] hover:underline cursor-pointer"
+              className="text-xs font-bold text-[#C2410C] hover:underline cursor-pointer"
             >
               Check Live Fare Quotes
             </button>
@@ -474,7 +474,7 @@ Note: Perishable ice-packed fresh fish — keep upright & avoid tilt.`;
               type="button"
               disabled={busy || !checklistOk}
               onClick={() => void handleAutoBook(false)}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#FC8019] px-4 py-2 text-xs font-extrabold text-white disabled:opacity-50 cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#C2410C] px-4 py-2 text-xs font-extrabold text-white disabled:opacity-50 cursor-pointer"
             >
               <Bike className="h-3.5 w-3.5" />
               {busy ? "Booking..." : `Book ${PROVIDER_DISPLAY[selectedProvider].label} Now`}
@@ -730,7 +730,7 @@ export function OwnerDeliveryPartnersTab({
         <div className="lg:col-span-7 rounded-3xl bg-white p-6 ring-1 ring-slate-200 shadow-xs space-y-4 text-xs">
           <div className="flex items-center justify-between">
             <h2 className="font-display text-lg font-extrabold text-[#0F2942] flex items-center gap-2">
-              <Truck className="h-5 w-5 text-[#FC8019]" />
+              <Truck className="h-5 w-5 text-[#C2410C]" />
               Distance-Band Auto-Routing &amp; 3PL Dispatch Rules
             </h2>
             <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-bold text-emerald-700">
@@ -850,7 +850,7 @@ export function OwnerDeliveryPartnersTab({
                       }}
                       className={`rounded-xl px-3 py-1.5 font-bold ring-1 cursor-pointer ${
                         idx === 0
-                          ? "bg-[#FC8019] text-white ring-[#FC8019]"
+                          ? "bg-[#C2410C] text-white ring-[#C2410C]"
                           : "bg-slate-50 text-slate-700 ring-slate-200"
                       }`}
                     >
@@ -889,7 +889,7 @@ export function OwnerDeliveryPartnersTab({
               <p className="text-xs font-bold uppercase tracking-wider text-cyan-200">
                 Prepaid Delivery Wallet
               </p>
-              <Wallet className="h-5 w-5 text-[#FC8019]" />
+              <Wallet className="h-5 w-5 text-[#C2410C]" />
             </div>
             <p className="font-mono text-3xl font-extrabold">
               ₹{walletBalance.toLocaleString("en-IN")}
@@ -898,7 +898,7 @@ export function OwnerDeliveryPartnersTab({
               <button
                 type="button"
                 onClick={() => setWalletBalance((b) => b + 1000)}
-                className="rounded-xl bg-[#FC8019] px-3 py-1.5 text-xs font-bold text-white cursor-pointer"
+                className="rounded-xl bg-[#C2410C] px-3 py-1.5 text-xs font-bold text-white cursor-pointer"
               >
                 + Top Up ₹1,000
               </button>
@@ -919,7 +919,7 @@ export function OwnerDeliveryPartnersTab({
                     <span>
                       {b.invoiceNumber} • {PROVIDER_DISPLAY[b.provider].label}
                     </span>
-                    <span className="font-mono text-[#FC8019]">₹{b.finalFare ?? b.quotedFare}</span>
+                    <span className="font-mono text-[#C2410C]">₹{b.finalFare ?? b.quotedFare}</span>
                   </div>
                   <p className="text-[11px] text-slate-600">
                     {b.bookingStatus} • {b.riderName || "Awaiting Rider"} • Drop OTP:{" "}
@@ -945,7 +945,7 @@ export function OwnerDeliveryPartnersTab({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 className="font-display text-base font-extrabold text-[#0F2942] flex items-center gap-2">
-              <MapPin className="h-4 w-4 text-[#FC8019]" />
+              <MapPin className="h-4 w-4 text-[#C2410C]" />
               Google Maps Platform &amp; Porter Parcel API Connection
             </h3>
             <p className="text-[11px] text-slate-500">
@@ -1156,7 +1156,7 @@ Wastage Loss: -₹${wastageCost}
           className="lg:col-span-5 rounded-3xl bg-white p-6 ring-1 ring-slate-200 shadow-xs space-y-3 text-xs"
         >
           <h2 className="font-display text-lg font-extrabold text-[#0F2942] flex items-center gap-2">
-            <TrendingUp className="h-5 w-5 text-[#FC8019]" />
+            <TrendingUp className="h-5 w-5 text-[#C2410C]" />
             Log Harbour / Dam Wholesale Batch
           </h2>
           <input
@@ -1305,7 +1305,7 @@ export function OwnerBulkAndClaimsTab({
       {/* Bulk Catering Leads */}
       <div className="rounded-3xl bg-white p-6 ring-1 ring-slate-200 shadow-xs space-y-4">
         <h2 className="font-display text-lg font-extrabold text-[#0F2942] flex items-center gap-2">
-          <ChefHat className="h-5 w-5 text-[#FC8019]" />
+          <ChefHat className="h-5 w-5 text-[#C2410C]" />
           Bulk, Hotel &amp; Event Catering Leads ({inquiries.length})
         </h2>
         {inquiries.map((q) => {
@@ -1315,7 +1315,7 @@ export function OwnerBulkAndClaimsTab({
             <div key={q.id} className="rounded-2xl bg-slate-50 p-4 ring-1 ring-slate-200 space-y-2 text-xs">
               <div className="flex items-center justify-between">
                 <span className="font-bold text-[#0F2942]">{q.businessName}</span>
-                <span className="rounded-full bg-orange-100 px-2.5 py-0.5 text-[10px] font-bold text-[#FC8019]">
+                <span className="rounded-full bg-orange-100 px-2.5 py-0.5 text-xs font-bold text-[#9A3412]">
                   {q.status} • {q.estimatedKg} kg
                 </span>
               </div>
@@ -1464,7 +1464,7 @@ ${topOffer ? `*Special Offer:* ${topOffer.title} (Use code: ${topOffer.couponCod
       <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl space-y-4">
         <div className="flex items-center justify-between">
           <h3 className="font-display text-lg font-extrabold text-[#0F2942] flex items-center gap-2">
-            <Megaphone className="h-5 w-5 text-[#FC8019]" />
+            <Megaphone className="h-5 w-5 text-[#C2410C]" />
             Morning Catch WhatsApp Broadcast
           </h3>
           <button

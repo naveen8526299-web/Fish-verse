@@ -15,8 +15,8 @@
   --color-fv-coral: var(--fv-coral);
   --color-fv-navy: var(--fv-navy);
   --color-fv-emerald: var(--fv-emerald);
-  --font-sans: var(--font-manrope), ui-sans-serif, system-ui, sans-serif;
-  --font-display: var(--font-jakarta), var(--font-manrope), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-manrope), var(--font-noto-tamil), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-jakarta), var(--font-manrope), var(--font-noto-tamil), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-jetbrains), ui-monospace, monospace;
 }
 
@@ -55,7 +55,7 @@ h1, h2, h3, h4, .font-display {
     linear-gradient(180deg, #0b1f33 0%, #0f2942 55%, #0b1f33 100%);
 }
 
-@media (max-width: 767px), (prefers-reduced-motion: reduce) {
+@media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
   }

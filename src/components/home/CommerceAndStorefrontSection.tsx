@@ -209,7 +209,7 @@ export function CommerceAndStorefrontSection() {
                         <p className="font-display text-sm font-bold text-white">{item.name}</p>
                         <p className="font-mono text-xs text-[#AAB8C5]">{item.price}</p>
                       </div>
-                      <span className="rounded-full bg-[#00C9B7]/15 px-2.5 py-1 text-[10px] font-semibold text-[#00C9B7]">
+                      <span className="rounded-full bg-[#00C9B7]/15 px-2.5 py-1 text-[10px] font-semibold text-[#0F766E]">
                         Available
                       </span>
                     </div>

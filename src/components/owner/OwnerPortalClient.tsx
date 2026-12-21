@@ -103,6 +103,7 @@ import {
 } from "./OwnerOrdersAnalyticsAndRepeats";
 import { OwnerMessagingHub } from "./OwnerMessagingHub";
 import { LegalFooterBar } from "@/components/legal/LegalFooterBar";
+import { DeleteAccountCard } from "@/components/legal/DeleteAccountCard";
 import { PolicyReaderModal } from "@/components/legal/PolicyReaderModal";
 import {
   OwnerSlotsAndTokenSettingsTab,
@@ -165,7 +166,7 @@ const POSTER_THEMES: Record<
   coral_flash: {
     name: "Coral Flash Deal",
     bgClass: "from-[#FC8019] via-[#EA580C] to-[#0F2942]",
-    badgeClass: "bg-white text-[#FC8019]",
+    badgeClass: "bg-white text-[#C2410C]",
     hexBg: "#FC8019",
     hexAccent: "#FFFFFF",
   },
@@ -251,6 +252,15 @@ export function OwnerPortalClient() {
   const [bulkDelta, setBulkDelta] = useState("20");
   const [bulkBusy, setBulkBusy] = useState(false);
   const [walkInOpen, setWalkInOpen] = useState(false);
+  const [otpPromptState, setOtpPromptState] = useState<{
+    orderId: string;
+    orderStatus: OrderStatus;
+    otp: string;
+  } | null>(null);
+  const [collectBalanceState, setCollectBalanceState] = useState<{
+    order: MarketplaceOrder;
+    method: "cash" | "upi_qr" | "razorpay";
+  } | null>(null);
 
   // Add New Fish Form (kept compatible)
   const [newFishName, setNewFishName] = useState("");
@@ -350,7 +360,7 @@ export function OwnerPortalClient() {
 
   useEffect(() => {
     try {
-      const saved = window.localStorage.getItem("fishverse-lang");
+      const saved = window.localStorage.getItem("fisso-lang") || window.localStorage.getItem("fishverse-lang");
       if (saved === "ta" || saved === "en") setLang(saved);
     } catch {
       // Ignore storage access errors
@@ -469,7 +479,7 @@ export function OwnerPortalClient() {
   const toggleLanguage = (nextLang: AppLang) => {
     setLang(nextLang);
     try {
-      window.localStorage.setItem("fishverse-lang", nextLang);
+      window.localStorage.setItem("fisso-lang", nextLang);
     } catch {
       // Ignore
     }
@@ -545,7 +555,7 @@ export function OwnerPortalClient() {
                 <p className="text-[11px] text-slate-500">Shop Manager &amp; Orders</p>
               </div>
             </div>
-            <Link href="/" className="text-xs font-bold text-[#FC8019] hover:underline">
+            <Link href="/" className="text-xs font-bold text-[#C2410C] hover:underline">
               ← Storefront
             </Link>
           </div>
@@ -636,7 +646,7 @@ export function OwnerPortalClient() {
                       value={authCareHours}
                       onChange={(e) => setAuthCareHours(e.target.value)}
                       placeholder="Support Call Hours"
-                      className="w-full min-h-[38px] rounded-lg bg-white px-3 text-xs ring-1 ring-slate-300"
+                      className="w-full min-h-[44px] rounded-lg bg-white px-3 text-xs ring-1 ring-slate-300"
                     />
                   </div>
                 </>
@@ -909,15 +919,7 @@ export function OwnerPortalClient() {
     const data = await res.json();
     if (!res.ok) {
       if (data.code === "DELIVERY_PROOF_REQUIRED") {
-        const otp = window.prompt(
-          "Delivery proof required before marking Delivered.\nEnter the customer's 4-digit Handover OTP (or cancel and tap 'Rider & Parcel' to upload the sealed parcel photo):"
-        );
-        if (otp && /^\d{4}$/.test(otp.trim())) {
-          await updateOrderStatus(orderId, orderStatus, { handoverOtp: otp.trim() });
-          return;
-        }
-        const target = orders.find((o) => o.id === orderId);
-        if (target) setDispatchModalOrder(target);
+        setOtpPromptState({ orderId, orderStatus, otp: "" });
       }
       toast.error(data.error || "Could not update order status.");
       return;
@@ -1335,7 +1337,7 @@ export function OwnerPortalClient() {
               className="inline-flex min-h-[48px] items-center gap-2 rounded-2xl bg-[#0F2942] px-4 py-2 text-base font-extrabold text-white shadow-xs hover:bg-[#1a3b5c] cursor-pointer"
               aria-label="Switch Tamil or English"
             >
-              <Languages className="h-5 w-5 text-[#FC8019]" />
+              <Languages className="h-5 w-5 text-[#C2410C]" />
               {lang === "en" ? "தமிழ்" : "English"}
             </button>
 
@@ -1475,12 +1477,12 @@ export function OwnerPortalClient() {
                     : "bg-white text-[#0F2942] ring-2 ring-slate-200 hover:bg-slate-50"
                 }`}
               >
-                <Icon className={`h-5 w-5 ${active ? "text-[#FC8019]" : "text-[#0F2942]"}`} />
+                <Icon className={`h-5 w-5 ${active ? "text-[#C2410C]" : "text-[#0F2942]"}`} />
                 <span>{item.label}</span>
                 {"count" in item && typeof item.count === "number" && (
                   <span
                     className={`rounded-full px-2.5 py-0.5 text-sm font-mono font-extrabold ${
-                      active ? "bg-[#FC8019] text-white" : "bg-slate-100 text-[#0F2942]"
+                      active ? "bg-[#C2410C] text-white" : "bg-slate-100 text-[#0F2942]"
                     }`}
                   >
                     {item.count}
@@ -1510,7 +1512,7 @@ export function OwnerPortalClient() {
                 className="rounded-3xl bg-white p-4 sm:p-5 ring-2 ring-slate-200 shadow-xs text-left hover:ring-[#FC8019] cursor-pointer"
               >
                 <p className="text-base font-bold text-slate-600">{t.activeOrders}</p>
-                <p className="mt-1 font-mono text-2xl sm:text-3xl font-extrabold text-[#FC8019]">
+                <p className="mt-1 font-mono text-2xl sm:text-3xl font-extrabold text-[#C2410C]">
                   {myOrders.length}
                 </p>
               </button>
@@ -1531,7 +1533,7 @@ export function OwnerPortalClient() {
                     setEditingProduct(null);
                     setAddModalOpen(true);
                   }}
-                  className="inline-flex min-h-[52px] items-center justify-center gap-2 rounded-2xl bg-[#FC8019] px-5 py-3 text-lg font-extrabold text-white hover:bg-[#e8700d] cursor-pointer"
+                  className="inline-flex min-h-[52px] items-center justify-center gap-2 rounded-2xl bg-[#C2410C] px-5 py-3 text-lg font-extrabold text-white hover:bg-[#9A3412] cursor-pointer"
                 >
                   <Plus className="h-5 w-5" /> {t.addItemBtn}
                 </button>
@@ -1671,7 +1673,7 @@ export function OwnerPortalClient() {
                       setEditingProduct(null);
                       setAddModalOpen(true);
                     }}
-                    className="flex-1 sm:flex-initial inline-flex min-h-[54px] items-center justify-center gap-2 rounded-2xl bg-[#FC8019] px-6 py-3 text-lg font-extrabold text-white shadow-sm hover:bg-[#e8700d] cursor-pointer"
+                    className="flex-1 sm:flex-initial inline-flex min-h-[54px] items-center justify-center gap-2 rounded-2xl bg-[#C2410C] px-6 py-3 text-lg font-extrabold text-white shadow-sm hover:bg-[#9A3412] cursor-pointer"
                   >
                     <Plus className="h-5 w-5" /> {t.addItemBtn}
                   </button>
@@ -1680,7 +1682,7 @@ export function OwnerPortalClient() {
                     onClick={() => setBulkOpen((v) => !v)}
                     className="flex-1 sm:flex-initial inline-flex min-h-[54px] items-center justify-center gap-2 rounded-2xl bg-[#0F2942] px-5 py-3 text-lg font-extrabold text-white hover:bg-[#1a3b5c] cursor-pointer"
                   >
-                    <Tag className="h-5 w-5 text-[#FC8019]" /> {t.bulkPriceBtn}
+                    <Tag className="h-5 w-5 text-[#C2410C]" /> {t.bulkPriceBtn}
                   </button>
                 </div>
               </div>
@@ -1791,7 +1793,7 @@ export function OwnerPortalClient() {
                           {p.name}
                         </h3>
                         <p className="text-lg font-bold text-slate-700 truncate">{p.tamilName}</p>
-                        <p className="font-mono text-lg font-extrabold text-[#FC8019]">
+                        <p className="font-mono text-lg font-extrabold text-[#C2410C]">
                           ₹{p.pricePerKg}/kg • {(p.stockGrams / 1000).toFixed(1)} kg
                         </p>
                       </div>
@@ -1886,7 +1888,7 @@ export function OwnerPortalClient() {
                           : "bg-white text-[#0F2942] ring-1 ring-slate-300 hover:bg-slate-50"
                       }`}
                     >
-                      <Icon className="h-4 w-4 text-[#FC8019]" />
+                      <Icon className="h-4 w-4 text-[#C2410C]" />
                       {sub.label}
                     </button>
                   );
@@ -1968,7 +1970,7 @@ export function OwnerPortalClient() {
                                 {ord.invoiceNumber} • {ord.orderType}
                               </span>
                               <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-3 py-1 text-sm font-bold text-[#0F2942]">
-                                <Clock className="h-4 w-4 text-[#FC8019]" />
+                                <Clock className="h-4 w-4 text-[#C2410C]" />
                                 {ageMins > 1440 ? `${Math.round(ageMins / 1440)}d ago` : `${ageMins}m ago`}
                               </span>
                               {ordBooking && (
@@ -1983,7 +1985,7 @@ export function OwnerPortalClient() {
                               </p>
                               <a
                                 href={`tel:${ord.customerPhone.replace(/\s+/g, "")}`}
-                                className="inline-flex min-h-[38px] items-center gap-1 rounded-xl bg-sky-50 px-3 py-1 text-sm font-extrabold text-sky-800 ring-1 ring-sky-200"
+                                className="inline-flex min-h-[44px] items-center gap-1 rounded-xl bg-sky-50 px-3 py-1 text-sm font-extrabold text-sky-800 ring-1 ring-sky-200"
                               >
                                 Call
                               </a>
@@ -1991,7 +1993,7 @@ export function OwnerPortalClient() {
                                 href={`https://wa.me/${custWa}`}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="inline-flex min-h-[38px] items-center gap-1 rounded-xl bg-emerald-50 px-3 py-1 text-sm font-extrabold text-emerald-800 ring-1 ring-emerald-200"
+                                className="inline-flex min-h-[44px] items-center gap-1 rounded-xl bg-emerald-50 px-3 py-1 text-sm font-extrabold text-emerald-800 ring-1 ring-emerald-200"
                               >
                                 WhatsApp
                               </a>
@@ -2072,7 +2074,7 @@ export function OwnerPortalClient() {
                                   toast.success("Marked Ready for Pickup!");
                                 }
                               }}
-                              className="inline-flex min-h-[50px] items-center gap-2 rounded-2xl bg-[#10B981] px-4 py-2.5 text-base font-extrabold text-white cursor-pointer"
+                              className="inline-flex min-h-[50px] items-center gap-2 rounded-2xl bg-[#047857] px-4 py-2.5 text-base font-extrabold text-white hover:bg-emerald-800 cursor-pointer"
                             >
                               <CheckCircle2 className="h-5 w-5" /> Mark Ready for Pickup
                             </button>
@@ -2080,28 +2082,7 @@ export function OwnerPortalClient() {
                           {(ord.balanceDueAmount ?? 0) > 0 && ord.paymentStage !== "fully_paid" && (
                             <button
                               type="button"
-                              onClick={async () => {
-                                const method = window.prompt(
-                                  `Collect remaining balance ₹${ord.balanceDueAmount}?\nEnter payment method: cash | upi_qr | razorpay`,
-                                  "cash"
-                                );
-                                if (!method) return;
-                                const r = await fetch("/api/marketplace", {
-                                  method: "PATCH",
-                                  headers: { "Content-Type": "application/json" },
-                                  body: JSON.stringify({
-                                    action: "collect_balance",
-                                    orderId: ord.id,
-                                    balancePaymentMethod: method.trim().toLowerCase(),
-                                  }),
-                                });
-                                const d = await r.json();
-                                if (r.ok && d.orders) {
-                                  setOrders(d.orders);
-                                  notifyStorefront();
-                                  toast.success(`Collected ₹${ord.balanceDueAmount} balance — marked PAID!`);
-                                }
-                              }}
+                              onClick={() => setCollectBalanceState({ order: ord, method: "cash" })}
                               className="inline-flex min-h-[50px] items-center gap-2 rounded-2xl bg-amber-500 px-4 py-2.5 text-base font-extrabold text-[#031628] cursor-pointer"
                             >
                               <Wallet className="h-5 w-5" /> Collect Balance ₹{ord.balanceDueAmount}
@@ -2111,7 +2092,7 @@ export function OwnerPortalClient() {
                             <button
                               type="button"
                               onClick={() => setDispatchModalOrder(ord)}
-                              className="inline-flex min-h-[50px] items-center gap-2 rounded-2xl bg-[#FC8019] px-4 py-2.5 text-base font-extrabold text-white hover:bg-[#e8700d] cursor-pointer"
+                              className="inline-flex min-h-[50px] items-center gap-2 rounded-2xl bg-[#C2410C] px-4 py-2.5 text-base font-extrabold text-white hover:bg-[#9A3412] cursor-pointer"
                             >
                               <Bike className="h-5 w-5" />
                               {ordBooking ? "Rider & Parcel" : "Book Rider"}
@@ -2260,7 +2241,7 @@ export function OwnerPortalClient() {
               <button
                 type="button"
                 onClick={() => setWalkInOpen((v) => !v)}
-                className="inline-flex min-h-[54px] items-center justify-center gap-2 rounded-2xl bg-[#FC8019] px-6 py-3 text-lg font-extrabold text-white shadow-sm hover:bg-[#e8700d] cursor-pointer"
+                className="inline-flex min-h-[54px] items-center justify-center gap-2 rounded-2xl bg-[#C2410C] px-6 py-3 text-lg font-extrabold text-white shadow-sm hover:bg-[#9A3412] cursor-pointer"
               >
                 <ShoppingBag className="h-5 w-5" />
                 {t.quickWalkInBtn}
@@ -2431,7 +2412,7 @@ export function OwnerPortalClient() {
                       <button
                         type="button"
                         onClick={() => void shareOrderBill(ord, myShop, billUrl, lang)}
-                        className="flex min-h-[54px] items-center justify-center gap-2 rounded-2xl bg-[#FC8019] px-4 py-3 text-base sm:text-lg font-extrabold text-white hover:bg-[#e8700d] cursor-pointer"
+                        className="flex min-h-[54px] items-center justify-center gap-2 rounded-2xl bg-[#FC8019] px-4 py-3 text-base sm:text-lg font-extrabold text-white hover:bg-[#9A3412] cursor-pointer"
                       >
                         <Share2 className="h-5 w-5" />
                         {t.shareBill}
@@ -2482,7 +2463,7 @@ export function OwnerPortalClient() {
                         : "bg-white text-[#0F2942] ring-1 ring-slate-300 hover:bg-slate-50"
                     }`}
                   >
-                    <Icon className="h-4 w-4 text-[#FC8019]" />
+                    <Icon className="h-4 w-4 text-[#C2410C]" />
                     {sub.label}
                   </button>
                 );
@@ -2531,12 +2512,15 @@ export function OwnerPortalClient() {
             {shopSub === "messaging" && <OwnerMessagingHub shop={myShop} />}
 
             {shopSub === "team" && (
-              <OwnerStaffTeamTab
-                shopId={myShop?.id}
-                staffMembers={staffMembers}
-                currentRole={owner.role}
-                onUpdated={(next) => setStaffMembers(next)}
-              />
+              <div className="space-y-6">
+                <OwnerStaffTeamTab
+                  shopId={myShop?.id}
+                  staffMembers={staffMembers}
+                  currentRole={owner.role}
+                  onUpdated={(next) => setStaffMembers(next)}
+                />
+                <DeleteAccountCard scope="partner" lang={lang === "ta" ? "ta" : "en"} />
+              </div>
             )}
 
             {shopSub === "offers" && (
@@ -2810,7 +2794,7 @@ export function OwnerPortalClient() {
                   active ? "bg-[#0F2942] text-white" : "text-[#0F2942]"
                 }`}
               >
-                <Icon className={`h-5 w-5 ${active ? "text-[#FC8019]" : "text-[#0F2942]"}`} />
+                <Icon className={`h-5 w-5 ${active ? "text-[#C2410C]" : "text-[#0F2942]"}`} />
                 <span className="mt-0.5 leading-tight truncate max-w-full">{item.label}</span>
               </button>
             );
@@ -2869,6 +2853,131 @@ export function OwnerPortalClient() {
         products={myProducts}
         offers={myOffers}
       />
+
+      {otpPromptState && (
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-[80] flex items-center justify-center bg-[#031628]/75 p-4">
+          <div className="w-full max-w-sm rounded-3xl bg-white p-6 space-y-4 shadow-2xl">
+            <h3 className="font-display text-lg font-extrabold text-[#031628]">
+              Enter 4-Digit Handover OTP
+            </h3>
+            <p className="text-sm text-slate-600">
+              Delivery proof is required before marking Delivered. Enter the customer&apos;s OTP, or open Rider &amp; Parcel to upload a sealed parcel photo.
+            </p>
+            <input
+              type="text"
+              inputMode="numeric"
+              maxLength={4}
+              value={otpPromptState.otp}
+              onChange={(e) =>
+                setOtpPromptState({
+                  ...otpPromptState,
+                  otp: e.target.value.replace(/\D/g, "").slice(0, 4),
+                })
+              }
+              placeholder="e.g. 4821"
+              className="w-full min-h-[48px] rounded-xl bg-slate-50 px-4 text-center font-mono text-2xl font-extrabold tracking-[0.35em] text-[#031628] ring-2 ring-slate-300 focus:outline-none focus:ring-[#031628]"
+            />
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const target = orders.find((o) => o.id === otpPromptState.orderId);
+                  setOtpPromptState(null);
+                  if (target) setDispatchModalOrder(target);
+                }}
+                className="flex-1 min-h-[46px] rounded-xl bg-slate-100 px-3 text-sm font-bold text-[#031628] cursor-pointer"
+              >
+                Upload Photo
+              </button>
+              <button
+                type="button"
+                onClick={() => setOtpPromptState(null)}
+                className="min-h-[46px] rounded-xl bg-white px-4 text-sm font-bold text-slate-700 ring-1 ring-slate-300 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={!/^\d{4}$/.test(otpPromptState.otp)}
+                onClick={() => {
+                  const { orderId, orderStatus, otp } = otpPromptState;
+                  setOtpPromptState(null);
+                  void updateOrderStatus(orderId, orderStatus, { handoverOtp: otp });
+                }}
+                className="w-full min-h-[48px] rounded-xl bg-[#047857] px-4 text-base font-extrabold text-white disabled:opacity-50 cursor-pointer"
+              >
+                Verify &amp; Mark Delivered
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {collectBalanceState && (
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-[80] flex items-center justify-center bg-[#031628]/75 p-4">
+          <div className="w-full max-w-sm rounded-3xl bg-white p-6 space-y-4 shadow-2xl">
+            <h3 className="font-display text-lg font-extrabold text-[#031628]">
+              Collect Balance ₹{collectBalanceState.order.balanceDueAmount}
+            </h3>
+            <p className="text-sm text-slate-600">
+              Choose how the customer paid the remaining balance for{" "}
+              <strong>{collectBalanceState.order.invoiceNumber}</strong>:
+            </p>
+            <div className="grid grid-cols-3 gap-2">
+              {(["cash", "upi_qr", "razorpay"] as const).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => setCollectBalanceState({ ...collectBalanceState, method: m })}
+                  className={`min-h-[46px] rounded-xl text-xs font-extrabold uppercase ring-2 cursor-pointer ${
+                    collectBalanceState.method === m
+                      ? "bg-[#031628] text-white ring-[#031628]"
+                      : "bg-slate-50 text-[#031628] ring-slate-200"
+                  }`}
+                >
+                  {m.replace("_", " ")}
+                </button>
+              ))}
+            </div>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setCollectBalanceState(null)}
+                className="flex-1 min-h-[46px] rounded-xl bg-slate-100 text-sm font-bold text-[#031628] cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const { order, method } = collectBalanceState;
+                  setCollectBalanceState(null);
+                  const r = await fetch("/api/marketplace", {
+                    method: "PATCH",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      action: "collect_balance",
+                      orderId: order.id,
+                      balancePaymentMethod: method,
+                    }),
+                  });
+                  const d = await r.json();
+                  if (r.ok && d.orders) {
+                    setOrders(d.orders);
+                    notifyStorefront();
+                    toast.success(`Collected ₹${order.balanceDueAmount} balance — marked PAID!`);
+                  } else {
+                    toast.error(d.error || "Could not record balance payment.");
+                  }
+                }}
+                className="flex-1 min-h-[46px] rounded-xl bg-[#047857] text-sm font-extrabold text-white cursor-pointer"
+              >
+                Confirm Paid
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <footer className="mx-auto max-w-7xl px-4 sm:px-6 pb-8">
         <LegalFooterBar lang={lang === "ta" ? "ta" : "en"} theme="light" />

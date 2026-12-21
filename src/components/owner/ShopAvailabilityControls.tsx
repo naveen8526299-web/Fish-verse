@@ -74,7 +74,7 @@ export function ShopStatusHeaderSwitch({
       onClick={() => (avail.isOpen ? onRequestClose() : onToggleOpen())}
       className={`inline-flex min-h-[46px] items-center gap-2.5 rounded-full px-3.5 py-1.5 text-left transition-all cursor-pointer disabled:opacity-60 ring-2 shadow-sm ${
         avail.isOpen
-          ? "bg-[#10B981] text-white ring-emerald-700/20 hover:bg-emerald-600"
+          ? "bg-[#047857] text-white ring-emerald-700/20 hover:bg-emerald-800"
           : "bg-rose-600 text-white ring-rose-800/20 hover:bg-rose-700"
       }`}
     >
@@ -155,7 +155,7 @@ export function ShopPausedBanner({
           type="button"
           disabled={busy}
           onClick={onReopen}
-          className="min-h-[44px] inline-flex items-center gap-2 rounded-2xl bg-[#10B981] px-5 py-2 text-sm font-extrabold text-white shadow hover:bg-emerald-600 cursor-pointer disabled:opacity-60"
+          className="min-h-[44px] inline-flex items-center gap-2 rounded-2xl bg-[#047857] px-5 py-2 text-sm font-extrabold text-white shadow hover:bg-emerald-800 cursor-pointer disabled:opacity-60"
         >
           <CheckCircle2 className="h-4 w-4" />
           Reopen Shop Now
@@ -387,7 +387,7 @@ export function OwnerOperatingHoursTab({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="font-display text-xl font-extrabold text-[#031628] flex items-center gap-2">
-              <CalendarClock className="h-5 w-5 text-[#10B981]" />
+              <CalendarClock className="h-5 w-5 text-[#047857]" />
               Operating Hours (IST · Asia/Kolkata)
             </h2>
             <p className="text-sm text-slate-600 mt-0.5">
@@ -534,7 +534,7 @@ export function OwnerOperatingHoursTab({
           type="button"
           disabled={saving}
           onClick={() => void handleSave()}
-          className="w-full sm:w-auto min-h-[52px] rounded-2xl bg-[#10B981] px-8 py-3 text-base font-extrabold text-white shadow hover:bg-emerald-600 cursor-pointer disabled:opacity-60"
+          className="w-full sm:w-auto min-h-[52px] rounded-2xl bg-[#047857] px-8 py-3 text-base font-extrabold text-white shadow hover:bg-emerald-800 cursor-pointer disabled:opacity-60"
         >
           {saving ? "Saving Schedule..." : "Save Operating Hours"}
         </button>
@@ -543,7 +543,7 @@ export function OwnerOperatingHoursTab({
       {/* Recent Status History */}
       <div className="rounded-3xl bg-white p-5 sm:p-6 ring-1 ring-slate-200 shadow-xs space-y-3">
         <h3 className="font-display text-lg font-extrabold text-[#031628] flex items-center gap-2">
-          <History className="h-5 w-5 text-[#FC8019]" />
+          <History className="h-5 w-5 text-[#C2410C]" />
           Recent Status History (Last 10)
         </h3>
         {logs.length === 0 ? (

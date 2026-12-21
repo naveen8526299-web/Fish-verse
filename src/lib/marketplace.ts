@@ -9,6 +9,7 @@ import {
 } from "./shop-availability";
 import { createDefaultShopSlots } from "./time-slots";
 import { normalizeIndianMobile } from "./phone";
+import { resolveServerSecret } from "./server-secrets";
 import {
   isNeonConfigured,
   mutateNeonMarketplaceState,
@@ -40,12 +41,12 @@ function toWebpImageUrl(url: string | undefined): string {
 }
 
 export function signBillAccessToken(orderId: string, invoiceNumber: string): string {
-  const secret = (
-    process.env.BILL_TOKEN_SECRET ||
-    process.env.CUSTOMER_SESSION_SECRET ||
-    process.env.DATABASE_URL ||
-    "fishverse-bill-link-secret"
-  ).trim();
+  const secret = resolveServerSecret("bill-link", [
+    process.env.BILL_TOKEN_SECRET,
+    process.env.CUSTOMER_SESSION_SECRET,
+    process.env.DATABASE_URL,
+    process.env.SUPABASE_SERVICE_ROLE_KEY,
+  ]);
   return crypto
     .createHmac("sha256", secret)
     .update(`${orderId}:${invoiceNumber.toUpperCase()}`)
@@ -66,7 +67,33 @@ export function verifyBillAccessToken(
 }
 
 export function hashPassword(password: string): string {
-  return crypto.createHash("sha256").update(`fv-salt:${password}`).digest("hex");
+  const salt = crypto.randomBytes(16).toString("hex");
+  const hash = crypto.scryptSync(password, salt, 64).toString("hex");
+  return `scrypt:${salt}:${hash}`;
+}
+
+export function verifyPassword(
+  password: string,
+  storedHash: string
+): { valid: boolean; needsRehash: boolean } {
+  if (!password || !storedHash) return { valid: false, needsRehash: false };
+  if (storedHash.startsWith("scrypt:")) {
+    const parts = storedHash.split(":");
+    if (parts.length !== 3) return { valid: false, needsRehash: false };
+    const [, salt, hex] = parts;
+    if (!salt || !hex) return { valid: false, needsRehash: false };
+    const computed = crypto.scryptSync(password, salt, 64);
+    const expected = Buffer.from(hex, "hex");
+    const valid =
+      computed.length === expected.length && crypto.timingSafeEqual(computed, expected);
+    return { valid, needsRehash: false };
+  }
+  // Legacy single-salt SHA-256 fallback (auto-upgraded to scrypt on login)
+  const legacy = crypto.createHash("sha256").update(`fv-salt:${password}`).digest("hex");
+  const a = Buffer.from(legacy);
+  const b = Buffer.from(storedHash);
+  const valid = a.length === b.length && crypto.timingSafeEqual(a, b);
+  return { valid, needsRehash: valid };
 }
 
 const SHOP_MARINA = "11111111-1111-4111-8111-000000000001";
@@ -726,7 +753,7 @@ const INITIAL_MARKETPLACE: MarketplaceState = {
       shopId: SHOP_MARINA,
       name: "Karthik (Marina Fresh Catch)",
       email: "owner@marinafresh.in",
-      passwordHash: hashPassword("fishverse123"),
+      passwordHash: hashPassword(crypto.randomBytes(24).toString("hex")),
       role: "OWNER",
     },
     {
@@ -734,7 +761,7 @@ const INITIAL_MARKETPLACE: MarketplaceState = {
       shopId: SHOP_CAUVERY,
       name: "Anand (Cauvery Dam Fresh)",
       email: "owner@cauverydam.in",
-      passwordHash: hashPassword("fishverse123"),
+      passwordHash: hashPassword(crypto.randomBytes(24).toString("hex")),
       role: "OWNER",
     },
   ],

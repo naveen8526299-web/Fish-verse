@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { CUSTOMER_COOKIE_NAME, decodeCustomerSession } from "@/lib/customer-session";
+import { getVerifiedDeviceId } from "@/lib/server-secrets";
 import {
   createDataPrincipalRequestDb,
   exportUserDataDb,
@@ -16,15 +17,17 @@ const VALID_TYPES = new Set([
   "nominee_update",
 ]);
 
-export async function GET(request: Request) {
+export async function GET() {
   const cookieStore = await cookies();
   const sess = decodeCustomerSession(cookieStore.get(CUSTOMER_COOKIE_NAME)?.value);
-  const { searchParams } = new URL(request.url);
-  const deviceId = String(searchParams.get("deviceId") || "").trim().slice(0, 128);
-  const principal = sess?.customerId || deviceId;
+  const verifiedDevice = await getVerifiedDeviceId();
+  const principal = sess?.customerId || verifiedDevice;
 
   if (!principal) {
-    return NextResponse.json({ error: "Open a session or provide deviceId to export data." }, { status: 400 });
+    return NextResponse.json(
+      { error: "Sign in or save cookie preferences on this device before exporting data." },
+      { status: 401 }
+    );
   }
 
   const legalExport = isLegalDbConfigured()
@@ -71,10 +74,13 @@ export async function POST(request: Request) {
     }
     const cookieStore = await cookies();
     const sess = decodeCustomerSession(cookieStore.get(CUSTOMER_COOKIE_NAME)?.value);
-    const deviceId = String(body.deviceId || "").trim().slice(0, 128);
-    const principal = sess?.customerId || deviceId;
+    const verifiedDevice = await getVerifiedDeviceId();
+    const principal = sess?.customerId || verifiedDevice;
     if (!principal) {
-      return NextResponse.json({ error: "Session or deviceId is required." }, { status: 400 });
+      return NextResponse.json(
+        { error: "Verified session cookie required. Please sign in or save privacy preferences first." },
+        { status: 401 }
+      );
     }
 
     const record = await createDataPrincipalRequestDb({

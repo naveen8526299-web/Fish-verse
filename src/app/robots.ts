@@ -18,7 +18,7 @@ export default function robots(): MetadataRoute.Robots {
           "/seafood-intelligence",
           "/ai-advertising",
         ],
-        disallow: ["/api/", "/admin", "/dashboard", "/shop-admin", "/track/"],
+        disallow: ["/api/", "/admin", "/partner", "/owner", "/dashboard", "/shop-admin", "/track/"],
       },
     ],
     sitemap: `${LIVE_SITE_URL}/sitemap.xml`,
