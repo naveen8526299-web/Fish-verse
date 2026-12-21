@@ -9,9 +9,6 @@ import type {
 
 export const CUSTOMER_COOKIE_NAME = "fv_customer";
 
-const SAMPLE_ADDRESS_ID = "77777777-1111-4111-8111-000000000001";
-const SAMPLE_SUBSCRIPTION_ID = "94000000-1111-4111-8111-000000000001";
-
 export interface CustomerSessionPayload {
   customerId: string;
   orderIds: string[];
@@ -186,20 +183,7 @@ export function filterOrdersForCustomer(
   orders: MarketplaceOrder[],
   session: CustomerSessionPayload
 ): MarketplaceOrder[] {
-  return orders.flatMap((o) => {
-    if (doesOrderBelongToCustomer(o, session)) return [o];
-    if (o.id.startsWith("44444444-1111-4111-8111-")) {
-      return [
-        {
-          ...o,
-          customerPhone: "Private (Shop Only)",
-          customerAltWhatsapp: undefined,
-          billToken: undefined,
-        },
-      ];
-    }
-    return [];
-  });
+  return orders.filter((o) => doesOrderBelongToCustomer(o, session));
 }
 
 export function filterAddressesForCustomer(
@@ -207,7 +191,6 @@ export function filterAddressesForCustomer(
   session: CustomerSessionPayload
 ): CustomerSavedAddress[] {
   return addresses.filter((a) => {
-    if (a.id === SAMPLE_ADDRESS_ID) return true;
     if (session.addressIds.includes(a.id)) return true;
     const d = digits10(a.customerPhone);
     return d.length === 10 && session.verifiedPhones.includes(d);
@@ -219,7 +202,6 @@ export function filterSubscriptionsForCustomer(
   session: CustomerSessionPayload
 ): CatchSubscription[] {
   return subscriptions.filter((s) => {
-    if (s.id === SAMPLE_SUBSCRIPTION_ID) return true;
     if (session.subscriptionIds.includes(s.id)) return true;
     const d = digits10(s.customerPhone);
     return d.length === 10 && session.verifiedPhones.includes(d);

@@ -22,6 +22,23 @@ const MAX_BYTES = 5 * 1024 * 1024; // 5MB
 
 export async function POST(request: Request) {
   try {
+    // SECURITY: Always authenticate BEFORE parsing multipart/form-data to block unauthenticated DoS/uploads
+    const [state, adminSess, cookieStore] = await Promise.all([
+      readMarketplace(),
+      getAdminSession().catch(() => null),
+      cookies(),
+    ]);
+    const owner = await getAuthenticatedOwner(state);
+    const isAdmin = Boolean(adminSess && adminSess.user.aal === "aal2");
+    const customerSess = decodeCustomerSession(cookieStore.get(CUSTOMER_COOKIE_NAME)?.value);
+
+    if (!owner && !isAdmin && !customerSess) {
+      return NextResponse.json(
+        { error: "Authentication required. Please sign in before uploading files." },
+        { status: 401 }
+      );
+    }
+
     const formData = await request.formData();
     const file = formData.get("file");
     const rawBucket = String(formData.get("bucket") || "shop-assets");
@@ -32,15 +49,6 @@ export async function POST(request: Request) {
         ? rawBucket
         : "shop-assets";
     let scopeId = String(formData.get("shopId") || "public").replace(/[^a-zA-Z0-9_-]/g, "");
-
-    const [state, adminSess, cookieStore] = await Promise.all([
-      readMarketplace(),
-      getAdminSession().catch(() => null),
-      cookies(),
-    ]);
-    const owner = await getAuthenticatedOwner(state);
-    const isAdmin = Boolean(adminSess && adminSess.user.aal === "aal2");
-    const customerSess = decodeCustomerSession(cookieStore.get(CUSTOMER_COOKIE_NAME)?.value);
 
     const isShopWriteBucket = bucket === "shop-assets" || bucket === "parcel-proofs";
     if (isShopWriteBucket) {
@@ -59,11 +67,6 @@ export async function POST(request: Request) {
         }
         scopeId = owner.shopId;
       }
-    } else if (!owner && !isAdmin && !customerSess) {
-      return NextResponse.json(
-        { error: "Authentication required. Please open your order or sign in before uploading proof." },
-        { status: 401 }
-      );
     }
 
     if (!(file instanceof File)) {
