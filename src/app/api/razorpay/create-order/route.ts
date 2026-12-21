@@ -43,7 +43,12 @@ export async function POST(request: Request) {
     }
 
     // Authoritative server-side paise calculation (never trust browser amount)
-    const expectedAmountPaise = Math.round(Number(order.grandTotal) * 100);
+    const isTokenPayment =
+      order.paymentPlan === "advance_token" &&
+      (order.advanceTokenAmount ?? 0) > 0 &&
+      (order.advancePaidAmount ?? 0) <= 0;
+    const chargeInr = isTokenPayment ? Number(order.advanceTokenAmount) : Number(order.grandTotal);
+    const expectedAmountPaise = Math.round(chargeInr * 100);
     if (expectedAmountPaise < 100) {
       return NextResponse.json({ error: "Order total must be at least ₹1." }, { status: 400 });
     }
@@ -60,11 +65,12 @@ export async function POST(request: Request) {
       body: {
         amount: expectedAmountPaise,
         currency: "INR",
-        receipt: order.invoiceNumber,
+        receipt: isTokenPayment ? `${order.invoiceNumber}-TOK` : order.invoiceNumber,
         notes: {
           order_id: order.id,
           shop_id: order.shopId,
           customer_phone: order.customerPhone,
+          payment_purpose: isTokenPayment ? "advance_token" : "full",
         },
       },
     });

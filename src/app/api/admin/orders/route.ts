@@ -3,10 +3,26 @@ import { NextResponse } from "next/server";
 import { ensureAdminSchema, getAdminSql } from "@/lib/admin-db";
 import { requireAdmin, writeAuditLog } from "@/lib/admin-auth";
 import { hasPerm, maskPhoneNumber, maskStreetAddress } from "@/lib/admin-types";
+import { isOrderLateIst } from "@/lib/time-slots";
 
 function formatOrder(r: Record<string, unknown>, revealPii: boolean) {
+  const scheduledDate = r.scheduled_date ? String(r.scheduled_date) : undefined;
+  const slotEndTime = r.slot_end_time ? String(r.slot_end_time) : undefined;
+  const isPreorder = Boolean(r.is_preorder);
+  const lateComputed =
+    scheduledDate || isPreorder
+      ? isOrderLateIst({
+          orderStatus: String(r.order_status || ""),
+          isPreorder,
+          scheduledDate,
+          slotEndTime,
+          createdAt: String(r.created_at || new Date().toISOString()),
+        })
+      : Boolean(r.is_late);
+
   return {
     ...r,
+    is_late: lateComputed,
     customer_phone: revealPii
       ? `+91${String(r.customer_phone_10 || "")}`
       : maskPhoneNumber(String(r.customer_phone_10 || "")),

@@ -74,23 +74,43 @@ export function formatCustomerToShopWhatsAppUrl(
   const utrLine = order.utrNumber ? `\nUTR / Ref: ${order.utrNumber}` : "";
   const ts = new Date(order.createdAt).toLocaleString("en-IN");
 
+  const orderTag = order.isPreorder
+    ? "🗓️ *TOMORROW PRE-ORDER*"
+    : "⚡ *TODAY SCHEDULED ORDER*";
+  const fulfillmentLabel =
+    order.fulfillmentType === "pickup" || order.orderType === "Pickup"
+      ? "🏪 SELF-PICKUP AT SHOP"
+      : "🛵 HOME DELIVERY";
+  const slotLine = order.scheduledDate
+    ? `\nDate: ${order.scheduledDate}${order.slotLabel ? `\nTime Slot: ${order.slotLabel}${order.slotStartTime && order.slotEndTime ? ` (${order.slotStartTime} – ${order.slotEndTime} IST)` : ""}` : ""}`
+    : "";
+  const tokenBlock =
+    order.paymentPlan === "advance_token" && (order.advanceTokenAmount ?? 0) > 0
+      ? `\nAdvance Token: ₹${order.advanceTokenAmount} (${order.paymentStage || order.paymentStatus})\nBalance Due at Handover: ₹${order.balanceDueAmount ?? Math.max(0, order.grandTotal - (order.advancePaidAmount ?? 0))}`
+      : `\nPayment: ${order.paymentMethod} (${order.paymentStage || order.paymentStatus})`;
+
   const msg =
-    `*New Fisso Order #${order.invoiceNumber}*\n` +
+    `*New FissoFish Order #${order.invoiceNumber}*\n` +
+    `${orderTag}\n\n` +
     `Customer: ${order.customerName}\n` +
     `Phone: ${custDisplay}\n` +
     `Call / WhatsApp: https://wa.me/${custDigits}\n\n` +
-    `Address: ${order.deliveryAddress}${order.customerLandmark ? ` (${order.customerLandmark})` : ""}` +
-    (pinUrl ? `\nPin: ${pinUrl}` : "") +
-    (typeof order.distanceKm === "number" ? `\nDistance: ${order.distanceKm} km` : "") +
+    `Type: ${fulfillmentLabel}${slotLine}\n` +
+    (order.fulfillmentType === "pickup"
+      ? ""
+      : `Address: ${order.deliveryAddress}${order.customerLandmark ? ` (${order.customerLandmark})` : ""}` +
+        (pinUrl ? `\nPin: ${pinUrl}` : "") +
+        (typeof order.distanceKm === "number" ? `\nDistance: ${order.distanceKm} km` : "")) +
     `\n\n*Items:*\n${lines}\n\n` +
     `Subtotal: ₹${order.subtotal}\n` +
     `Delivery Fee: ₹${order.deliveryFee}\n` +
+    ((order.slotExtraFee ?? 0) > 0 ? `Slot Fee: ₹${order.slotExtraFee}\n` : "") +
     `Discount: -₹${order.discountAmount}` +
     `${order.appliedOfferCode && order.discountAmount > 0 ? ` (${order.appliedOfferCode})` : ""}\n` +
-    `*Total: ₹${order.grandTotal}*\n` +
-    `Payment: ${order.paymentMethod} (${order.paymentStatus})${utrLine}\n` +
+    `*Total: ₹${order.grandTotal}*` +
+    `${tokenBlock}${utrLine}\n` +
     `${ts}\n` +
-    `Manage in Fisso Partner`;
+    `Manage in FissoFish Partner`;
 
   return target
     ? `https://wa.me/${target}?text=${encodeURIComponent(msg)}`

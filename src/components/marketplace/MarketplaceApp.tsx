@@ -523,7 +523,9 @@ export function MarketplaceApp({
     const prodShop = shops.find((s) => s.id === product.shopId);
     if (prodShop) {
       const avail = computeShopAvailability(prodShop, new Date(nowMs));
-      if (!avail.isOpen) {
+      const canPreorderClosed =
+        prodShop.allowTomorrowPreorder !== false && prodShop.allowPreorderWhenClosed !== false;
+      if (!avail.isOpen && !canPreorderClosed) {
         toast.error(
           `${prodShop.name} is currently closed (${avail.nextOpenLabel}). Browse menu or pick an open shop.`
         );
@@ -1235,7 +1237,9 @@ export function MarketplaceApp({
                             <div className="absolute inset-0 flex flex-col items-center justify-center p-3 text-center gap-1.5">
                               <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-600 px-3.5 py-1 text-xs font-extrabold tracking-wide text-white shadow-lg">
                                 <span className="h-2 w-2 rounded-full bg-white" />
-                                CLOSED
+                                {shop.allowTomorrowPreorder !== false && shop.allowPreorderWhenClosed !== false
+                                  ? "CLOSED NOW · PRE-BOOK TOMORROW"
+                                  : "CLOSED"}
                               </span>
                               <span className="rounded-full bg-[#031628]/90 px-3 py-0.5 text-[11px] font-bold text-white shadow">
                                 {avail.reopensInLabel || avail.nextOpenLabel}
@@ -1585,6 +1589,14 @@ export function MarketplaceApp({
                         ₹{product.pricePerKg} / kg
                       </span>
                     </div>
+                    {(product.morningPricePerKg || product.eveningPricePerKg || product.tomorrowPricePerKg) && (
+                      <p className="text-[11px] font-bold text-sky-800 bg-sky-50 px-2 py-0.5 rounded-md inline-block">
+                        {product.morningPricePerKg != null ? `Morning ₹${product.morningPricePerKg}` : ""}
+                        {product.morningPricePerKg != null && product.eveningPricePerKg != null ? " · " : ""}
+                        {product.eveningPricePerKg != null ? `Evening ₹${product.eveningPricePerKg}` : ""}
+                        {product.tomorrowPricePerKg != null ? ` · Tomorrow ₹${product.tomorrowPricePerKg}` : ""}
+                      </p>
+                    )}
 
                     <p className="text-xs text-slate-600 line-clamp-2">{product.description}</p>
 
@@ -1716,7 +1728,11 @@ export function MarketplaceApp({
                     </div>
 
                     <div className="-mt-5 relative z-10">
-                      {isProdShopClosed ? (
+                      {isProdShopClosed &&
+                      !(
+                        shop?.allowTomorrowPreorder !== false &&
+                        shop?.allowPreorderWhenClosed !== false
+                      ) ? (
                         <button
                           type="button"
                           disabled

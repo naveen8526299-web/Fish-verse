@@ -7,6 +7,7 @@ import {
   computeShopAvailability,
   DEFAULT_OPERATING_HOURS,
 } from "./shop-availability";
+import { createDefaultShopSlots } from "./time-slots";
 import {
   isNeonConfigured,
   mutateNeonMarketplaceState,
@@ -1064,6 +1065,25 @@ function normalizeMarketplace(parsed: MarketplaceState): MarketplaceState {
         closedReason: s.closedReason ?? null,
         operatingHours: s.operatingHours ?? DEFAULT_OPERATING_HOURS,
       }).isOpen,
+      allowDelivery: s.allowDelivery ?? (s.deliveryEnabled !== false),
+      allowPickup: s.allowPickup ?? true,
+      allowTomorrowPreorder: s.allowTomorrowPreorder ?? true,
+      allowPreorderWhenClosed: s.allowPreorderWhenClosed ?? true,
+      slotCutoffMinutes: s.slotCutoffMinutes ?? 45,
+      tomorrowBookingCutoffTime: s.tomorrowBookingCutoffTime ?? null,
+      pickupInstructions: s.pickupInstructions ?? null,
+      tomorrowPaymentMode: s.tomorrowPaymentMode ?? "cod_allowed",
+      tomorrowTokenType: s.tomorrowTokenType ?? "percent",
+      tomorrowTokenValue: s.tomorrowTokenValue ?? 30,
+      tomorrowTokenMinAmount: s.tomorrowTokenMinAmount ?? 50,
+      tomorrowTokenMaxAmount: s.tomorrowTokenMaxAmount ?? null,
+      tomorrowTokenOrderThreshold: s.tomorrowTokenOrderThreshold ?? 0,
+      tomorrowCancelCutoffTime: s.tomorrowCancelCutoffTime ?? "05:30",
+      tokenHoldMinutes: s.tokenHoldMinutes ?? 20,
+      timeSlots:
+        Array.isArray(s.timeSlots) && s.timeSlots.length > 0
+          ? s.timeSlots
+          : createDefaultShopSlots(s.id),
       upiPayeeName: s.upiPayeeName ?? s.name,
       upiEnabled: s.upiEnabled ?? true,
       razorpayEnabled: s.razorpayEnabled ?? false,

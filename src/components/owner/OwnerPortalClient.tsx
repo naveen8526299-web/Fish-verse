@@ -105,6 +105,11 @@ import { OwnerMessagingHub } from "./OwnerMessagingHub";
 import { LegalFooterBar } from "@/components/legal/LegalFooterBar";
 import { PolicyReaderModal } from "@/components/legal/PolicyReaderModal";
 import {
+  OwnerSlotsAndTokenSettingsTab,
+  ProductSlotPricingEditor,
+  TomorrowPrepSummaryCard,
+} from "./OwnerSlotsAndPrepPanels";
+import {
   CloseShopModal,
   OwnerOperatingHoursTab,
   ShopPausedBanner,
@@ -135,7 +140,7 @@ type OrdersSubTab =
   | "delivery"
   | "profit"
   | "leads";
-type ShopSubTab = "location" | "hours" | "payments" | "team" | "offers" | "poster" | "messaging";
+type ShopSubTab = "location" | "hours" | "slots" | "payments" | "team" | "offers" | "poster" | "messaging";
 type PosterTemplate = "ocean_blue" | "coral_flash" | "golden_feast";
 
 const PRESET_PHOTOS = [
@@ -1562,6 +1567,7 @@ export function OwnerPortalClient() {
                           {busy ? "..." : t.savePrice}
                         </button>
                       </div>
+                      <ProductSlotPricingEditor product={p} onSaved={(next) => setProducts(next)} />
                     </div>
 
                     {/* Two Unmistakable Available / Sold Out Toggle Buttons */}
@@ -1870,6 +1876,9 @@ export function OwnerPortalClient() {
 
             {(ordersSub === "new" || ordersSub === "live" || ordersSub === "completed") && (
               <div className="space-y-4">
+                {ordersSub === "new" && myOrders.some((o) => o.isPreorder) && (
+                  <TomorrowPrepSummaryCard orders={myOrders} />
+                )}
                 {(() => {
                   const list =
                     ordersSub === "new"
@@ -2004,7 +2013,58 @@ export function OwnerPortalClient() {
 
                         {/* Action Buttons */}
                         <div className="flex flex-wrap gap-2.5">
-                          {!ord.isWalkIn && (
+                          {ord.fulfillmentType === "pickup" && ord.orderStatus !== "Picked Up" && (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                const r = await fetch("/api/marketplace", {
+                                  method: "PATCH",
+                                  headers: { "Content-Type": "application/json" },
+                                  body: JSON.stringify({ action: "mark_ready_for_pickup", orderId: ord.id }),
+                                });
+                                const d = await r.json();
+                                if (r.ok && d.orders) {
+                                  setOrders(d.orders);
+                                  notifyStorefront();
+                                  toast.success("Marked Ready for Pickup!");
+                                }
+                              }}
+                              className="inline-flex min-h-[50px] items-center gap-2 rounded-2xl bg-[#10B981] px-4 py-2.5 text-base font-extrabold text-white cursor-pointer"
+                            >
+                              <CheckCircle2 className="h-5 w-5" /> Mark Ready for Pickup
+                            </button>
+                          )}
+                          {(ord.balanceDueAmount ?? 0) > 0 && ord.paymentStage !== "fully_paid" && (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                const method = window.prompt(
+                                  `Collect remaining balance ₹${ord.balanceDueAmount}?\nEnter payment method: cash | upi_qr | razorpay`,
+                                  "cash"
+                                );
+                                if (!method) return;
+                                const r = await fetch("/api/marketplace", {
+                                  method: "PATCH",
+                                  headers: { "Content-Type": "application/json" },
+                                  body: JSON.stringify({
+                                    action: "collect_balance",
+                                    orderId: ord.id,
+                                    balancePaymentMethod: method.trim().toLowerCase(),
+                                  }),
+                                });
+                                const d = await r.json();
+                                if (r.ok && d.orders) {
+                                  setOrders(d.orders);
+                                  notifyStorefront();
+                                  toast.success(`Collected ₹${ord.balanceDueAmount} balance — marked PAID!`);
+                                }
+                              }}
+                              className="inline-flex min-h-[50px] items-center gap-2 rounded-2xl bg-amber-500 px-4 py-2.5 text-base font-extrabold text-[#031628] cursor-pointer"
+                            >
+                              <Wallet className="h-5 w-5" /> Collect Balance ₹{ord.balanceDueAmount}
+                            </button>
+                          )}
+                          {!ord.isWalkIn && ord.fulfillmentType !== "pickup" && (
                             <button
                               type="button"
                               onClick={() => setDispatchModalOrder(ord)}
@@ -2359,6 +2419,7 @@ export function OwnerPortalClient() {
                 [
                   { id: "location", label: "Location & Shop Details", icon: MapPin },
                   { id: "hours", label: "Operating Hours", icon: Clock },
+                  { id: "slots", label: "Slots & Pre-Order Tokens", icon: Tag },
                   { id: "payments", label: "UPI QR & Payments", icon: Wallet },
                   { id: "team", label: `Staff & Team (${staffMembers.length})`, icon: Users },
                   { id: "offers", label: "Offers", icon: Tag },
@@ -2402,6 +2463,16 @@ export function OwnerPortalClient() {
                 saving={statusBusy}
                 onSaveHours={saveOperatingHours}
                 onChangeMode={(mode) => updateShopAvailability(mode)}
+              />
+            )}
+
+            {shopSub === "slots" && (
+              <OwnerSlotsAndTokenSettingsTab
+                shop={myShop}
+                onSaved={(nextShops) => {
+                  setShops(nextShops);
+                  notifyStorefront();
+                }}
               />
             )}
 

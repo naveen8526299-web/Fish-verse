@@ -122,12 +122,36 @@ export async function POST(request: Request) {
       }
 
       const paidPaise = Number(paymentEntity?.amount || linkEntity?.amount_paid || 0);
-      const isPartial = paidPaise < expectedPaise;
-      const nextStatus = isPartial ? ("PARTIAL" as const) : ("PAID" as const);
+      const isTokenPurpose =
+        notes.payment_purpose === "advance_token" ||
+        (order.paymentPlan === "advance_token" &&
+          (order.advanceTokenAmount ?? 0) > 0 &&
+          paidPaise === Math.round(Number(order.advanceTokenAmount) * 100));
+      const paidInr = Math.round(paidPaise / 100);
+      const isPartial = !isTokenPurpose && paidPaise < expectedPaise;
+      const nextStatus = isTokenPurpose
+        ? ("PARTIAL" as const)
+        : isPartial
+        ? ("PARTIAL" as const)
+        : ("PAID" as const);
       const updatedOrder = {
         ...order,
         paymentStatus: nextStatus,
         paidAmountPaise: paidPaise,
+        ...(isTokenPurpose
+          ? {
+              paymentStage: "token_paid" as const,
+              advancePaidAmount: paidInr,
+              balanceDueAmount: Math.max(0, order.grandTotal - paidInr),
+              tokenHoldExpiresAt: null,
+            }
+          : !isPartial
+          ? {
+              paymentStage: "fully_paid" as const,
+              balanceDueAmount: 0,
+              tokenHoldExpiresAt: null,
+            }
+          : {}),
         amountPaid: Math.round(paidPaise / 100),
         razorpayPaymentId: paymentEntity?.id,
         verifiedAt: new Date().toISOString(),

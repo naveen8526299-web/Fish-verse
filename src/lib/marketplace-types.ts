@@ -1,4 +1,15 @@
 import type { OperatingHours, ShopOpenMode, ShopStatusLog } from "./shop-availability";
+import type {
+  FulfillmentType,
+  PaymentPlan,
+  PaymentStage,
+  PriceBucket,
+  ProductPriceHistoryEntry,
+  ShopTimeSlot,
+  SlotPeriodBucket,
+  TomorrowPaymentMode,
+  TomorrowTokenType,
+} from "./time-slots";
 
 export type WaterType = "DAM FISH" | "SEA FISH";
 export type SpecialistType = "dam" | "sea" | "both";
@@ -7,8 +18,10 @@ export type OrderStatus =
   | "Order Received"
   | "Cleaning & Cutting"
   | "Sealed & Ready"
+  | "Ready for Pickup"
   | "Out for Delivery"
-  | "Delivered";
+  | "Delivered"
+  | "Picked Up";
 
 export type PaymentMethod = "UPI_QR" | "RAZORPAY" | "RAZORPAY_LINK" | "COD" | "PAYMENT_LINK";
 export type PaymentStatus =
@@ -221,6 +234,23 @@ export interface MarketplaceShop {
   freeDeliveryMinBill: number;
   expressEtaNote: string;
   slotTimings: string;
+  // Selective Time Slots, Tomorrow Pre-Order & Advance Token Controls
+  allowDelivery?: boolean;
+  allowPickup?: boolean;
+  allowTomorrowPreorder?: boolean;
+  allowPreorderWhenClosed?: boolean;
+  slotCutoffMinutes?: number;
+  tomorrowBookingCutoffTime?: string | null;
+  pickupInstructions?: string | null;
+  tomorrowPaymentMode?: TomorrowPaymentMode;
+  tomorrowTokenType?: TomorrowTokenType;
+  tomorrowTokenValue?: number;
+  tomorrowTokenMinAmount?: number;
+  tomorrowTokenMaxAmount?: number | null;
+  tomorrowTokenOrderThreshold?: number;
+  tomorrowCancelCutoffTime?: string;
+  tokenHoldMinutes?: number;
+  timeSlots?: ShopTimeSlot[];
 }
 
 export interface FishLibraryItem {
@@ -249,6 +279,10 @@ export interface MarketplaceProduct {
   catchOrigin?: string;
   caughtTimeNote?: string;
   pricePerKg: number;
+  morningPricePerKg?: number | null;
+  eveningPricePerKg?: number | null;
+  tomorrowPricePerKg?: number | null;
+  slotPricingNote?: string | null;
   stockGrams: number;
   inStock: boolean;
   caughtToday: boolean;
@@ -288,6 +322,9 @@ export interface OrderLineItem {
   netYieldPercent: number;
   ratePerKg: number;
   lineTotal: number;
+  appliedPriceBucket?: PriceBucket;
+  appliedPricePerKg?: number;
+  prior30dLowestPrice?: number | null;
 }
 
 export interface CustomerSavedAddress {
@@ -368,6 +405,35 @@ export interface MarketplaceOrder {
   isWalkIn?: boolean;
   billToken?: string;
   createdAt: string;
+  // Scheduled Slot & Fulfillment
+  fulfillmentType?: FulfillmentType;
+  orderTiming?: "asap" | "scheduled_today" | "scheduled_tomorrow";
+  scheduledDate?: string;
+  slotId?: string;
+  slotLabel?: string;
+  slotPeriodBucket?: SlotPeriodBucket;
+  slotStartTime?: string;
+  slotEndTime?: string;
+  slotExtraFee?: number;
+  isPreorder?: boolean;
+  readyForPickupAt?: string;
+  // Advance Token & Split Payment
+  paymentPlan?: PaymentPlan;
+  paymentStage?: PaymentStage;
+  amountDueNow?: number;
+  advanceTokenAmount?: number;
+  advancePaidAmount?: number;
+  balanceDueAmount?: number;
+  tokenPaymentMethod?: "razorpay" | "upi_qr" | "cod";
+  tokenHoldExpiresAt?: string | null;
+  balancePaymentMethod?: "cash" | "upi_qr" | "razorpay";
+  balanceCollectedAt?: string;
+  balanceCollectedBy?: string;
+  cancellationPolicySnapshot?: {
+    cancelCutoffTimeIst: string;
+    tokenRefundOnShopCancel: boolean;
+    slotDateIso?: string;
+  };
 }
 
 export interface MarketplaceReview {
@@ -464,6 +530,7 @@ export interface MarketplaceState {
   stockAlerts: StockAlertRequest[];
   fishLibrary: FishLibraryItem[];
   shopStatusLogs?: ShopStatusLog[];
+  productPriceHistory?: ProductPriceHistoryEntry[];
 }
 
 export interface CustomerPrefs {

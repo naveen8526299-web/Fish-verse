@@ -64,8 +64,12 @@ export function getLocalizedOrderStatus(status: OrderStatus, lang: AppLang): str
       case "Cleaning & Cutting":
       case "Sealed & Ready":
         return "பேக்கிங் (Packing)";
+      case "Ready for Pickup":
+        return "எடுத்துச் செல்ல தயார் (Ready for Pickup)";
       case "Out for Delivery":
         return "டெலிவரிக்கு புறப்பட்டது (Out for Delivery)";
+      case "Picked Up":
+        return "சேகரிக்கப்பட்டது (Picked Up)";
       case "Delivered":
         return "டெலிவரி ஆனது (Delivered)";
     }
@@ -76,8 +80,12 @@ export function getLocalizedOrderStatus(status: OrderStatus, lang: AppLang): str
     case "Cleaning & Cutting":
     case "Sealed & Ready":
       return "Packing";
+    case "Ready for Pickup":
+      return "Ready for Pickup";
     case "Out for Delivery":
       return "Out for Delivery";
+    case "Picked Up":
+      return "Picked Up";
     case "Delivered":
       return "Delivered";
   }

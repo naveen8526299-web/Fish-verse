@@ -43,6 +43,13 @@ import { type AppLang, UI_TEXT } from "@/lib/i18n";
 import { PolicyReaderModal } from "@/components/legal/PolicyReaderModal";
 import { getOrCreateDeviceId } from "@/lib/legal-consent";
 import { computeShopAvailability } from "@/lib/shop-availability";
+import {
+  computeTomorrowTokenPlan,
+  getIstTodayAndTomorrowIso,
+  resolveProductUnitPrice,
+  type AvailableSlotResult,
+  type PaymentPlan,
+} from "@/lib/time-slots";
 import { UpiQrCodeImage } from "./UpiQrCodeImage";
 import { formatCustomerToShopWhatsAppUrl } from "./InvoiceAndBillsModal";
 
@@ -176,6 +183,25 @@ export function CartAndCheckoutDrawer({
   const [policyGateOpen, setPolicyGateOpen] = useState(false);
   const [termsAcceptedVer, setTermsAcceptedVer] = useState<string | null>(null);
   const [activeTermsVer, setActiveTermsVer] = useState<string>("1.0.0");
+  const [slotDay, setSlotDay] = useState<"today" | "tomorrow">("today");
+  const [todaySlots, setTodaySlots] = useState<AvailableSlotResult[]>([]);
+  const [tomorrowSlots, setTomorrowSlots] = useState<AvailableSlotResult[]>([]);
+  const [selectedSlotId, setSelectedSlotId] = useState<string>("");
+  const [selectedPaymentPlan, setSelectedPaymentPlan] = useState<PaymentPlan>("full");
+
+  useEffect(() => {
+    if (!open || !shop?.id) return;
+    const f = shop.deliveryEnabled === false || orderType === "Pickup" ? "pickup" : "delivery";
+    fetch(`/api/slots?shopId=${encodeURIComponent(shop.id)}&fulfillment=${f}`, { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d) {
+          setTodaySlots(d.todaySlots || []);
+          setTomorrowSlots(d.tomorrowSlots || []);
+        }
+      })
+      .catch(() => {});
+  }, [open, shop?.id, shop?.deliveryEnabled, orderType]);
 
   useEffect(() => {
     if (!open) return;
@@ -508,10 +534,17 @@ export function CartAndCheckoutDrawer({
           deliverySlot:
             effectiveOrderType === "Pickup"
               ? "Counter Pickup"
-              : preOrderTomorrow
+              : preOrderTomorrow || slotDay === "tomorrow"
               ? tomorrowSlot
               : location.slot,
-          preOrderDate: preOrderTomorrow ? tomorrowIso : undefined,
+          preOrderDate: preOrderTomorrow || slotDay === "tomorrow" ? tomorrowIso : undefined,
+          fulfillmentType: effectiveOrderType === "Pickup" ? "pickup" : "delivery",
+          scheduledDate:
+            slotDay === "tomorrow" || preOrderTomorrow
+              ? getIstTodayAndTomorrowIso().tomorrowIso
+              : getIstTodayAndTomorrowIso().todayIso,
+          slotId: selectedSlotId || undefined,
+          paymentPlan: selectedPaymentPlan,
           couponCode: activeOffer ? activeOffer.couponCode : "",
           referralCode: referralDiscount > 0 ? referralInput.trim().toUpperCase() : undefined,
           walletUsed,
@@ -1349,6 +1382,139 @@ export function CartAndCheckoutDrawer({
                     </div>
 
                     <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 pt-1">
+                      Select Day &amp; Time Slot (IST)
+                    </p>
+                    <div className="space-y-2 rounded-2xl bg-slate-50 p-3 ring-1 ring-slate-200">
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSlotDay("today");
+                            setPreOrderTomorrow(false);
+                            setSelectedSlotId("");
+                          }}
+                          className={`min-h-[44px] rounded-xl text-xs font-extrabold cursor-pointer ${
+                            slotDay === "today"
+                              ? "bg-[#031628] text-white"
+                              : "bg-white text-[#031628] ring-1 ring-slate-200"
+                          }`}
+                        >
+                          Today / இன்று ({getIstTodayAndTomorrowIso().todayLabel})
+                        </button>
+                        <button
+                          type="button"
+                          disabled={shop?.allowTomorrowPreorder === false}
+                          onClick={() => {
+                            setSlotDay("tomorrow");
+                            setPreOrderTomorrow(true);
+                            setSelectedSlotId("");
+                          }}
+                          className={`min-h-[44px] rounded-xl text-xs font-extrabold cursor-pointer disabled:opacity-40 ${
+                            slotDay === "tomorrow"
+                              ? "bg-[#031628] text-white"
+                              : "bg-white text-[#031628] ring-1 ring-slate-200"
+                          }`}
+                        >
+                          Tomorrow / நாளை ({getIstTodayAndTomorrowIso().tomorrowLabel})
+                        </button>
+                      </div>
+
+                      {(() => {
+                        const list = slotDay === "tomorrow" ? tomorrowSlots : todaySlots;
+                        const activeSlotObj = list.find((s) => s.id === selectedSlotId);
+                        const priceDelta = cart.reduce((acc, c) => {
+                          const { unitPrice } = resolveProductUnitPrice(
+                            c.product,
+                            activeSlotObj,
+                            slotDay === "tomorrow"
+                          );
+                          return acc + Math.round(((unitPrice - c.product.pricePerKg) * c.weightGrams) / 1000);
+                        }, 0);
+                        const tmPlan =
+                          slotDay === "tomorrow" && shop
+                            ? computeTomorrowTokenPlan(shop, grandTotal)
+                            : null;
+
+                        return (
+                          <div className="space-y-2">
+                            <div className="grid grid-cols-2 gap-2">
+                              {list.map((sl) => (
+                                <button
+                                  key={sl.id}
+                                  type="button"
+                                  disabled={!sl.isAvailable}
+                                  onClick={() => setSelectedSlotId(sl.id)}
+                                  className={`min-h-[48px] rounded-xl p-2 text-left text-[11px] ring-1 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+                                    selectedSlotId === sl.id
+                                      ? "bg-emerald-50 ring-2 ring-[#10B981] text-[#031628]"
+                                      : "bg-white ring-slate-200 text-slate-700"
+                                  }`}
+                                >
+                                  <p className="font-extrabold truncate">{sl.label}</p>
+                                  <p className="font-mono text-[10px]">{sl.window12h}</p>
+                                  <p className="text-[10px] font-bold text-slate-500">
+                                    {!sl.isAvailable
+                                      ? sl.unavailableReason || "Closed"
+                                      : sl.remainingCount <= 2
+                                      ? `${sl.remainingCount} left`
+                                      : sl.extraFee > 0
+                                      ? `+₹${sl.extraFee} slot fee`
+                                      : "₹0 fee"}
+                                  </p>
+                                </button>
+                              ))}
+                            </div>
+
+                            {selectedSlotId && priceDelta !== 0 && (
+                              <p className="rounded-lg bg-sky-50 px-2.5 py-1.5 text-[11px] font-bold text-sky-900">
+                                Prices updated for {activeSlotObj?.periodBucket} slot ({priceDelta < 0 ? `saved ₹${Math.abs(priceDelta)}` : `+₹${priceDelta}`})
+                              </p>
+                            )}
+
+                            {tmPlan && tmPlan.paymentMode === "token_required" && (
+                              <div className="rounded-xl bg-amber-50 p-3 ring-1 ring-amber-300 space-y-2 text-[11px]">
+                                <p className="font-extrabold text-amber-950">
+                                  Advance Token Required for Tomorrow Pre-Order (COD Disabled)
+                                </p>
+                                <div className="grid grid-cols-2 gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => setSelectedPaymentPlan("advance_token")}
+                                    className={`min-h-[40px] rounded-lg px-2 font-extrabold cursor-pointer ${
+                                      selectedPaymentPlan === "advance_token"
+                                        ? "bg-[#031628] text-white"
+                                        : "bg-white text-[#031628] ring-1 ring-amber-300"
+                                    }`}
+                                  >
+                                    Pay Token ₹{tmPlan.tokenAmount}
+                                    <span className="block text-[9px] font-normal">
+                                      Balance ₹{tmPlan.balanceAmount} at handover
+                                    </span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setSelectedPaymentPlan("full")}
+                                    className={`min-h-[40px] rounded-lg px-2 font-extrabold cursor-pointer ${
+                                      selectedPaymentPlan === "full"
+                                        ? "bg-[#031628] text-white"
+                                        : "bg-white text-[#031628] ring-1 ring-amber-300"
+                                    }`}
+                                  >
+                                    Pay Full ₹{grandTotal}
+                                  </button>
+                                </div>
+                                <p className="text-[10px] text-amber-900 leading-snug">
+                                  Free full token refund if shop cancels, stock is unavailable, or before{" "}
+                                  <strong>{shop?.tomorrowCancelCutoffTime || "05:30"} AM IST</strong> on delivery day. Failed UPI auto-reversal per RBI rules (up to T+5 days).
+                                </p>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })()}
+                    </div>
+
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 pt-1">
                       Select Payment Method
                     </p>
                     <div className="space-y-2">
@@ -1538,7 +1704,13 @@ export function CartAndCheckoutDrawer({
 
             {cart.length > 0 && (() => {
               const shopAvail = shop ? computeShopAvailability(shop) : null;
-              const isShopClosed = Boolean(shopAvail && !shopAvail.isOpen);
+              const canPreorderClosed = Boolean(
+                shop &&
+                  slotDay === "tomorrow" &&
+                  shop.allowTomorrowPreorder !== false &&
+                  shop.allowPreorderWhenClosed !== false
+              );
+              const isShopClosed = Boolean(shopAvail && !shopAvail.isOpen && !canPreorderClosed);
               return (
               <div className="bg-white border-t border-slate-200 p-4 space-y-2 pb-[calc(1rem+env(safe-area-inset-bottom))]">
                 {isShopClosed && (

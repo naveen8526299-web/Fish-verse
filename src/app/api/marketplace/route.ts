@@ -49,6 +49,17 @@ import {
   type ShopOpenMode,
   type ShopStatusLog,
 } from "@/lib/shop-availability";
+import {
+  computeSlotAvailabilityForDate,
+  computeTomorrowTokenPlan,
+  getIstTodayAndTomorrowIso,
+  getPrior30dLowestPrice,
+  resolveProductUnitPrice,
+  type FulfillmentType,
+  type PaymentPlan,
+  type PaymentStage,
+  type ShopTimeSlot,
+} from "@/lib/time-slots";
 import { raiseSecurityAlert } from "@/lib/admin-auth";
 import {
   attachCustomerSessionCookie,
@@ -272,6 +283,64 @@ export async function POST(request: Request) {
         customerAltWhatsapp = formatIndianPhone(altDigits);
       }
 
+      const isWalkIn = Boolean(body.isWalkIn);
+      const dates = getIstTodayAndTomorrowIso(new Date());
+      const requestedFulfillment: FulfillmentType =
+        body.orderType === "Pickup" || body.fulfillmentType === "pickup" ? "pickup" : "delivery";
+      const requestedDate =
+        typeof body.scheduledDate === "string" && body.scheduledDate.trim()
+          ? body.scheduledDate.trim()
+          : typeof body.preOrderDate === "string" && body.preOrderDate.trim()
+          ? body.preOrderDate.trim()
+          : dates.todayIso;
+      const isTomorrowOrder = requestedDate === dates.tomorrowIso;
+      const isValidDate = requestedDate === dates.todayIso || isTomorrowOrder;
+      if (!isWalkIn && !isValidDate) {
+        return NextResponse.json(
+          { error: "Only Today and Tomorrow (max 1 day early) are allowed for booking." },
+          { status: 400 }
+        );
+      }
+
+      if (!isWalkIn && requestedFulfillment === "delivery" && shop.allowDelivery === false) {
+        return NextResponse.json(
+          { error: `${shop.name} currently accepts Self-Pickup only.` },
+          { status: 400 }
+        );
+      }
+      if (!isWalkIn && requestedFulfillment === "pickup" && shop.allowPickup === false) {
+        return NextResponse.json(
+          { error: `${shop.name} currently accepts Home Delivery only.` },
+          { status: 400 }
+        );
+      }
+
+      // Resolve optional selective time slot & capacity check (auto-releasing expired holds)
+      const availSlots = computeSlotAvailabilityForDate({
+        shop,
+        dateIso: requestedDate,
+        fulfillmentType: requestedFulfillment,
+        orders: state.orders,
+      });
+      const chosenSlot =
+        typeof body.slotId === "string" && body.slotId.trim()
+          ? availSlots.find((s) => s.id === body.slotId)
+          : undefined;
+      if (!isWalkIn && typeof body.slotId === "string" && body.slotId.trim()) {
+        if (!chosenSlot) {
+          return NextResponse.json({ error: "Selected time slot is no longer available." }, { status: 400 });
+        }
+        if (!chosenSlot.isAvailable) {
+          return NextResponse.json(
+            {
+              error: chosenSlot.unavailableReason || "Selected time slot is full or closed.",
+              code: "SLOT_UNAVAILABLE",
+            },
+            { status: 409 }
+          );
+        }
+      }
+
       const rawItems = Array.isArray(body.items) ? body.items : [];
       if (rawItems.length === 0) {
         return NextResponse.json({ error: "Cart cannot be empty." }, { status: 400 });
@@ -294,7 +363,18 @@ export async function POST(request: Request) {
         );
         const cutStyle = String(entry.cutStyle || product.cutOptions[0] || "Curry Cut");
         const { netGrams, yieldPercent } = estimateNetYield(cutStyle, weightGrams);
-        const lineTotal = Math.round((product.pricePerKg * weightGrams) / 1000);
+        // Never trust frontend prices: recompute dynamically server-side for Morning/Evening/Tomorrow
+        const { unitPrice, appliedBucket } = resolveProductUnitPrice(
+          product,
+          chosenSlot,
+          isTomorrowOrder
+        );
+        const prior30d = getPrior30dLowestPrice(
+          state.productPriceHistory,
+          product.id,
+          appliedBucket
+        );
+        const lineTotal = Math.round((unitPrice * weightGrams) / 1000);
         subtotal += lineTotal;
         verifiedItems.push({
           productId: product.id,
@@ -308,19 +388,23 @@ export async function POST(request: Request) {
           weightGrams,
           estimatedNetGrams: netGrams,
           netYieldPercent: yieldPercent,
-          ratePerKg: product.pricePerKg,
+          ratePerKg: unitPrice,
           lineTotal,
+          appliedPriceBucket: appliedBucket,
+          appliedPricePerKg: unitPrice,
+          prior30dLowestPrice: prior30d,
         });
       }
 
-      const isWalkIn = Boolean(body.isWalkIn);
       if (isWalkIn) {
         const auth = await requireOwnerForShop(state, shop.id);
         if (!auth.ok) return auth.response;
       } else {
         // CRITICAL RACE-CONDITION CHECKOUT GUARD (IST)
+        // Allow tomorrow pre-orders while closed when shop.allowPreorderWhenClosed !== false
         const avail = computeShopAvailability(shop, new Date());
-        if (!avail.isOpen) {
+        const canPreorderClosed = isTomorrowOrder && shop.allowTomorrowPreorder !== false && shop.allowPreorderWhenClosed !== false;
+        if (!avail.isOpen && !canPreorderClosed) {
           return NextResponse.json(
             {
               error: `Sorry, ${shop.name} just closed or paused new orders. Please try again at ${avail.nextOpenLabel} or choose another open FissoFish shop.`,
@@ -454,9 +538,21 @@ export async function POST(request: Request) {
           ? Math.min(200, Math.round(body.deliveryTip))
           : 0;
 
+      const slotExtraFee = chosenSlot ? Math.round(Number(chosenSlot.extraFee || 0)) : 0;
       const taxable = Math.max(0, subtotal + upsellTotal - discountAmount - walletUsed);
       const gstAmount = 0;
-      const grandTotal = Math.max(0, taxable + deliveryFee + deliveryTip + gstAmount);
+      const grandTotal = Math.max(0, taxable + deliveryFee + slotExtraFee + deliveryTip + gstAmount);
+
+      // Compute Tomorrow Pre-Order Advance Token plan server-side
+      const requestedPlan = String(body.paymentPlan || "full") as PaymentPlan;
+      const tokenCalc = isTomorrowOrder
+        ? computeTomorrowTokenPlan(shop, grandTotal)
+        : {
+            paymentMode: "cod_allowed" as const,
+            tokenAmount: 0,
+            balanceAmount: grandTotal,
+            allowedPlans: ["cod", "full"] as PaymentPlan[],
+          };
 
       const requestedMethod = String(body.paymentMethod || "UPI_QR");
       const paymentMethod: PaymentMethod =
@@ -467,6 +563,47 @@ export async function POST(request: Request) {
           : requestedMethod === "PAYMENT_LINK"
           ? "PAYMENT_LINK"
           : "UPI_QR";
+
+      if (isTomorrowOrder && paymentMethod === "COD" && !tokenCalc.allowedPlans.includes("cod")) {
+        return NextResponse.json(
+          {
+            error:
+              tokenCalc.paymentMode === "full_prepaid_only"
+                ? `${shop.name} requires full prepayment for tomorrow pre-orders.`
+                : `This shop requires a ₹${tokenCalc.tokenAmount} booking token to confirm fresh tomorrow-morning stock.`,
+            code: "TOKEN_REQUIRED",
+            tokenAmount: tokenCalc.tokenAmount,
+          },
+          { status: 400 }
+        );
+      }
+
+      const effectivePaymentPlan: PaymentPlan =
+        paymentMethod === "COD"
+          ? "cod"
+          : isTomorrowOrder && requestedPlan === "advance_token" && tokenCalc.allowedPlans.includes("advance_token")
+          ? "advance_token"
+          : "full";
+
+      const advanceTokenAmount =
+        effectivePaymentPlan === "advance_token" ? tokenCalc.tokenAmount : 0;
+      const amountDueNow =
+        effectivePaymentPlan === "advance_token"
+          ? advanceTokenAmount
+          : effectivePaymentPlan === "cod"
+          ? 0
+          : grandTotal;
+      const balanceDueAmount =
+        effectivePaymentPlan === "advance_token"
+          ? Math.max(0, grandTotal - advanceTokenAmount)
+          : effectivePaymentPlan === "cod"
+          ? grandTotal
+          : 0;
+      const tokenHoldMinutes = Number(shop.tokenHoldMinutes ?? 20);
+      const tokenHoldExpiresAt =
+        effectivePaymentPlan === "advance_token"
+          ? new Date(Date.now() + tokenHoldMinutes * 60 * 1000).toISOString()
+          : null;
 
       const shopDeliverySettings = state.deliverySettings.find((d) => d.shopId === shop.id);
       const routing = recommendProviderForDistance(
@@ -522,12 +659,23 @@ export async function POST(request: Request) {
           ? "PENDING_VERIFICATION"
           : "UNPAID";
 
-      const expectedAmountPaise = Math.round(grandTotal * 100);
+      const paymentStage: PaymentStage =
+        paymentMethod === "COD"
+          ? "balance_pending"
+          : effectivePaymentPlan === "advance_token"
+          ? utrNumber || paymentProofUrl
+            ? "token_pending_verification"
+            : "awaiting_token"
+          : "unpaid";
+
+      const expectedAmountPaise = Math.round(
+        (effectivePaymentPlan === "advance_token" ? amountDueNow : grandTotal) * 100
+      );
 
       const invoiceNumber = `FV-INV-${Math.floor(2100 + Math.random() * 7800)}`;
       const upiDeepLink = `upi://pay?pa=${encodeURIComponent(shop.upiId)}&pn=${encodeURIComponent(
         shop.upiPayeeName || shop.name
-      )}&am=${grandTotal}&cu=INR&tn=${encodeURIComponent(invoiceNumber)}`;
+      )}&am=${amountDueNow > 0 ? amountDueNow : grandTotal}&cu=INR&tn=${encodeURIComponent(invoiceNumber)}`;
 
       const customerHouseNo =
         typeof body.customerHouseNo === "string" ? body.customerHouseNo.trim() : undefined;
@@ -639,6 +787,36 @@ export async function POST(request: Request) {
         orderStatus: isWalkIn ? "Delivered" : "Order Received",
         isWalkIn,
         createdAt: new Date().toISOString(),
+        fulfillmentType: requestedFulfillment,
+        orderTiming: isTomorrowOrder ? "scheduled_tomorrow" : chosenSlot ? "scheduled_today" : "asap",
+        scheduledDate: requestedDate,
+        slotId: chosenSlot?.id,
+        slotLabel: chosenSlot?.label,
+        slotPeriodBucket: chosenSlot?.periodBucket,
+        slotStartTime: chosenSlot?.startTime,
+        slotEndTime: chosenSlot?.endTime,
+        slotExtraFee,
+        isPreorder: isTomorrowOrder,
+        paymentPlan: effectivePaymentPlan,
+        paymentStage,
+        amountDueNow,
+        advanceTokenAmount,
+        advancePaidAmount: 0,
+        balanceDueAmount,
+        tokenPaymentMethod:
+          paymentMethod === "RAZORPAY"
+            ? "razorpay"
+            : paymentMethod === "COD"
+            ? "cod"
+            : "upi_qr",
+        tokenHoldExpiresAt,
+        cancellationPolicySnapshot: isTomorrowOrder
+          ? {
+              cancelCutoffTimeIst: shop.tomorrowCancelCutoffTime || "05:30",
+              tokenRefundOnShopCancel: true,
+              slotDateIso: requestedDate,
+            }
+          : undefined,
       };
 
       let createdSubscription: CatchSubscription | null = null;
@@ -1229,8 +1407,10 @@ export async function PATCH(request: Request) {
         "Order Received",
         "Cleaning & Cutting",
         "Sealed & Ready",
+        "Ready for Pickup",
         "Out for Delivery",
         "Delivered",
+        "Picked Up",
       ];
       const nextStatus = allowed.includes(body.orderStatus as OrderStatus)
         ? (body.orderStatus as OrderStatus)
@@ -2217,6 +2397,178 @@ export async function PATCH(request: Request) {
           .filter((l) => l.shopId === shopId)
           .slice(0, 20),
         availability: nextAvail,
+      });
+    }
+
+    if (body.action === "update_slot_settings" && typeof body.shopId === "string") {
+      const shopId = String(body.shopId);
+      const auth = await requireOwnerForShop(state, shopId, ["OWNER", "MANAGER"]);
+      if (!auth.ok) return auth.response;
+
+      const rawSlots = Array.isArray(body.timeSlots) ? (body.timeSlots as ShopTimeSlot[]) : undefined;
+      const saved = await mutateMarketplace((latest) => ({
+        ...latest,
+        shops: latest.shops.map((s) => {
+          if (s.id !== shopId) return s;
+          return {
+            ...s,
+            allowDelivery: typeof body.allowDelivery === "boolean" ? body.allowDelivery : s.allowDelivery,
+            allowPickup: typeof body.allowPickup === "boolean" ? body.allowPickup : s.allowPickup,
+            allowTomorrowPreorder:
+              typeof body.allowTomorrowPreorder === "boolean"
+                ? body.allowTomorrowPreorder
+                : s.allowTomorrowPreorder,
+            allowPreorderWhenClosed:
+              typeof body.allowPreorderWhenClosed === "boolean"
+                ? body.allowPreorderWhenClosed
+                : s.allowPreorderWhenClosed,
+            slotCutoffMinutes:
+              typeof body.slotCutoffMinutes === "number" && body.slotCutoffMinutes >= 0
+                ? Math.round(body.slotCutoffMinutes)
+                : s.slotCutoffMinutes,
+            tomorrowBookingCutoffTime:
+              body.tomorrowBookingCutoffTime === null
+                ? null
+                : typeof body.tomorrowBookingCutoffTime === "string"
+                ? body.tomorrowBookingCutoffTime.trim() || null
+                : s.tomorrowBookingCutoffTime,
+            pickupInstructions:
+              typeof body.pickupInstructions === "string"
+                ? body.pickupInstructions.trim() || null
+                : s.pickupInstructions,
+            tomorrowPaymentMode:
+              body.tomorrowPaymentMode === "token_required" ||
+              body.tomorrowPaymentMode === "full_prepaid_only" ||
+              body.tomorrowPaymentMode === "cod_allowed"
+                ? body.tomorrowPaymentMode
+                : s.tomorrowPaymentMode,
+            tomorrowTokenType:
+              body.tomorrowTokenType === "fixed" || body.tomorrowTokenType === "percent"
+                ? body.tomorrowTokenType
+                : s.tomorrowTokenType,
+            tomorrowTokenValue:
+              typeof body.tomorrowTokenValue === "number" && body.tomorrowTokenValue >= 0
+                ? body.tomorrowTokenValue
+                : s.tomorrowTokenValue,
+            tomorrowTokenMinAmount:
+              typeof body.tomorrowTokenMinAmount === "number" && body.tomorrowTokenMinAmount >= 0
+                ? Math.round(body.tomorrowTokenMinAmount)
+                : s.tomorrowTokenMinAmount,
+            tomorrowTokenMaxAmount:
+              body.tomorrowTokenMaxAmount === null
+                ? null
+                : typeof body.tomorrowTokenMaxAmount === "number" && body.tomorrowTokenMaxAmount > 0
+                ? Math.round(body.tomorrowTokenMaxAmount)
+                : s.tomorrowTokenMaxAmount,
+            tomorrowTokenOrderThreshold:
+              typeof body.tomorrowTokenOrderThreshold === "number" && body.tomorrowTokenOrderThreshold >= 0
+                ? Math.round(body.tomorrowTokenOrderThreshold)
+                : s.tomorrowTokenOrderThreshold,
+            tomorrowCancelCutoffTime:
+              typeof body.tomorrowCancelCutoffTime === "string" && body.tomorrowCancelCutoffTime.trim()
+                ? body.tomorrowCancelCutoffTime.trim()
+                : s.tomorrowCancelCutoffTime,
+            tokenHoldMinutes:
+              typeof body.tokenHoldMinutes === "number" && body.tokenHoldMinutes >= 5
+                ? Math.round(body.tokenHoldMinutes)
+                : s.tokenHoldMinutes,
+            timeSlots: rawSlots && rawSlots.length > 0 ? rawSlots : s.timeSlots,
+          };
+        }),
+      }));
+      return NextResponse.json({ shops: saved.shops });
+    }
+
+    if (body.action === "update_product_slot_pricing" && typeof body.productId === "string") {
+      const targetProd = state.products.find((p) => p.id === body.productId);
+      if (!targetProd) return NextResponse.json({ error: "Product not found." }, { status: 404 });
+      const auth = await requireOwnerForShop(state, targetProd.shopId);
+      if (!auth.ok) return auth.response;
+
+      const optNum = (v: unknown) =>
+        v === null || v === "" ? null : Number.isFinite(Number(v)) && Number(v) >= 0 ? Math.round(Number(v)) : undefined;
+      const morning = optNum(body.morningPricePerKg);
+      const evening = optNum(body.eveningPricePerKg);
+      const tomorrow = optNum(body.tomorrowPricePerKg);
+      const note = typeof body.slotPricingNote === "string" ? body.slotPricingNote.trim() || null : targetProd.slotPricingNote;
+
+      const nowIso = new Date().toISOString();
+      const histEntries: Array<{ id: string; productId: string; priceBucket: "morning" | "evening" | "tomorrow"; pricePerKg: number; recordedAt: string }> = [];
+      if (typeof morning === "number") histEntries.push({ id: crypto.randomUUID(), productId: targetProd.id, priceBucket: "morning", pricePerKg: morning, recordedAt: nowIso });
+      if (typeof evening === "number") histEntries.push({ id: crypto.randomUUID(), productId: targetProd.id, priceBucket: "evening", pricePerKg: evening, recordedAt: nowIso });
+      if (typeof tomorrow === "number") histEntries.push({ id: crypto.randomUUID(), productId: targetProd.id, priceBucket: "tomorrow", pricePerKg: tomorrow, recordedAt: nowIso });
+
+      const saved = await mutateMarketplace((latest) => ({
+        ...latest,
+        products: latest.products.map((p) =>
+          p.id !== targetProd.id
+            ? p
+            : {
+                ...p,
+                morningPricePerKg: morning !== undefined ? morning : p.morningPricePerKg,
+                eveningPricePerKg: evening !== undefined ? evening : p.eveningPricePerKg,
+                tomorrowPricePerKg: tomorrow !== undefined ? tomorrow : p.tomorrowPricePerKg,
+                slotPricingNote: note,
+              }
+        ),
+        productPriceHistory: [...histEntries, ...(latest.productPriceHistory || [])].slice(0, 500),
+      }));
+      return NextResponse.json({
+        products: saved.products.filter((p) => p.shopId === auth.owner.shopId),
+      });
+    }
+
+    if (body.action === "mark_ready_for_pickup" && typeof body.orderId === "string") {
+      const targetOrder = state.orders.find((o) => o.id === body.orderId);
+      if (!targetOrder) return NextResponse.json({ error: "Order not found." }, { status: 404 });
+      const auth = await requireOwnerForShop(state, targetOrder.shopId);
+      if (!auth.ok) return auth.response;
+
+      const nowIso = new Date().toISOString();
+      const saved = await mutateMarketplace((latest) => ({
+        ...latest,
+        orders: latest.orders.map((o) =>
+          o.id !== targetOrder.id
+            ? o
+            : { ...o, orderStatus: "Ready for Pickup", readyForPickupAt: nowIso }
+        ),
+      }));
+      return NextResponse.json({
+        orders: saved.orders.filter((o) => o.shopId === auth.owner.shopId),
+      });
+    }
+
+    if (body.action === "collect_balance" && typeof body.orderId === "string") {
+      const targetOrder = state.orders.find((o) => o.id === body.orderId);
+      if (!targetOrder) return NextResponse.json({ error: "Order not found." }, { status: 404 });
+      const auth = await requireOwnerForShop(state, targetOrder.shopId);
+      if (!auth.ok) return auth.response;
+
+      const method =
+        body.balancePaymentMethod === "upi_qr" || body.balancePaymentMethod === "razorpay"
+          ? body.balancePaymentMethod
+          : "cash";
+      const nowIso = new Date().toISOString();
+      const saved = await mutateMarketplace((latest) => ({
+        ...latest,
+        orders: latest.orders.map((o) =>
+          o.id !== targetOrder.id
+            ? o
+            : {
+                ...o,
+                balancePaymentMethod: method,
+                balanceCollectedAt: nowIso,
+                balanceCollectedBy: auth.owner.id,
+                balanceDueAmount: 0,
+                amountPaid: o.grandTotal,
+                paidAmountPaise: Math.round(o.grandTotal * 100),
+                paymentStage: "fully_paid",
+                paymentStatus: "PAID",
+              }
+        ),
+      }));
+      return NextResponse.json({
+        orders: saved.orders.filter((o) => o.shopId === auth.owner.shopId),
       });
     }
 

@@ -31,7 +31,7 @@ interface LiveTrackingClientProps {
   invoiceNumber: string;
 }
 
-const STEPS = [
+const DELIVERY_STEPS = [
   { key: "confirmed", title: "Order Confirmed & Payment Checked", sub: "Shop received your itemized bill" },
   { key: "cutting", title: "Cleaning, Cutting & Ice-Packing", sub: "0–4°C hygienic station prep" },
   { key: "searching", title: "Finding Nearby Delivery Partner", sub: "Matching hyperlocal 2-wheeler" },
@@ -40,7 +40,24 @@ const STEPS = [
   { key: "delivered", title: "Delivered Fresh", sub: "Handover verified with OTP" },
 ] as const;
 
+const PICKUP_STEPS = [
+  { key: "confirmed", title: "Order Placed & Slot Reserved", sub: "Shop received your itemized bill" },
+  { key: "accepted", title: "Accepted by Shop", sub: "Fresh stock set aside for your slot" },
+  { key: "cutting", title: "Cleaning & Cutting", sub: "Prepared to your selected cut style" },
+  { key: "packed", title: "Ice-Packed & Sealed", sub: "Double-sealed leak-proof bag" },
+  { key: "ready", title: "Ready for Pickup", sub: "Show your 4-digit OTP at the counter" },
+  { key: "picked", title: "Picked Up", sub: "Handover completed at shop" },
+] as const;
+
 function computeStepIndex(order: MarketplaceOrder, booking?: DeliveryBooking | null): number {
+  const isPickup = order.fulfillmentType === "pickup" || order.orderType === "Pickup";
+  if (isPickup) {
+    if (order.orderStatus === "Picked Up" || order.orderStatus === "Delivered") return 5;
+    if (order.orderStatus === "Ready for Pickup") return 4;
+    if (order.orderStatus === "Sealed & Ready") return 3;
+    if (order.orderStatus === "Cleaning & Cutting") return 2;
+    return 0;
+  }
   if (order.orderStatus === "Delivered" || booking?.bookingStatus === "DELIVERED") return 5;
   if (
     order.orderStatus === "Out for Delivery" ||
@@ -374,7 +391,9 @@ export function LiveTrackingClient({ invoiceNumber }: LiveTrackingClientProps) {
                   : `Live ETA: ${order.detectedEtaMins} mins (${order.distanceKm} km)`}
               </div>
               <h1 className="mt-2.5 text-xl sm:text-2xl font-extrabold tracking-tight">
-                {STEPS[activeStep].title}
+                {(order.fulfillmentType === "pickup" || order.orderType === "Pickup"
+                  ? PICKUP_STEPS
+                  : DELIVERY_STEPS)[activeStep].title}
               </h1>
               <p className="text-xs sm:text-sm text-cyan-100/80 mt-0.5">
                 {order.deliverySlot}
@@ -449,15 +468,50 @@ export function LiveTrackingClient({ invoiceNumber }: LiveTrackingClientProps) {
             <div className="flex items-center justify-between mb-4">
               <h2 className="text-sm font-extrabold text-[#0F2942] flex items-center gap-2">
                 <Truck className="h-4 w-4 text-[#FC8019]" />
-                6-Stage Live Catch Progress
+                {order.fulfillmentType === "pickup" || order.orderType === "Pickup"
+                  ? "6-Stage Self-Pickup Progress"
+                  : "6-Stage Live Catch Progress"}
               </h2>
               <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full">
                 Stage {activeStep + 1} of 6
               </span>
             </div>
 
+            {order.paymentPlan === "advance_token" && (
+              <div className="mb-4 rounded-2xl bg-amber-50 p-3 ring-1 ring-amber-200 text-xs flex flex-wrap items-center justify-between gap-2">
+                <span className="font-extrabold text-amber-900">
+                  {order.paymentStage === "token_paid"
+                    ? `Token Paid (₹${order.advancePaidAmount ?? order.advanceTokenAmount})`
+                    : order.paymentStage === "fully_paid"
+                    ? "Fully Paid ✓"
+                    : `Token Verification Pending (₹${order.advanceTokenAmount})`}
+                </span>
+                {(order.balanceDueAmount ?? 0) > 0 && order.paymentStage !== "fully_paid" && (
+                  <span className="font-mono font-extrabold text-[#031628]">
+                    Balance Due at Handover: ₹{order.balanceDueAmount}
+                  </span>
+                )}
+              </div>
+            )}
+
+            {(order.fulfillmentType === "pickup" || order.orderType === "Pickup") && shop && (
+              <div className="mb-4 rounded-2xl bg-emerald-50 p-3 ring-1 ring-emerald-200 text-xs space-y-1">
+                <p className="font-extrabold text-emerald-900">
+                  🏪 Self-Pickup at {shop.name}
+                  {order.slotLabel ? ` · ${order.slotLabel}` : ""}
+                </p>
+                <p className="text-emerald-950">{shop.address}</p>
+                {shop.pickupInstructions && (
+                  <p className="text-[11px] text-emerald-800">{shop.pickupInstructions}</p>
+                )}
+              </div>
+            )}
+
             <ol className="space-y-4">
-              {STEPS.map((step, idx) => {
+              {(order.fulfillmentType === "pickup" || order.orderType === "Pickup"
+                ? PICKUP_STEPS
+                : DELIVERY_STEPS
+              ).map((step, idx) => {
                 const done = idx < activeStep || (idx === 5 && activeStep === 5);
                 const current = idx === activeStep && activeStep < 5;
                 return (
