@@ -1,14 +1,63 @@
+import crypto from "node:crypto";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import type { MarketplaceState, OwnerAccount, StaffRole } from "./marketplace-types";
 
 export const OWNER_COOKIE_NAME = "fv_owner_id";
 
+function getOwnerCookieSecret(): string {
+  const material =
+    process.env.OWNER_SESSION_SECRET ||
+    process.env.CUSTOMER_SESSION_SECRET ||
+    process.env.ADMIN_SESSION_SECRET ||
+    process.env.DATABASE_URL ||
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    "fisso-local-owner-cookie-secret";
+  return crypto.createHash("sha256").update(`owner-session:${material}`).digest("hex");
+}
+
+function signAccountId(accountId: string): string {
+  return crypto
+    .createHmac("sha256", getOwnerCookieSecret())
+    .update(accountId)
+    .digest("base64url");
+}
+
+export function encodeOwnerSessionToken(accountId: string): string {
+  return `${accountId}.${signAccountId(accountId)}`;
+}
+
+export function verifyOwnerSessionToken(rawCookie: string | undefined): string | null {
+  if (!rawCookie) return null;
+  const dot = rawCookie.lastIndexOf(".");
+  if (dot <= 0) return null;
+  const accountId = rawCookie.slice(0, dot);
+  const sig = rawCookie.slice(dot + 1);
+  if (!accountId || !sig) return null;
+  const expected = signAccountId(accountId);
+  const sigBuf = Buffer.from(sig);
+  const expBuf = Buffer.from(expected);
+  if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+    return null;
+  }
+  return accountId;
+}
+
+export function attachOwnerSessionCookie(res: NextResponse, accountId: string): void {
+  res.cookies.set(OWNER_COOKIE_NAME, encodeOwnerSessionToken(accountId), {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: 60 * 60 * 24 * 7,
+  });
+}
+
 export async function getAuthenticatedOwner(
   state: MarketplaceState
 ): Promise<(OwnerAccount & { role: StaffRole }) | null> {
   const cookieStore = await cookies();
-  const accountId = cookieStore.get(OWNER_COOKIE_NAME)?.value;
+  const accountId = verifyOwnerSessionToken(cookieStore.get(OWNER_COOKIE_NAME)?.value);
   if (!accountId) return null;
 
   const owner = state.owners.find((o) => o.id === accountId);

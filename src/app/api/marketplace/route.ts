@@ -1210,6 +1210,40 @@ export async function PATCH(request: Request) {
         ? (body.orderStatus as OrderStatus)
         : "Cleaning & Cutting";
 
+      // SECURITY: Prevent marking Delivery orders as Delivered without handover proof
+      if (nextStatus === "Delivered" && targetOrder.orderType === "Delivery" && !targetOrder.isWalkIn) {
+        const activeBooking = state.deliveryBookings.find(
+          (b) => b.orderId === targetOrder.id && b.bookingStatus !== "CANCELLED"
+        );
+        const suppliedOtp = String(body.handoverOtp || body.dropOtp || "").trim();
+        const otpMatches =
+          suppliedOtp.length === 4 &&
+          (suppliedOtp === activeBooking?.dropOtp || suppliedOtp === activeBooking?.pickupOtp);
+        const suppliedPhoto =
+          typeof body.sealedParcelPhotoUrl === "string" ? body.sealedParcelPhotoUrl.trim() : "";
+        const hasPhotoProof = Boolean(
+          targetOrder.sealedParcelPhotoUrl || activeBooking?.sealedParcelPhotoUrl || suppliedPhoto
+        );
+        const hasChecklistProof = Boolean(
+          targetOrder.parcelChecklist?.doubleSealedPouch &&
+            targetOrder.parcelChecklist?.iceGelPack &&
+            targetOrder.parcelChecklist?.weightStickerAndBill &&
+            typeof body.deliveryProofNote === "string" &&
+            body.deliveryProofNote.trim().length >= 5
+        );
+
+        if (!otpMatches && !hasPhotoProof && !hasChecklistProof) {
+          return NextResponse.json(
+            {
+              error:
+                "Delivery proof required: verify the 4-digit handover OTP or upload a sealed parcel photo before marking Delivered.",
+              code: "DELIVERY_PROOF_REQUIRED",
+            },
+            { status: 400 }
+          );
+        }
+      }
+
       let nextBookings = state.deliveryBookings;
       let nextEvents = state.deliveryEvents;
       let autoBookedBooking: DeliveryBooking | undefined;

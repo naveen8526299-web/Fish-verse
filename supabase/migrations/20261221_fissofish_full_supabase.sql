@@ -788,13 +788,32 @@ CREATE POLICY catalogue_media_public_read ON storage.objects
 DROP POLICY IF EXISTS catalogue_media_auth_upload ON storage.objects;
 CREATE POLICY catalogue_media_auth_upload ON storage.objects
   FOR INSERT TO authenticated
-  WITH CHECK (bucket_id = 'catalogue-media' AND (storage.foldername(name))[1] IS NOT NULL);
+  WITH CHECK (
+    bucket_id = 'catalogue-media'
+    AND (storage.foldername(name))[1] IS NOT NULL
+    AND (
+      ((auth.jwt() ->> 'aal') = 'aal2' AND public.has_admin_permission(auth.uid(), 'catalogue', 'update'))
+      OR (
+        (storage.foldername(name))[1] ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+        AND public.is_shop_member(auth.uid(), ((storage.foldername(name))[1])::uuid)
+      )
+    )
+  );
 
 -- Private buckets: owner/shop/admin scoped (served via short-lived signed URLs)
 DROP POLICY IF EXISTS kyc_docs_upload ON storage.objects;
 CREATE POLICY kyc_docs_upload ON storage.objects
   FOR INSERT TO authenticated
-  WITH CHECK (bucket_id = 'kyc-documents');
+  WITH CHECK (
+    bucket_id = 'kyc-documents'
+    AND (
+      ((auth.jwt() ->> 'aal') = 'aal2' AND public.has_admin_permission(auth.uid(), 'shops', 'update'))
+      OR (
+        (storage.foldername(name))[1] ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+        AND public.is_shop_member(auth.uid(), ((storage.foldername(name))[1])::uuid)
+      )
+    )
+  );
 
 DROP POLICY IF EXISTS kyc_docs_read ON storage.objects;
 CREATE POLICY kyc_docs_read ON storage.objects
@@ -802,20 +821,74 @@ CREATE POLICY kyc_docs_read ON storage.objects
   USING (
     bucket_id = 'kyc-documents'
     AND (
-      (auth.jwt() ->> 'aal') = 'aal2' AND public.has_admin_permission(auth.uid(), 'shops', 'view')
-      OR public.is_shop_member(auth.uid(), NULLIF((storage.foldername(name))[1], '')::uuid)
+      ((auth.jwt() ->> 'aal') = 'aal2' AND public.has_admin_permission(auth.uid(), 'shops', 'view'))
+      OR (
+        (storage.foldername(name))[1] ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+        AND public.is_shop_member(auth.uid(), ((storage.foldername(name))[1])::uuid)
+      )
     )
   );
 
 DROP POLICY IF EXISTS payment_proofs_upload ON storage.objects;
 CREATE POLICY payment_proofs_upload ON storage.objects
   FOR INSERT TO authenticated
-  WITH CHECK (bucket_id = 'payment-proofs');
+  WITH CHECK (
+    bucket_id = 'payment-proofs'
+    AND (storage.foldername(name))[1] ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+    AND (
+      EXISTS (
+        SELECT 1 FROM public.orders o
+        WHERE o.id = ((storage.foldername(name))[1])::uuid
+          AND (o.customer_id = auth.uid() OR public.is_shop_member(auth.uid(), o.shop_id))
+      )
+      OR ((auth.jwt() ->> 'aal') = 'aal2' AND public.has_admin_permission(auth.uid(), 'orders', 'update'))
+    )
+  );
+
+DROP POLICY IF EXISTS payment_proofs_read ON storage.objects;
+CREATE POLICY payment_proofs_read ON storage.objects
+  FOR SELECT TO authenticated
+  USING (
+    bucket_id = 'payment-proofs'
+    AND (storage.foldername(name))[1] ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+    AND (
+      EXISTS (
+        SELECT 1 FROM public.orders o
+        WHERE o.id = ((storage.foldername(name))[1])::uuid
+          AND (o.customer_id = auth.uid() OR public.is_shop_member(auth.uid(), o.shop_id))
+      )
+      OR ((auth.jwt() ->> 'aal') = 'aal2' AND public.has_admin_permission(auth.uid(), 'orders', 'view'))
+    )
+  );
 
 DROP POLICY IF EXISTS parcel_photos_upload ON storage.objects;
 CREATE POLICY parcel_photos_upload ON storage.objects
   FOR INSERT TO authenticated
-  WITH CHECK (bucket_id = 'parcel-photos');
+  WITH CHECK (
+    bucket_id = 'parcel-photos'
+    AND (storage.foldername(name))[1] ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+    AND (
+      public.is_shop_member(auth.uid(), ((storage.foldername(name))[1])::uuid)
+      OR ((auth.jwt() ->> 'aal') = 'aal2' AND public.has_admin_permission(auth.uid(), 'orders', 'update'))
+    )
+  );
+
+DROP POLICY IF EXISTS parcel_photos_read ON storage.objects;
+CREATE POLICY parcel_photos_read ON storage.objects
+  FOR SELECT TO authenticated
+  USING (
+    bucket_id = 'parcel-photos'
+    AND (storage.foldername(name))[1] ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+    AND (
+      public.is_shop_member(auth.uid(), ((storage.foldername(name))[1])::uuid)
+      OR EXISTS (
+        SELECT 1 FROM public.orders o
+        WHERE o.shop_id = ((storage.foldername(name))[1])::uuid
+          AND o.customer_id = auth.uid()
+      )
+      OR ((auth.jwt() ->> 'aal') = 'aal2' AND public.has_admin_permission(auth.uid(), 'orders', 'view'))
+    )
+  );
 
 -- =====================================================================
 -- 11. ENABLE SUPABASE REALTIME

@@ -1,4 +1,7 @@
 import { NextResponse } from "next/server";
+import { getAdminSession } from "@/lib/admin-auth";
+import { readMarketplace } from "@/lib/marketplace";
+import { getAuthenticatedOwner } from "@/lib/owner-auth";
 import {
   isValidUuid,
   LiveCampaignRecord,
@@ -8,16 +11,40 @@ import {
   writeLiveStore,
 } from "@/lib/store";
 
+async function isOwnerOrAdmin(): Promise<boolean> {
+  const state = await readMarketplace();
+  const owner = await getAuthenticatedOwner(state);
+  if (owner) return true;
+  const admin = await getAdminSession().catch(() => null);
+  return Boolean(admin && admin.user.aal === "aal2");
+}
+
 export async function GET() {
-  const store = await readLiveStore();
-  return NextResponse.json(store, {
-    headers: {
-      "Cache-Control": "no-store",
-    },
-  });
+  const [store, privileged] = await Promise.all([readLiveStore(), isOwnerOrAdmin()]);
+  return NextResponse.json(
+    privileged
+      ? store
+      : {
+          ...store,
+          orders: [],
+          posTransactions: [],
+        },
+    {
+      headers: {
+        "Cache-Control": privileged ? "private, no-store" : "no-store",
+      },
+    }
+  );
 }
 
 export async function PATCH(request: Request) {
+  if (!(await isOwnerOrAdmin())) {
+    return NextResponse.json(
+      { error: "Authentication required. Sign in as Shop Owner or Admin to modify storefront settings." },
+      { status: 401 }
+    );
+  }
+
   try {
     const body = (await request.json()) as Record<string, unknown>;
     const current = await readLiveStore();

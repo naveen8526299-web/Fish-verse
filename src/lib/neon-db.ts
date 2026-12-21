@@ -405,17 +405,18 @@ export async function getNeonScaleCounts(): Promise<{
 
 export async function readNeonMediaAsset(
   filename: string
-): Promise<{ contentType: string; buffer: Buffer } | null> {
+): Promise<{ contentType: string; bucket: string; buffer: Buffer } | null> {
   if (!isNeonConfigured()) return null;
   await ensureNeonSchema();
   const sql = getSql();
   const rows = await sql`
-    SELECT content_type, data_base64 FROM fv_media_assets WHERE filename = ${filename} LIMIT 1
+    SELECT content_type, bucket, data_base64 FROM fv_media_assets WHERE filename = ${filename} LIMIT 1
   `;
   if (!rows || rows.length === 0) return null;
-  const row = rows[0] as { content_type: string; data_base64: string };
+  const row = rows[0] as { content_type: string; bucket?: string; data_base64: string };
   return {
     contentType: row.content_type,
+    bucket: String(row.bucket || "shop-assets"),
     buffer: Buffer.from(row.data_base64, "base64"),
   };
 }

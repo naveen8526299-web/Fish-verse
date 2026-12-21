@@ -1,7 +1,11 @@
 import { NextResponse } from "next/server";
+import { requireAdmin, writeAuditLog } from "@/lib/admin-auth";
 import { readMarketplace, writeMarketplace } from "@/lib/marketplace";
 
-export async function GET() {
+export async function GET(request: Request) {
+  const auth = await requireAdmin(request, "catalogue", "view");
+  if (!auth.ok) return auth.response;
+
   const state = await readMarketplace();
   return NextResponse.json(
     {
@@ -9,11 +13,14 @@ export async function GET() {
       pendingCount: state.fishLibrary.filter((f) => f.status === "PENDING").length,
       approvedCount: state.fishLibrary.filter((f) => f.status === "APPROVED").length,
     },
-    { headers: { "Cache-Control": "no-store" } }
+    { headers: { "Cache-Control": "private, no-store" } }
   );
 }
 
 export async function POST(request: Request) {
+  const auth = await requireAdmin(request, "catalogue", "update");
+  if (!auth.ok) return auth.response;
+
   try {
     const body = (await request.json()) as Record<string, unknown>;
     const action = String(body.action || "");
@@ -43,6 +50,20 @@ export async function POST(request: Request) {
           : p
       ),
     });
+
+    await writeAuditLog({
+      actorUserId: auth.user.id,
+      actorEmail: auth.user.email,
+      actorRole: auth.user.role,
+      action: `library_${action}`,
+      resource: "catalogue",
+      entityId: libraryItemId,
+      oldValue: { status: target.status },
+      newValue: { status: nextStatus },
+      reason: typeof body.reason === "string" ? body.reason.slice(0, 300) : null,
+      ipAddress: auth.ip,
+      userAgent: auth.userAgent,
+    }).catch(() => {});
 
     return NextResponse.json({
       fishLibrary: saved.fishLibrary,

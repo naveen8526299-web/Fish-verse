@@ -1,8 +1,13 @@
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
+import { getAdminSession } from "@/lib/admin-auth";
+import { CUSTOMER_COOKIE_NAME, decodeCustomerSession } from "@/lib/customer-session";
 import { getDataPath } from "@/lib/data-dir";
+import { readMarketplace } from "@/lib/marketplace";
+import { getAuthenticatedOwner } from "@/lib/owner-auth";
 import { readLiveStore, writeLiveStore } from "@/lib/store";
 import { StorageBucketName, uploadToSupabaseBucket } from "@/lib/supabase-storage";
 import { isNeonConfigured, saveNeonMediaAsset } from "@/lib/neon-db";
@@ -26,7 +31,40 @@ export async function POST(request: Request) {
       rawBucket === "quality-claims"
         ? rawBucket
         : "shop-assets";
-    const scopeId = String(formData.get("shopId") || "public").replace(/[^a-zA-Z0-9_-]/g, "");
+    let scopeId = String(formData.get("shopId") || "public").replace(/[^a-zA-Z0-9_-]/g, "");
+
+    const [state, adminSess, cookieStore] = await Promise.all([
+      readMarketplace(),
+      getAdminSession().catch(() => null),
+      cookies(),
+    ]);
+    const owner = await getAuthenticatedOwner(state);
+    const isAdmin = Boolean(adminSess && adminSess.user.aal === "aal2");
+    const customerSess = decodeCustomerSession(cookieStore.get(CUSTOMER_COOKIE_NAME)?.value);
+
+    const isShopWriteBucket = bucket === "shop-assets" || bucket === "parcel-proofs";
+    if (isShopWriteBucket) {
+      if (!owner && !isAdmin) {
+        return NextResponse.json(
+          { error: "Authentication required. Only verified shop owners or admins can upload shop/parcel images." },
+          { status: 401 }
+        );
+      }
+      if (owner && !isAdmin) {
+        if (scopeId && scopeId !== "public" && scopeId !== owner.shopId) {
+          return NextResponse.json(
+            { error: "Forbidden: cannot upload files into another shop's folder." },
+            { status: 403 }
+          );
+        }
+        scopeId = owner.shopId;
+      }
+    } else if (!owner && !isAdmin && !customerSess) {
+      return NextResponse.json(
+        { error: "Authentication required. Please open your order or sign in before uploading proof." },
+        { status: 401 }
+      );
+    }
 
     if (!(file instanceof File)) {
       return NextResponse.json({ error: "No image file provided." }, { status: 400 });

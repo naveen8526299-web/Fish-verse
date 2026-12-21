@@ -1,10 +1,14 @@
 import { NextResponse } from "next/server";
+import { requireAdmin } from "@/lib/admin-auth";
 import { readMarketplace } from "@/lib/marketplace";
 import type { CapacityMetrics } from "@/lib/marketplace-types";
 import { getNeonScaleCounts, isNeonConfigured } from "@/lib/neon-db";
 import { getSupabaseAdmin } from "@/lib/supabase-storage";
 
-export async function GET() {
+export async function GET(request: Request) {
+  const auth = await requireAdmin(request, "overview", "view");
+  if (!auth.ok) return auth.response;
+
   const [state, neonCounts] = await Promise.all([
     readMarketplace(),
     isNeonConfigured() ? getNeonScaleCounts().catch(() => null) : Promise.resolve(null),

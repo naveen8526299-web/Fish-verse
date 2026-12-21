@@ -23,7 +23,7 @@ import {
   OtpPurpose,
   verifyOtpChallenge,
 } from "@/lib/otp-service";
-import { getAuthenticatedOwner, OWNER_COOKIE_NAME } from "@/lib/owner-auth";
+import { attachOwnerSessionCookie, getAuthenticatedOwner } from "@/lib/owner-auth";
 
 function findOwnerOrWorker(
   state: MarketplaceState,
@@ -311,12 +311,7 @@ export async function POST(request: Request) {
           verified: true,
           owner: match.account,
         });
-        res.cookies.set(OWNER_COOKIE_NAME, match.account.id, {
-          httpOnly: true,
-          sameSite: "lax",
-          path: "/",
-          maxAge: 60 * 60 * 24 * 7,
-        });
+        attachOwnerSessionCookie(res, match.account.id);
         return res;
       }
 
@@ -438,12 +433,7 @@ export async function POST(request: Request) {
           },
           shop: newShop,
         });
-        res.cookies.set(OWNER_COOKIE_NAME, ownerId, {
-          httpOnly: true,
-          sameSite: "lax",
-          path: "/",
-          maxAge: 60 * 60 * 24 * 7,
-        });
+        attachOwnerSessionCookie(res, ownerId);
         return res;
       }
     }

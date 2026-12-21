@@ -9,6 +9,7 @@ import {
   StaffMember,
 } from "@/lib/marketplace";
 import {
+  attachOwnerSessionCookie,
   getAuthenticatedOwner,
   OWNER_COOKIE_NAME,
   requireOwnerForShop,
@@ -84,12 +85,7 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: "Invalid email or password." }, { status: 401 });
       }
       const res = NextResponse.json({ owner: account });
-      res.cookies.set(COOKIE_NAME, account.id, {
-        httpOnly: true,
-        sameSite: "lax",
-        path: "/",
-        maxAge: 60 * 60 * 24 * 7,
-      });
+      attachOwnerSessionCookie(res, account.id);
       return res;
     }
 
@@ -299,12 +295,7 @@ export async function POST(request: Request) {
           role: "OWNER",
         },
       });
-      res.cookies.set(COOKIE_NAME, ownerId, {
-        httpOnly: true,
-        sameSite: "lax",
-        path: "/",
-        maxAge: 60 * 60 * 24 * 7,
-      });
+      attachOwnerSessionCookie(res, ownerId);
       return res;
     }
 

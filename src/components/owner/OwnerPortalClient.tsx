@@ -711,28 +711,51 @@ export function OwnerPortalClient() {
     }
   };
 
-  const updateOrderStatus = async (orderId: string, orderStatus: OrderStatus) => {
+  const updateOrderStatus = async (
+    orderId: string,
+    orderStatus: OrderStatus,
+    proof?: { handoverOtp?: string; deliveryProofNote?: string }
+  ) => {
     const res = await fetch("/api/marketplace", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "update_order_status", orderId, orderStatus }),
+      body: JSON.stringify({
+        action: "update_order_status",
+        orderId,
+        orderStatus,
+        ...(proof?.handoverOtp ? { handoverOtp: proof.handoverOtp } : {}),
+        ...(proof?.deliveryProofNote ? { deliveryProofNote: proof.deliveryProofNote } : {}),
+      }),
     });
     const data = await res.json();
-    if (res.ok) {
-      setOrders(data.orders);
-      if (Array.isArray(data.deliveryBookings)) {
-        setDeliveryBookings(data.deliveryBookings);
+    if (!res.ok) {
+      if (data.code === "DELIVERY_PROOF_REQUIRED") {
+        const otp = window.prompt(
+          "Delivery proof required before marking Delivered.\nEnter the customer's 4-digit Handover OTP (or cancel and tap 'Rider & Parcel' to upload the sealed parcel photo):"
+        );
+        if (otp && /^\d{4}$/.test(otp.trim())) {
+          await updateOrderStatus(orderId, orderStatus, { handoverOtp: otp.trim() });
+          return;
+        }
+        const target = orders.find((o) => o.id === orderId);
+        if (target) setDispatchModalOrder(target);
       }
-      if (Array.isArray(data.deliveryEvents)) {
-        setDeliveryEvents(data.deliveryEvents);
-      }
-      notifyStorefront();
-      toast.success(
-        data.autoBookedBooking
-          ? `Order moved to "${orderStatus}" & rider auto-dispatched!`
-          : `Order moved to "${orderStatus}"`
-      );
+      toast.error(data.error || "Could not update order status.");
+      return;
     }
+    setOrders(data.orders);
+    if (Array.isArray(data.deliveryBookings)) {
+      setDeliveryBookings(data.deliveryBookings);
+    }
+    if (Array.isArray(data.deliveryEvents)) {
+      setDeliveryEvents(data.deliveryEvents);
+    }
+    notifyStorefront();
+    toast.success(
+      data.autoBookedBooking
+        ? `Order moved to "${orderStatus}" & rider auto-dispatched!`
+        : `Order moved to "${orderStatus}"`
+    );
   };
 
   const generateWalkInPosBill = async () => {
