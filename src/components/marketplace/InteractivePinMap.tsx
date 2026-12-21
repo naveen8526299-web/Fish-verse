@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import type L from "leaflet";
+import "leaflet/dist/leaflet.css";
 import type { MarketplaceShop } from "@/lib/marketplace-types";
 
 interface InteractivePinMapProps {

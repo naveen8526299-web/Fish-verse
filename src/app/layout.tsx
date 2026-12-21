@@ -31,6 +31,7 @@ const notoTamil = Noto_Sans_Tamil({
   weight: ["400", "500", "600", "700"],
   variable: "--font-noto-tamil",
   display: "swap",
+  preload: false,
 });
 
 export const viewport: Viewport = {
@@ -163,39 +164,6 @@ export default function RootLayout({
       className={`${jakarta.variable} ${manrope.variable} ${jetbrains.variable} ${notoTamil.variable} h-full`}
     >
       <body className="min-h-full flex flex-col bg-[#F8FAFC] text-[#0F2942] selection:bg-[#0EA5E9]/20 selection:text-[#031628]">
-        {/* First-paint instant branded splash — prevents blank white frames on load */}
-        <div
-          id="boot-splash"
-          aria-hidden="true"
-          className="boot-splash-overlay"
-        >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src="/icons/customer-logo.webp"
-            alt=""
-            width={72}
-            height={72}
-            decoding="sync"
-            fetchPriority="high"
-            style={{
-              width: 72,
-              height: 72,
-              borderRadius: 20,
-              objectFit: "cover",
-              boxShadow: "0 12px 32px rgba(14,165,233,0.28)",
-              border: "1px solid rgba(56,189,248,0.45)",
-            }}
-          />
-          <div style={{ marginTop: 14, fontWeight: 800, fontSize: 22, letterSpacing: "0.02em", color: "#ffffff" }}>
-            Fisso
-          </div>
-          <div style={{ marginTop: 4, fontSize: 12, fontWeight: 600, color: "#94A3B8" }}>
-            Fresh Dam &amp; Sea Fish
-          </div>
-          <div className="boot-splash-bar">
-            <div className="boot-splash-bar-fill" />
-          </div>
-        </div>
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
