@@ -55,6 +55,7 @@ const NAV_ITEMS: Array<{
   { href: "/admin/analytics", label: "Analytics", resource: "analytics", icon: BarChart3 },
   { href: "/admin/alerts", label: "Alerts", resource: "alerts", icon: Bell },
   { href: "/admin/audit-logs", label: "Audit Logs", resource: "audit_logs", icon: ScrollText },
+  { href: "/admin/compliance", label: "Legal & Compliance", resource: "settings", icon: ShieldCheck },
   { href: "/admin/settings", label: "Settings", resource: "settings", icon: Settings },
 ];
 

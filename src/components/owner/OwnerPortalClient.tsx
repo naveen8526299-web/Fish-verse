@@ -102,6 +102,8 @@ import {
   OwnerRepeatCustomersTab,
 } from "./OwnerOrdersAnalyticsAndRepeats";
 import { OwnerMessagingHub } from "./OwnerMessagingHub";
+import { LegalFooterBar } from "@/components/legal/LegalFooterBar";
+import { PolicyReaderModal } from "@/components/legal/PolicyReaderModal";
 import {
   CloseShopModal,
   OwnerOperatingHoursTab,
@@ -222,6 +224,8 @@ export function OwnerPortalClient() {
   const [shopStatusLogs, setShopStatusLogs] = useState<ShopStatusLog[]>([]);
   const [closeModalOpen, setCloseModalOpen] = useState(false);
   const [statusBusy, setStatusBusy] = useState(false);
+  const [partnerGateOpen, setPartnerGateOpen] = useState(false);
+  const [partnerAcceptedVer, setPartnerAcceptedVer] = useState<string | null>(null);
   const prevOrderCountRef = useRef<number | null>(null);
   const [invoiceOrder, setInvoiceOrder] = useState<MarketplaceOrder | null>(null);
   const [creatingLinkOrderId, setCreatingLinkOrderId] = useState<string | null>(null);
@@ -606,27 +610,51 @@ export function OwnerPortalClient() {
                 className="w-full min-h-[48px] rounded-xl bg-slate-50 px-3.5 py-2.5 text-base text-[#0F2942] ring-1 ring-slate-200"
               />
               {authMode === "signup" && (
-                <label className="flex items-start gap-2.5 text-xs text-slate-600 cursor-pointer pt-1">
-                  <input
-                    type="checkbox"
-                    required
-                    checked={agreedTerms}
-                    onChange={(e) => setAgreedTerms(e.target.checked)}
-                    className="mt-0.5 h-4 w-4 accent-emerald-600"
-                  />
-                  <span>
-                    I agree to the{" "}
-                    <Link href="/partner-terms" target="_blank" className="font-bold text-[#0F2942] underline">
-                      Fisso Partner Agreement
-                    </Link>{" "}
-                    and{" "}
-                    <Link href="/privacy" target="_blank" className="font-bold text-[#0F2942] underline">
-                      Privacy Policy
-                    </Link>{" "}
-                    (FSSAI &amp; chilled packing compliance).
-                  </span>
-                </label>
+                <div className="rounded-2xl bg-slate-50 p-3 ring-1 ring-slate-200 space-y-2 text-xs text-slate-700">
+                  <button
+                    type="button"
+                    onClick={() => setPartnerGateOpen(true)}
+                    className="w-full min-h-[42px] rounded-xl bg-[#031628] text-white font-extrabold cursor-pointer hover:bg-slate-800"
+                  >
+                    {partnerAcceptedVer
+                      ? `✓ Partner Agreement (v${partnerAcceptedVer}) Read & Accepted`
+                      : "Read & Accept Partner Agreement (Required)"}
+                  </button>
+                  <label className="flex items-start gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      required
+                      checked={agreedTerms}
+                      onChange={(e) => setAgreedTerms(e.target.checked)}
+                      className="mt-0.5 h-4 w-4 accent-emerald-600"
+                    />
+                    <span>
+                      I agree to the{" "}
+                      <Link href="/partner-terms" target="_blank" className="font-bold text-[#0F2942] underline">
+                        Fisso Partner Agreement
+                      </Link>{" "}
+                      and{" "}
+                      <Link href="/privacy" target="_blank" className="font-bold text-[#0F2942] underline">
+                        Privacy Policy
+                      </Link>{" "}
+                      (FSSAI &amp; chilled packing compliance).
+                    </span>
+                  </label>
+                </div>
               )}
+              <PolicyReaderModal
+                open={partnerGateOpen}
+                docKey="partner_terms"
+                mode="partner"
+                version="1.0.0"
+                initialLang={lang === "ta" ? "ta" : "en"}
+                onClose={() => setPartnerGateOpen(false)}
+                onAccepted={(receipt) => {
+                  setPartnerAcceptedVer(receipt.version);
+                  setAgreedTerms(true);
+                  setPartnerGateOpen(false);
+                }}
+              />
               <button
                 type="submit"
                 disabled={authBusy || (authMode === "signup" && !agreedTerms)}
@@ -2727,6 +2755,10 @@ export function OwnerPortalClient() {
         products={myProducts}
         offers={myOffers}
       />
+
+      <footer className="mx-auto max-w-7xl px-4 sm:px-6 pb-8">
+        <LegalFooterBar lang={lang === "ta" ? "ta" : "en"} theme="light" />
+      </footer>
     </div>
   );
 }

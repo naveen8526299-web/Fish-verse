@@ -40,6 +40,8 @@ import {
 } from "@/lib/marketplace-types";
 import type { SelectedLocation } from "./LocationPickerModal";
 import { type AppLang, UI_TEXT } from "@/lib/i18n";
+import { PolicyReaderModal } from "@/components/legal/PolicyReaderModal";
+import { getOrCreateDeviceId } from "@/lib/legal-consent";
 import { computeShopAvailability } from "@/lib/shop-availability";
 import { UpiQrCodeImage } from "./UpiQrCodeImage";
 import { formatCustomerToShopWhatsAppUrl } from "./InvoiceAndBillsModal";
@@ -171,6 +173,21 @@ export function CartAndCheckoutDrawer({
   const [altWhatsapp, setAltWhatsapp] = useState("");
   const [orderType, setOrderType] = useState<"Delivery" | "Pickup">("Delivery");
   const [reviewStep, setReviewStep] = useState(false);
+  const [policyGateOpen, setPolicyGateOpen] = useState(false);
+  const [termsAcceptedVer, setTermsAcceptedVer] = useState<string | null>(null);
+  const [activeTermsVer, setActiveTermsVer] = useState<string>("1.0.0");
+
+  useEffect(() => {
+    if (!open) return;
+    const guestId = getOrCreateDeviceId();
+    fetch(`/api/legal/acceptance?guestSessionId=${encodeURIComponent(guestId)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.activeVersions?.terms) setActiveTermsVer(d.activeVersions.terms);
+        if (d?.acceptedVersions?.terms) setTermsAcceptedVer(d.acceptedVersions.terms);
+      })
+      .catch(() => {});
+  }, [open]);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("UPI_QR");
   const [showOffersModal, setShowOffersModal] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -1472,6 +1489,23 @@ export function CartAndCheckoutDrawer({
                       <span>Estimated Total</span>
                       <span className="font-mono">₹{grandTotal}</span>
                     </div>
+                    {shop && (
+                      <div className="pt-2 border-t border-slate-100 text-[10px] text-slate-500 space-y-0.5">
+                        <p className="font-bold text-[#0F2942]">
+                          Seller: {shop.name}
+                          {shop.fssaiNumber ? ` · FSSAI: ${shop.fssaiNumber}` : ""}
+                        </p>
+                        <p>{shop.address}</p>
+                        <a
+                          href="/food-safety"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="font-bold text-[#0F2942] underline"
+                        >
+                          View Seller Disclosures &amp; Ranking Parameters →
+                        </a>
+                      </div>
+                    )}
                   </div>
 
                   {/* Review Step Confirmation Panel */}
@@ -1537,6 +1571,10 @@ export function CartAndCheckoutDrawer({
                         type="button"
                         disabled={submitting || isShopClosed || (effectiveOrderType === "Delivery" && etaInfo.outOfZone)}
                         onClick={() => {
+                          if (termsAcceptedVer !== activeTermsVer) {
+                            setPolicyGateOpen(true);
+                            return;
+                          }
                           setReviewStep(false);
                           void handleCheckout();
                         }}
@@ -1578,6 +1616,22 @@ export function CartAndCheckoutDrawer({
           </div>
         </div>
       )}
+
+      <PolicyReaderModal
+        open={policyGateOpen}
+        docKey="terms"
+        mode="customer"
+        version={activeTermsVer}
+        initialLang={lang === "ta" ? "ta" : "en"}
+        shopId={shop?.id}
+        onClose={() => setPolicyGateOpen(false)}
+        onAccepted={(receipt) => {
+          setTermsAcceptedVer(receipt.version);
+          setPolicyGateOpen(false);
+          setReviewStep(false);
+          void handleCheckout();
+        }}
+      />
 
       {/* Direct Shop UPI / QR Code & UTR Verification Modal */}
       {paymentModalOrder && (

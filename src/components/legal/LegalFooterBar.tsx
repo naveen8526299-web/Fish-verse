@@ -1,0 +1,56 @@
+"use client";
+
+import Link from "next/link";
+import { openCookieSettingsModal } from "@/lib/legal-consent";
+import { LEGAL_NAV_LINKS, type LegalLang } from "@/lib/legal-data";
+
+export function LegalFooterBar({
+  lang = "en",
+  theme = "dark",
+}: {
+  lang?: LegalLang;
+  theme?: "dark" | "light";
+}) {
+  const linkClass =
+    theme === "dark"
+      ? "text-slate-300 hover:text-white transition-colors"
+      : "text-slate-600 hover:text-[#031628] transition-colors";
+
+  return (
+    <div
+      className={`border-t pt-4 mt-4 flex flex-wrap items-center justify-between gap-3 text-[11px] font-semibold ${
+        theme === "dark" ? "border-white/10 text-slate-400" : "border-slate-200 text-slate-500"
+      }`}
+    >
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        {LEGAL_NAV_LINKS.map((item) => (
+          <Link key={item.href} href={item.href} className={linkClass}>
+            {lang === "ta" ? item.labelTa : item.labelEn}
+          </Link>
+        ))}
+        <Link href="/permissions" className={linkClass}>
+          {lang === "ta" ? "அனுமதிகள்" : "Permissions"}
+        </Link>
+        <button
+          type="button"
+          onClick={() => openCookieSettingsModal()}
+          className={`${linkClass} underline underline-offset-2 cursor-pointer`}
+        >
+          {lang === "ta" ? "குக்கீ அமைப்புகள்" : "Cookie Settings"}
+        </button>
+      </div>
+      <p className="text-[11px]">
+        © {new Date().getFullYear()} FissoFish · Operated by{" "}
+        <a
+          href="https://vabnex.lovable.app"
+          target="_blank"
+          rel="noopener noreferrer"
+          className={theme === "dark" ? "text-cyan-300 hover:underline font-bold" : "text-[#031628] hover:underline font-bold"}
+        >
+          VABNEX Innovations
+        </a>{" "}
+        · Gandhipuram, Coimbatore 641012
+      </p>
+    </div>
+  );
+}

@@ -280,6 +280,21 @@ export default function AdminSettingsPage() {
               </tbody>
             </table>
           </div>
+
+          <div className="rounded-2xl bg-[#031628] border border-cyan-500/30 p-5 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-sm font-bold text-white">Legal &amp; Compliance (DPDP 2023 · Consumer E-Commerce Rules)</h2>
+              <p className="text-xs text-slate-300 mt-0.5">
+                Edit VABNEX Innovations identity, platform FSSAI/GSTIN/CIN, publish EN/TA policy versions, and manage Grievance &amp; DPDP queues.
+              </p>
+            </div>
+            <a
+              href="/admin/compliance"
+              className="inline-flex min-h-[40px] items-center rounded-xl bg-emerald-500 px-4 text-xs font-extrabold text-[#031628] hover:bg-emerald-400"
+            >
+              Open Legal &amp; Compliance →
+            </a>
+          </div>
         </div>
       )}
     </AdminShell>

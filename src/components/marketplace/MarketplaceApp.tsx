@@ -40,6 +40,7 @@ import {
   LogOut,
 } from "lucide-react";
 import { OtpAuthWidget } from "@/components/auth/OtpAuthWidget";
+import { LegalFooterBar } from "@/components/legal/LegalFooterBar";
 import { computeShopAvailability } from "@/lib/shop-availability";
 import { subscribeToShopsRealtime } from "@/lib/supabase-realtime";
 import type {
@@ -2011,6 +2012,7 @@ export function MarketplaceApp({
               </Link>
             </div>
           </div>
+          <LegalFooterBar lang={lang} theme="dark" />
         </div>
       </footer>
 

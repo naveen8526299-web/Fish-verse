@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Plus_Jakarta_Sans, Manrope, JetBrains_Mono } from "next/font/google";
 import { Toaster } from "sonner";
+import { CookieConsentBanner } from "@/components/legal/CookieConsentBanner";
 import { LIVE_SITE_URL } from "@/lib/marketplace-types";
 import "./globals.css";
 
@@ -159,6 +160,7 @@ export default function RootLayout({
           dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
         />
         {children}
+        <CookieConsentBanner />
         <Toaster
           position="top-center"
           toastOptions={{
