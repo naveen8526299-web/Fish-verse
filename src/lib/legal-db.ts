@@ -35,7 +35,10 @@ export async function ensureLegalSchema(): Promise<void> {
           grievance_officer_name TEXT NOT NULL DEFAULT 'Naveen S.V',
           grievance_officer_designation TEXT NOT NULL DEFAULT 'Founder & Grievance Officer',
           grievance_officer_email TEXT NOT NULL DEFAULT 'vabnex.innovation@gmail.com',
-          grievance_officer_phone TEXT DEFAULT '',
+          grievance_officer_phone TEXT DEFAULT '9363228912',
+          platform_escalation_phone TEXT NOT NULL DEFAULT '9363228912',
+          platform_escalation_whatsapp TEXT NOT NULL DEFAULT '9363228912',
+          platform_escalation_hours TEXT NOT NULL DEFAULT '8:00 AM – 9:00 PM IST',
           dpo_email TEXT NOT NULL DEFAULT 'vabnex.innovation@gmail.com',
           platform_fssai_no TEXT DEFAULT '',
           platform_gstin TEXT DEFAULT '',
@@ -52,6 +55,10 @@ export async function ensureLegalSchema(): Promise<void> {
         )
       `;
       await sql`INSERT INTO legal_compliance_settings (id) VALUES ('default') ON CONFLICT (id) DO NOTHING`;
+      await sql`ALTER TABLE legal_compliance_settings ADD COLUMN IF NOT EXISTS platform_escalation_phone TEXT NOT NULL DEFAULT '9363228912'`;
+      await sql`ALTER TABLE legal_compliance_settings ADD COLUMN IF NOT EXISTS platform_escalation_whatsapp TEXT NOT NULL DEFAULT '9363228912'`;
+      await sql`ALTER TABLE legal_compliance_settings ADD COLUMN IF NOT EXISTS platform_escalation_hours TEXT NOT NULL DEFAULT '8:00 AM – 9:00 PM IST'`;
+      await sql`UPDATE legal_compliance_settings SET grievance_officer_phone = '9363228912' WHERE id = 'default' AND (grievance_officer_phone IS NULL OR trim(grievance_officer_phone) = '')`;
 
       await sql`
         CREATE TABLE IF NOT EXISTS legal_documents (
@@ -189,7 +196,10 @@ export async function getLegalComplianceSettings(): Promise<LegalComplianceSetti
       grievanceOfficerName: String(r.grievance_officer_name || LEGAL_COMPLIANCE_DEFAULTS.grievanceOfficerName),
       grievanceOfficerDesignation: String(r.grievance_officer_designation || LEGAL_COMPLIANCE_DEFAULTS.grievanceOfficerDesignation),
       grievanceOfficerEmail: String(r.grievance_officer_email || LEGAL_COMPLIANCE_DEFAULTS.grievanceOfficerEmail),
-      grievanceOfficerPhone: String(r.grievance_officer_phone || ""),
+      grievanceOfficerPhone: String(r.grievance_officer_phone || LEGAL_COMPLIANCE_DEFAULTS.grievanceOfficerPhone),
+      platformEscalationPhone: String(r.platform_escalation_phone || LEGAL_COMPLIANCE_DEFAULTS.platformEscalationPhone),
+      platformEscalationWhatsapp: String(r.platform_escalation_whatsapp || LEGAL_COMPLIANCE_DEFAULTS.platformEscalationWhatsapp),
+      platformEscalationHours: String(r.platform_escalation_hours || LEGAL_COMPLIANCE_DEFAULTS.platformEscalationHours),
       dpoEmail: String(r.dpo_email || LEGAL_COMPLIANCE_DEFAULTS.dpoEmail),
       platformFssaiNo: String(r.platform_fssai_no || ""),
       platformGstin: String(r.platform_gstin || ""),
@@ -225,6 +235,9 @@ export async function updateLegalComplianceSettings(
       grievance_officer_designation = ${next.grievanceOfficerDesignation},
       grievance_officer_email = ${next.grievanceOfficerEmail},
       grievance_officer_phone = ${next.grievanceOfficerPhone},
+      platform_escalation_phone = ${next.platformEscalationPhone},
+      platform_escalation_whatsapp = ${next.platformEscalationWhatsapp},
+      platform_escalation_hours = ${next.platformEscalationHours},
       dpo_email = ${next.dpoEmail},
       platform_fssai_no = ${next.platformFssaiNo},
       platform_gstin = ${next.platformGstin},

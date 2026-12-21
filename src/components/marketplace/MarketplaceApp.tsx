@@ -41,6 +41,7 @@ import {
 } from "lucide-react";
 import { OtpAuthWidget } from "@/components/auth/OtpAuthWidget";
 import { LegalFooterBar } from "@/components/legal/LegalFooterBar";
+import { buildTelHref, buildWhatsAppHref, formatIndianPhone } from "@/lib/phone";
 import { computeShopAvailability } from "@/lib/shop-availability";
 import { subscribeToShopsRealtime } from "@/lib/supabase-realtime";
 import type {
@@ -1426,6 +1427,30 @@ export function MarketplaceApp({
                   <p className="text-xs font-medium text-slate-600 mt-1">
                     {activeShop.address} • {activeShop.hours}
                   </p>
+                  <div className="flex flex-wrap items-center gap-2 mt-2">
+                    <span className="text-[11px] font-bold text-[#031628]">
+                      {lang === "ta" ? "கடை ஆர்டர் உதவி:" : "Shop Order Support:"}{" "}
+                      {formatIndianPhone(activeShop.customerCarePhone || activeShop.phone)}
+                      {activeShop.customerCareHours ? ` (${activeShop.customerCareHours})` : ""}
+                    </span>
+                    <a
+                      href={buildTelHref(activeShop.customerCarePhone || activeShop.phone)}
+                      className="inline-flex min-h-[36px] items-center gap-1 rounded-full bg-[#031628] px-3 text-[11px] font-bold text-white"
+                    >
+                      <Phone className="h-3 w-3" /> Call
+                    </a>
+                    <a
+                      href={buildWhatsAppHref(
+                        activeShop.customerCareWhatsapp || activeShop.customerCarePhone || activeShop.whatsapp || activeShop.phone,
+                        `Hi ${activeShop.name}, I have a question about fresh fish orders on FissoFish.`
+                      )}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex min-h-[36px] items-center gap-1 rounded-full bg-[#10B981] px-3 text-[11px] font-bold text-white"
+                    >
+                      WhatsApp
+                    </a>
+                  </div>
                 </div>
                 <div className="rounded-2xl bg-[#F8FAFC] px-4 py-3 ring-1 ring-slate-200 text-right shrink-0">
                   <span className="inline-flex items-center gap-1 rounded-lg bg-[#15803D] px-2 py-0.5 text-xs font-bold text-white">

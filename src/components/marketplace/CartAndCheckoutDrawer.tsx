@@ -41,6 +41,8 @@ import {
 import type { SelectedLocation } from "./LocationPickerModal";
 import { type AppLang, UI_TEXT } from "@/lib/i18n";
 import { PolicyReaderModal } from "@/components/legal/PolicyReaderModal";
+import { PlatformHelplineInline } from "@/components/legal/PlatformHelpline";
+import { formatIndianPhone } from "@/lib/phone";
 import { getOrCreateDeviceId } from "@/lib/legal-consent";
 import { computeShopAvailability } from "@/lib/shop-availability";
 import {
@@ -1656,17 +1658,22 @@ export function CartAndCheckoutDrawer({
                       <span className="font-mono">₹{grandTotal}</span>
                     </div>
                     {shop && (
-                      <div className="pt-2 border-t border-slate-100 text-[10px] text-slate-500 space-y-0.5">
+                      <div className="pt-2 border-t border-slate-100 text-[10px] text-slate-500 space-y-1">
                         <p className="font-bold text-[#0F2942]">
                           Seller: {shop.name}
                           {shop.fssaiNumber ? ` · FSSAI: ${shop.fssaiNumber}` : ""}
                         </p>
                         <p>{shop.address}</p>
+                        <p className="font-bold text-emerald-800">
+                          Order support for this order: {shop.name} (
+                          {formatIndianPhone(shop.customerCarePhone || shop.phone)})
+                        </p>
+                        <PlatformHelplineInline theme="light" />
                         <a
                           href="/food-safety"
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="font-bold text-[#0F2942] underline"
+                          className="block font-bold text-[#0F2942] underline"
                         >
                           View Seller Disclosures &amp; Ranking Parameters →
                         </a>

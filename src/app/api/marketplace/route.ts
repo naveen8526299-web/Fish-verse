@@ -61,6 +61,8 @@ import {
   type ShopTimeSlot,
 } from "@/lib/time-slots";
 import { raiseSecurityAlert } from "@/lib/admin-auth";
+import { getLegalComplianceSettings } from "@/lib/legal-db";
+import { DEFAULT_PLATFORM_ESCALATION_PHONE, normalizeIndianMobile } from "@/lib/phone";
 import {
   attachCustomerSessionCookie,
   doesOrderBelongToCustomer,
@@ -737,10 +739,27 @@ export async function POST(request: Request) {
           ? body.customerMapsUrl.trim()
           : `https://maps.google.com/?q=${userLat.toFixed(6)},${userLng.toFixed(6)}`;
 
+      const legalCfg = await getLegalComplianceSettings().catch(() => null);
+      const escPhoneSnapshot =
+        normalizeIndianMobile(legalCfg?.platformEscalationPhone) ||
+        DEFAULT_PLATFORM_ESCALATION_PHONE;
+      const shopCarePhoneSnapshot =
+        normalizeIndianMobile(shop.customerCarePhone) ||
+        normalizeIndianMobile(shop.phone) ||
+        null;
+      const shopCareWhatsappSnapshot =
+        normalizeIndianMobile(shop.customerCareWhatsapp) ||
+        shopCarePhoneSnapshot ||
+        normalizeIndianMobile(shop.whatsapp) ||
+        null;
+
       const orderId = crypto.randomUUID();
       const order: MarketplaceOrder = {
         id: orderId,
         invoiceNumber,
+        shopCarePhoneSnapshot,
+        shopCareWhatsappSnapshot,
+        platformEscalationPhoneSnapshot: escPhoneSnapshot,
         billToken: signBillAccessToken(orderId, invoiceNumber),
         orderType,
         shopId: shop.id,
@@ -2163,10 +2182,37 @@ export async function PATCH(request: Request) {
           ? (body[key] as number)
           : fallback;
 
+      if (typeof body.customerCarePhone === "string" && body.customerCarePhone.trim()) {
+        if (!normalizeIndianMobile(body.customerCarePhone)) {
+          return NextResponse.json(
+            { error: "Customer Care Phone must be a valid 10-digit Indian mobile number (starting with 6–9)." },
+            { status: 400 }
+          );
+        }
+      }
+      if (typeof body.customerCareWhatsapp === "string" && body.customerCareWhatsapp.trim()) {
+        if (!normalizeIndianMobile(body.customerCareWhatsapp)) {
+          return NextResponse.json(
+            { error: "Customer Care WhatsApp must be a valid 10-digit Indian mobile number (starting with 6–9)." },
+            { status: 400 }
+          );
+        }
+      }
+
       const saved = await mutateMarketplace((latest) => ({
         ...latest,
         shops: latest.shops.map((s) => {
           if (s.id !== body.shopId) return s;
+          const nextCarePhone =
+            typeof body.customerCarePhone === "string" && body.customerCarePhone.trim()
+              ? normalizeIndianMobile(body.customerCarePhone) || s.customerCarePhone
+              : s.customerCarePhone;
+          const nextCareWa =
+            typeof body.customerCareWhatsapp === "string"
+              ? body.customerCareWhatsapp.trim()
+                ? normalizeIndianMobile(body.customerCareWhatsapp) || s.customerCareWhatsapp
+                : undefined
+              : s.customerCareWhatsapp;
           return {
             ...s,
             name: str("name", s.name),
@@ -2181,6 +2227,9 @@ export async function PATCH(request: Request) {
             mapsUrl: str("mapsUrl", s.mapsUrl),
             phone: str("phone", s.phone),
             whatsapp: str("whatsapp", s.whatsapp),
+            customerCarePhone: nextCarePhone,
+            customerCareWhatsapp: nextCareWa,
+            customerCareHours: str("customerCareHours", s.customerCareHours || "6:30 AM – 8:30 PM IST"),
             hours: str("hours", s.hours),
             isOpen: typeof body.isOpen === "boolean" ? body.isOpen : s.isOpen,
             deliveryEnabled:

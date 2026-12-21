@@ -14,6 +14,7 @@ import {
   OWNER_COOKIE_NAME,
   requireOwnerForShop,
 } from "@/lib/owner-auth";
+import { normalizeIndianMobile } from "@/lib/phone";
 
 const COOKIE_NAME = OWNER_COOKIE_NAME;
 const MAX_STAFF_PER_SHOP = 50;
@@ -209,6 +210,24 @@ export async function POST(request: Request) {
           .replace(/[^a-z0-9]+/g, "-")
           .replace(/^-|-$/g, "") || `shop-${Date.now()}`;
 
+      const rawPrimary = String(body.phone || "").trim();
+      const rawCare = String(body.customerCarePhone || rawPrimary).trim();
+      const validCare = normalizeIndianMobile(rawCare);
+      if (body.customerCarePhone && !validCare) {
+        return NextResponse.json(
+          { error: "Shop Customer Care Phone must be a valid 10-digit Indian mobile number (starting with 6–9)." },
+          { status: 400 }
+        );
+      }
+      const rawCareWa = String(body.customerCareWhatsapp || "").trim();
+      const validCareWa = rawCareWa ? normalizeIndianMobile(rawCareWa) : validCare;
+      if (rawCareWa && !validCareWa) {
+        return NextResponse.json(
+          { error: "Customer Care WhatsApp must be a valid 10-digit Indian mobile number." },
+          { status: 400 }
+        );
+      }
+
       const newShop: MarketplaceShop = {
         id: shopId,
         slug,
@@ -224,8 +243,11 @@ export async function POST(request: Request) {
         lat: DEFAULT_LOCATION.lat,
         lng: DEFAULT_LOCATION.lng,
         mapsUrl: `https://maps.google.com/?q=${DEFAULT_LOCATION.lat},${DEFAULT_LOCATION.lng}`,
-        phone: String(body.phone || "+91 98400 12345"),
-        whatsapp: "919840012345",
+        phone: validCare ? `+91 ${validCare.slice(0, 5)} ${validCare.slice(5)}` : rawPrimary,
+        whatsapp: validCareWa ? `91${validCareWa}` : validCare ? `91${validCare}` : "",
+        customerCarePhone: validCare || undefined,
+        customerCareWhatsapp: validCareWa || validCare || undefined,
+        customerCareHours: String(body.customerCareHours || "6:30 AM – 8:30 PM IST").trim(),
         fssaiNumber: "",
         upiId: `${slug}@okicici`,
         upiPayeeName: shopName,

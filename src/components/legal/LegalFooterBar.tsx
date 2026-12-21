@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { openCookieSettingsModal } from "@/lib/legal-consent";
 import { LEGAL_NAV_LINKS, type LegalLang } from "@/lib/legal-data";
+import { PlatformHelplineInline } from "./PlatformHelpline";
 
 export function LegalFooterBar({
   lang = "en",
@@ -39,18 +40,21 @@ export function LegalFooterBar({
           {lang === "ta" ? "குக்கீ அமைப்புகள்" : "Cookie Settings"}
         </button>
       </div>
-      <p className="text-[11px]">
-        © {new Date().getFullYear()} FissoFish · Operated by{" "}
-        <a
-          href="https://vabnex.lovable.app"
-          target="_blank"
-          rel="noopener noreferrer"
-          className={theme === "dark" ? "text-cyan-300 hover:underline font-bold" : "text-[#031628] hover:underline font-bold"}
-        >
-          VABNEX Innovations
-        </a>{" "}
-        · Gandhipuram, Coimbatore 641012
-      </p>
+      <div className="w-full flex flex-wrap items-center justify-between gap-2 pt-1">
+        <PlatformHelplineInline theme={theme} />
+        <p className="text-[11px]">
+          © {new Date().getFullYear()} FissoFish · Operated by{" "}
+          <a
+            href="https://vabnex.lovable.app"
+            target="_blank"
+            rel="noopener noreferrer"
+            className={theme === "dark" ? "text-cyan-300 hover:underline font-bold" : "text-[#031628] hover:underline font-bold"}
+          >
+            VABNEX Innovations
+          </a>{" "}
+          · Gandhipuram, Coimbatore 641012
+        </p>
+      </div>
     </div>
   );
 }

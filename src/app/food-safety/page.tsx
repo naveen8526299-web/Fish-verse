@@ -5,6 +5,7 @@ import { LegalDocumentView } from "@/components/legal/LegalDocumentView";
 import { RANKING_PARAMETERS } from "@/lib/legal-data";
 import type { MarketplaceShop } from "@/lib/marketplace-types";
 import { MapPin, Phone, ShieldCheck, Star } from "lucide-react";
+import { buildTelHref, formatIndianPhone } from "@/lib/phone";
 
 export default function FoodSafetyPage() {
   const [shops, setShops] = useState<MarketplaceShop[]>([]);
@@ -64,7 +65,15 @@ export default function FoodSafetyPage() {
                     </p>
                     <p className="flex items-center gap-1.5 text-slate-700">
                       <Phone className="h-3.5 w-3.5 text-[#031628] shrink-0" />
-                      <span>{s.phone}</span>
+                      <a
+                        href={buildTelHref(s.customerCarePhone || s.phone)}
+                        className="font-bold text-[#031628] underline"
+                      >
+                        {formatIndianPhone(s.customerCarePhone || s.phone)}
+                      </a>
+                      {s.customerCareHours && (
+                        <span className="text-[10px] text-slate-500">({s.customerCareHours})</span>
+                      )}
                     </p>
                     <p className="flex items-center gap-1.5 font-semibold text-slate-700">
                       <ShieldCheck className="h-3.5 w-3.5 text-emerald-600 shrink-0" />

@@ -26,6 +26,8 @@ import {
   PROVIDER_DISPLAY,
 } from "@/lib/marketplace-types";
 import { paymentBadgeClasses } from "./InvoiceAndBillsModal";
+import { usePlatformHelpline } from "@/components/legal/PlatformHelpline";
+import { buildTelHref, buildWhatsAppHref, formatIndianPhone } from "@/lib/phone";
 
 interface LiveTrackingClientProps {
   invoiceNumber: string;
@@ -107,6 +109,7 @@ function StarRow({
 }
 
 export function LiveTrackingClient({ invoiceNumber }: LiveTrackingClientProps) {
+  const helpline = usePlatformHelpline();
   const [order, setOrder] = useState<MarketplaceOrder | null>(null);
   const [shop, setShop] = useState<MarketplaceShop | null>(null);
   const [booking, setBooking] = useState<DeliveryBooking | null>(null);
@@ -761,6 +764,108 @@ export function LiveTrackingClient({ invoiceNumber }: LiveTrackingClientProps) {
             </form>
           )}
         </section>
+
+        {/* Two-Tier Customer Support: Card 1 (Shop Order Support) & Card 2 (Big Issue Escalation) */}
+        <div className="grid gap-4 md:grid-cols-2">
+          {/* Card 1: Tier 1 — This Shop's Order Support */}
+          <section className="rounded-3xl bg-white border-2 border-emerald-200 p-5 shadow-sm space-y-3">
+            <div>
+              <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-extrabold text-emerald-800 uppercase">
+                Tier 1 · Order Help
+              </span>
+              <h2 className="font-display text-base font-extrabold text-[#031628] mt-1.5">
+                Call This Shop First / முதலில் கடையை அழைக்கவும்
+              </h2>
+              <p className="text-xs text-slate-600">
+                For cutting instructions, fish weight, pickup directions, or exact timing from{" "}
+                <strong>{order.shopName}</strong>.
+              </p>
+            </div>
+            <p className="font-mono text-lg font-extrabold text-[#031628]">
+              {formatIndianPhone(
+                order.shopCarePhoneSnapshot || shop?.customerCarePhone || shop?.phone
+              )}
+              {shop?.customerCareHours && (
+                <span className="block font-sans text-[11px] font-semibold text-slate-500">
+                  {shop.customerCareHours}
+                </span>
+              )}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <a
+                href={buildTelHref(
+                  order.shopCarePhoneSnapshot || shop?.customerCarePhone || shop?.phone
+                )}
+                className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-2xl bg-[#031628] px-4 text-xs font-extrabold text-white"
+              >
+                <Phone className="h-4 w-4" /> Call Shop
+              </a>
+              <a
+                href={buildWhatsAppHref(
+                  order.shopCareWhatsappSnapshot ||
+                    order.shopCarePhoneSnapshot ||
+                    shop?.customerCareWhatsapp ||
+                    shop?.customerCarePhone ||
+                    shop?.phone,
+                  `Hi ${order.shopName}, I have a question about FissoFish Order #${order.invoiceNumber} (${order.customerName}).`
+                )}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-2xl bg-[#10B981] px-4 text-xs font-extrabold text-white"
+              >
+                <Share2 className="h-4 w-4" /> WhatsApp Shop
+              </a>
+            </div>
+          </section>
+
+          {/* Card 2: Tier 2 — FissoFish Big Issue / Escalation Helpline */}
+          <section className="rounded-3xl bg-rose-50/60 border-2 border-rose-200 p-5 shadow-sm space-y-3">
+            <div>
+              <span className="rounded-full bg-rose-100 px-2.5 py-0.5 text-[10px] font-extrabold text-rose-800 uppercase">
+                Tier 2 · Major Issues Only
+              </span>
+              <h2 className="font-display text-base font-extrabold text-[#031628] mt-1.5">
+                Big Issue? Escalate to FissoFish / பெரிய பிரச்சனை
+              </h2>
+              <p className="text-xs text-slate-700">
+                Spoiled/wrong fish, payment/refund dispute, safety concern, or shop not responding?
+              </p>
+            </div>
+            <p className="font-mono text-lg font-extrabold text-rose-800">
+              {formatIndianPhone(
+                order.platformEscalationPhoneSnapshot || helpline.phone
+              )}
+              <span className="block font-sans text-[11px] font-semibold text-slate-600">
+                {helpline.hours}
+              </span>
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <a
+                href={buildTelHref(order.platformEscalationPhoneSnapshot || helpline.phone)}
+                className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-2xl bg-rose-700 px-3.5 text-xs font-extrabold text-white"
+              >
+                <Phone className="h-4 w-4" /> Call Helpline
+              </a>
+              <a
+                href={buildWhatsAppHref(
+                  helpline.whatsapp,
+                  `*FissoFish Big Issue / Escalation*\nOrder: #${order.invoiceNumber}\nShop: ${order.shopName}\nCustomer: ${order.customerName} (${order.customerPhone})\nIssue: `
+                )}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-2xl bg-white px-3.5 text-xs font-extrabold text-[#031628] ring-1 ring-rose-300"
+              >
+                WhatsApp Escalation
+              </a>
+              <Link
+                href={`/grievance?order_id=${encodeURIComponent(order.id)}&invoice=${encodeURIComponent(order.invoiceNumber)}`}
+                className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-2xl bg-[#031628] px-3.5 text-xs font-extrabold text-white"
+              >
+                Lodge Official Complaint
+              </Link>
+            </div>
+          </section>
+        </div>
       </main>
     </div>
   );

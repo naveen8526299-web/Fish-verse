@@ -20,6 +20,7 @@ import {
   type LegalComplianceSettings,
   type LegalLang,
 } from "@/lib/legal-data";
+import { buildTelHref, buildWhatsAppHref, formatIndianPhone } from "@/lib/phone";
 import { LegalFooterBar } from "@/components/legal/LegalFooterBar";
 
 interface CreatedTicket {
@@ -175,7 +176,25 @@ export default function GrievancePage() {
                 </a>
               </p>
               {settings.grievanceOfficerPhone && (
-                <p className="text-slate-200">Phone: {settings.grievanceOfficerPhone}</p>
+                <p className="text-slate-200 flex flex-wrap items-center gap-2 pt-1">
+                  <a
+                    href={buildTelHref(settings.platformEscalationPhone || settings.grievanceOfficerPhone)}
+                    className="rounded-lg bg-white/15 px-2.5 py-1 font-bold text-white hover:bg-white/25"
+                  >
+                    Call {formatIndianPhone(settings.platformEscalationPhone || settings.grievanceOfficerPhone)}
+                  </a>
+                  <a
+                    href={buildWhatsAppHref(
+                      settings.platformEscalationWhatsapp || settings.grievanceOfficerPhone,
+                      "Hi FissoFish Support, I need help with a grievance or escalation."
+                    )}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="rounded-lg bg-emerald-600 px-2.5 py-1 font-bold text-white hover:bg-emerald-500"
+                  >
+                    WhatsApp
+                  </a>
+                </p>
               )}
             </div>
             <div className="rounded-2xl bg-white/10 p-4 space-y-1">

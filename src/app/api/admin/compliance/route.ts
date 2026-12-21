@@ -2,11 +2,13 @@ import { NextResponse } from "next/server";
 import { requireAdmin, writeAuditLog } from "@/lib/admin-auth";
 import {
   getComplianceOverviewAdmin,
+  getLegalComplianceSettings,
   publishLegalDocumentVersion,
   updateDataRequestAdminDb,
   updateGrievanceTicketAdminDb,
   updateLegalComplianceSettings,
 } from "@/lib/legal-db";
+import { normalizeIndianMobile } from "@/lib/phone";
 import type { LegalComplianceSettings, LegalDocKey, LegalLang } from "@/lib/legal-data";
 
 export async function GET(request: Request) {
@@ -26,6 +28,54 @@ export async function POST(request: Request) {
 
     if (action === "update_settings") {
       const patch = (body.settings || {}) as Partial<LegalComplianceSettings>;
+      const prev = await getLegalComplianceSettings();
+
+      const changingHelpline =
+        (patch.platformEscalationPhone !== undefined &&
+          patch.platformEscalationPhone !== prev.platformEscalationPhone) ||
+        (patch.platformEscalationWhatsapp !== undefined &&
+          patch.platformEscalationWhatsapp !== prev.platformEscalationWhatsapp) ||
+        (patch.grievanceOfficerPhone !== undefined &&
+          patch.grievanceOfficerPhone !== prev.grievanceOfficerPhone);
+
+      if (changingHelpline && auth.user.role !== "super_admin") {
+        return NextResponse.json(
+          { error: "Only super_admin can update platform escalation or grievance officer phone numbers." },
+          { status: 403 }
+        );
+      }
+
+      if (patch.platformEscalationPhone !== undefined) {
+        const clean = normalizeIndianMobile(patch.platformEscalationPhone);
+        if (!clean) {
+          return NextResponse.json(
+            { error: "Platform Escalation Phone must be a valid 10-digit Indian mobile number." },
+            { status: 400 }
+          );
+        }
+        patch.platformEscalationPhone = clean;
+      }
+      if (patch.platformEscalationWhatsapp !== undefined) {
+        const clean = normalizeIndianMobile(patch.platformEscalationWhatsapp);
+        if (!clean) {
+          return NextResponse.json(
+            { error: "Platform Escalation WhatsApp must be a valid 10-digit Indian mobile number." },
+            { status: 400 }
+          );
+        }
+        patch.platformEscalationWhatsapp = clean;
+      }
+      if (patch.grievanceOfficerPhone) {
+        const clean = normalizeIndianMobile(patch.grievanceOfficerPhone);
+        if (!clean) {
+          return NextResponse.json(
+            { error: "Grievance Officer Phone must be a valid 10-digit Indian mobile number." },
+            { status: 400 }
+          );
+        }
+        patch.grievanceOfficerPhone = clean;
+      }
+
       const updated = await updateLegalComplianceSettings(patch, auth.user.id);
       await writeAuditLog({
         actorUserId: auth.user.id,
@@ -34,6 +84,11 @@ export async function POST(request: Request) {
         action: "update_legal_compliance_settings",
         resource: "settings",
         entityId: "default",
+        oldValue: {
+          platformEscalationPhone: prev.platformEscalationPhone,
+          platformEscalationWhatsapp: prev.platformEscalationWhatsapp,
+          grievanceOfficerPhone: prev.grievanceOfficerPhone,
+        },
         newValue: patch,
         ipAddress: auth.ip,
         userAgent: auth.userAgent,

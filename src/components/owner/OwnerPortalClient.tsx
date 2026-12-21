@@ -196,6 +196,10 @@ export function OwnerPortalClient() {
   const [authPassword, setAuthPassword] = useState("");
   const [authName, setAuthName] = useState("");
   const [authShopName, setAuthShopName] = useState("");
+  const [authCarePhone, setAuthCarePhone] = useState("");
+  const [authCareWhatsapp, setAuthCareWhatsapp] = useState("");
+  const [authCareHours, setAuthCareHours] = useState("6:30 AM – 8:30 PM IST");
+  const [authSameCarePhone, setAuthSameCarePhone] = useState(true);
   const [authBusy, setAuthBusy] = useState(false);
 
   const [tab, setTab] = useState<OwnerTab>("today");
@@ -487,6 +491,10 @@ export function OwnerPortalClient() {
                 password: authPassword,
                 name: authName,
                 shopName: authShopName,
+                phone: authCarePhone,
+                customerCarePhone: authCarePhone,
+                customerCareWhatsapp: authSameCarePhone ? authCarePhone : authCareWhatsapp,
+                customerCareHours: authCareHours,
               }
         ),
       });
@@ -596,6 +604,41 @@ export function OwnerPortalClient() {
                     placeholder="Fish Shop Name"
                     className="w-full min-h-[48px] rounded-xl bg-slate-50 px-3.5 py-2.5 text-base text-[#0F2942] ring-1 ring-slate-200"
                   />
+                  <div className="space-y-1.5 rounded-xl bg-emerald-50/70 p-2.5 ring-1 ring-emerald-200">
+                    <input
+                      required
+                      value={authCarePhone}
+                      onChange={(e) => setAuthCarePhone(e.target.value)}
+                      placeholder="Shop Customer Care Phone (10 digits) *"
+                      className="w-full min-h-[44px] rounded-lg bg-white px-3 text-sm font-mono font-bold text-[#0F2942] ring-1 ring-slate-300"
+                    />
+                    <p className="text-[10px] text-slate-600 leading-tight">
+                      Customers who order from your shop will see this number for cutting, timing, pickup, or delivery questions.
+                    </p>
+                    <label className="flex items-center gap-2 text-[11px] font-semibold text-[#0F2942] cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={authSameCarePhone}
+                        onChange={(e) => setAuthSameCarePhone(e.target.checked)}
+                        className="h-3.5 w-3.5 accent-emerald-600"
+                      />
+                      Same as shop WhatsApp / primary phone
+                    </label>
+                    {!authSameCarePhone && (
+                      <input
+                        value={authCareWhatsapp}
+                        onChange={(e) => setAuthCareWhatsapp(e.target.value)}
+                        placeholder="Customer Care WhatsApp (10 digits)"
+                        className="w-full min-h-[40px] rounded-lg bg-white px-3 text-xs font-mono ring-1 ring-slate-300"
+                      />
+                    )}
+                    <input
+                      value={authCareHours}
+                      onChange={(e) => setAuthCareHours(e.target.value)}
+                      placeholder="Support Call Hours"
+                      className="w-full min-h-[38px] rounded-lg bg-white px-3 text-xs ring-1 ring-slate-300"
+                    />
+                  </div>
                 </>
               )}
               <input

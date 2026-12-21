@@ -198,6 +198,9 @@ export interface MarketplaceShop {
   mapsUrl: string;
   phone: string;
   whatsapp: string;
+  customerCarePhone?: string;
+  customerCareWhatsapp?: string;
+  customerCareHours?: string;
   fssaiNumber: string;
   gstNumber?: string;
   upiId: string;
@@ -434,6 +437,10 @@ export interface MarketplaceOrder {
     tokenRefundOnShopCancel: boolean;
     slotDateIso?: string;
   };
+  // Immutable Two-Tier Support Phone Snapshots
+  shopCarePhoneSnapshot?: string | null;
+  shopCareWhatsappSnapshot?: string | null;
+  platformEscalationPhoneSnapshot?: string;
 }
 
 export interface MarketplaceReview {

@@ -8,6 +8,7 @@ import {
   DEFAULT_OPERATING_HOURS,
 } from "./shop-availability";
 import { createDefaultShopSlots } from "./time-slots";
+import { normalizeIndianMobile } from "./phone";
 import {
   isNeonConfigured,
   mutateNeonMarketplaceState,
@@ -1085,6 +1086,17 @@ function normalizeMarketplace(parsed: MarketplaceState): MarketplaceState {
           ? s.timeSlots
           : createDefaultShopSlots(s.id),
       upiPayeeName: s.upiPayeeName ?? s.name,
+      customerCarePhone:
+        normalizeIndianMobile(s.customerCarePhone) ||
+        normalizeIndianMobile(s.phone) ||
+        undefined,
+      customerCareWhatsapp:
+        normalizeIndianMobile(s.customerCareWhatsapp) ||
+        normalizeIndianMobile(s.customerCarePhone) ||
+        normalizeIndianMobile(s.whatsapp) ||
+        normalizeIndianMobile(s.phone) ||
+        undefined,
+      customerCareHours: s.customerCareHours || "6:30 AM – 8:30 PM IST",
       upiEnabled: s.upiEnabled ?? true,
       razorpayEnabled: s.razorpayEnabled ?? false,
       razorpayMode: s.razorpayMode ?? ("test" as const),

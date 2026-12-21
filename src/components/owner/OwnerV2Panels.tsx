@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
+import { validateIndianMobileMessage } from "@/lib/phone";
 import {
   MapPin,
   LocateFixed,
@@ -713,6 +714,59 @@ export function OwnerShopLocationTab({
               {linkSuccess}
             </p>
           )}
+        </div>
+
+        <div className="rounded-2xl bg-emerald-50/70 p-4 ring-1 ring-emerald-200 space-y-3">
+          <p className="font-display text-base sm:text-lg font-extrabold text-[#031628]">
+            Shop Customer Care Phone (Tier 1 Order Support)
+          </p>
+          <p className="text-xs text-slate-700">
+            Shown on your shop page, customer checkout, bills &amp; live tracking for cutting, weight, pickup, or delivery questions.
+          </p>
+          <div className="grid gap-3 sm:grid-cols-3 text-xs">
+            <label className="block space-y-1">
+              <span className="font-bold text-slate-700">Customer Care Phone (10 digits) *</span>
+              <input
+                value={customDraft.customerCarePhone ?? ""}
+                onChange={(e) =>
+                  setCustomDraft((c) => ({ ...c, customerCarePhone: e.target.value }))
+                }
+                placeholder="e.g., 9840012345"
+                className="w-full min-h-[48px] rounded-xl bg-white px-3 text-sm font-mono font-bold text-[#031628] ring-1 ring-slate-300"
+              />
+              {customDraft.customerCarePhone &&
+                validateIndianMobileMessage(customDraft.customerCarePhone, false) && (
+                  <span className="text-[11px] font-bold text-rose-700 block">
+                    {validateIndianMobileMessage(customDraft.customerCarePhone, false)}
+                  </span>
+                )}
+            </label>
+            <label className="block space-y-1">
+              <span className="font-bold text-slate-700">Care WhatsApp (optional)</span>
+              <input
+                value={customDraft.customerCareWhatsapp ?? ""}
+                onChange={(e) =>
+                  setCustomDraft((c) => ({ ...c, customerCareWhatsapp: e.target.value }))
+                }
+                placeholder="Same as care phone"
+                className="w-full min-h-[48px] rounded-xl bg-white px-3 text-sm font-mono font-bold text-[#031628] ring-1 ring-slate-300"
+              />
+            </label>
+            <label className="block space-y-1">
+              <span className="font-bold text-slate-700">Support Call Hours</span>
+              <input
+                value={customDraft.customerCareHours ?? "6:30 AM – 8:30 PM IST"}
+                onChange={(e) =>
+                  setCustomDraft((c) => ({ ...c, customerCareHours: e.target.value }))
+                }
+                placeholder="6:30 AM – 8:30 PM IST"
+                className="w-full min-h-[48px] rounded-xl bg-white px-3 text-sm font-bold text-[#031628] ring-1 ring-slate-300"
+              />
+            </label>
+          </div>
+          <p className="text-[11px] font-semibold text-slate-600">
+            Major unresolved disputes escalate to FissoFish Support (+91 93632 28912).
+          </p>
         </div>
 
         <div className="rounded-2xl bg-slate-50 p-4 ring-1 ring-slate-200 space-y-3">

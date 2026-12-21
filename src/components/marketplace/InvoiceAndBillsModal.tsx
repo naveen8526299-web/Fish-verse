@@ -110,6 +110,8 @@ export function formatCustomerToShopWhatsAppUrl(
     `*Total: ₹${order.grandTotal}*` +
     `${tokenBlock}${utrLine}\n` +
     `${ts}\n` +
+    `Shop Support (${order.shopName}): ${order.shopCarePhoneSnapshot || shop?.customerCarePhone || shop?.phone || ""}\n` +
+    `Big Issue Helpline (FissoFish): +91 ${order.platformEscalationPhoneSnapshot || "9363228912"}\n` +
     `Manage in FissoFish Partner`;
 
   return target
@@ -342,8 +344,14 @@ export function printOrDownloadBill(order: MarketplaceOrder, shop?: MarketplaceS
         <div class="grand"><span>Grand Total</span><span>₹${order.grandTotal}</span></div>
       </div>
 
-      <p style="margin-top:28px;font-size:11px;color:#64748b;text-align:center;">
-        Powered by Fisso • fissofish.vercel.app
+      <p style="margin-top:24px;font-size:11px;color:#0f2942;text-align:center;font-weight:700;">
+        Shop Care (${order.shopName}): ${order.shopCarePhoneSnapshot || shop?.customerCarePhone || shop?.phone || ""}
+      </p>
+      <p style="margin-top:6px;font-size:11px;color:#b91c1c;text-align:center;font-weight:700;">
+        Big Issue / Grievance Helpline (FissoFish): +91 ${order.platformEscalationPhoneSnapshot || "9363228912"} • fissofish.vercel.app/grievance
+      </p>
+      <p style="margin-top:8px;font-size:10px;color:#64748b;text-align:center;">
+        Powered by FissoFish (VABNEX Innovations) • fissofish.vercel.app
       </p>
       <script>window.onload = function(){ window.print(); };</script>
     </body>

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Mail, MapPin, ShieldAlert, Store } from "lucide-react";
 import { LEGAL_COMPLIANCE_DEFAULTS, type LegalComplianceSettings } from "@/lib/legal-data";
+import { buildTelHref, buildWhatsAppHref, formatIndianPhone } from "@/lib/phone";
 import { LegalFooterBar } from "@/components/legal/LegalFooterBar";
 
 export default function ContactPage() {
@@ -56,8 +57,26 @@ export default function ContactPage() {
               >
                 {settings.grievanceOfficerEmail}
               </a>
-              {settings.grievanceOfficerPhone && (
-                <p className="text-xs text-slate-600">{settings.grievanceOfficerPhone}</p>
+              {settings.platformEscalationPhone && (
+                <div className="flex flex-wrap gap-2 pt-1">
+                  <a
+                    href={buildTelHref(settings.platformEscalationPhone)}
+                    className="text-xs font-bold text-[#031628] underline"
+                  >
+                    {formatIndianPhone(settings.platformEscalationPhone)}
+                  </a>
+                  <a
+                    href={buildWhatsAppHref(
+                      settings.platformEscalationWhatsapp || settings.platformEscalationPhone,
+                      "Hi FissoFish Support, I need assistance."
+                    )}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-xs font-bold text-emerald-700 underline"
+                  >
+                    WhatsApp
+                  </a>
+                </div>
               )}
             </div>
           </div>

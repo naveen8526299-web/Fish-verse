@@ -31,6 +31,9 @@ export interface LegalComplianceSettings {
   grievanceOfficerDesignation: string;
   grievanceOfficerEmail: string;
   grievanceOfficerPhone: string;
+  platformEscalationPhone: string;
+  platformEscalationWhatsapp: string;
+  platformEscalationHours: string;
   dpoEmail: string;
   platformFssaiNo: string;
   platformGstin: string;
@@ -52,7 +55,10 @@ export const LEGAL_COMPLIANCE_DEFAULTS: LegalComplianceSettings = {
   grievanceOfficerName: "Naveen S.V",
   grievanceOfficerDesignation: "Founder & Grievance Officer",
   grievanceOfficerEmail: "vabnex.innovation@gmail.com",
-  grievanceOfficerPhone: "",
+  grievanceOfficerPhone: "9363228912",
+  platformEscalationPhone: "9363228912",
+  platformEscalationWhatsapp: "9363228912",
+  platformEscalationHours: "8:00 AM – 9:00 PM IST",
   dpoEmail: "vabnex.innovation@gmail.com",
   platformFssaiNo: "",
   platformGstin: "",
