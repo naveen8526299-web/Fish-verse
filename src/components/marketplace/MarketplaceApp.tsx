@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import Image from "next/image";
 import Link from "next/link";
 import { toast } from "sonner";
@@ -39,7 +40,10 @@ import {
   UserCheck,
   LogOut,
 } from "lucide-react";
-import { OtpAuthWidget } from "@/components/auth/OtpAuthWidget";
+const OtpAuthWidget = dynamic(
+  () => import("@/components/auth/OtpAuthWidget").then((m) => m.OtpAuthWidget),
+  { ssr: false }
+);
 import { LegalFooterBar } from "@/components/legal/LegalFooterBar";
 import { buildTelHref, buildWhatsAppHref, formatIndianPhone } from "@/lib/phone";
 import { computeShopAvailability } from "@/lib/shop-availability";
@@ -61,12 +65,42 @@ import {
   CATEGORY_TRANSLATIONS,
   UI_TEXT,
 } from "@/lib/i18n";
-import { LocationPickerModal, SelectedLocation } from "./LocationPickerModal";
-import { CartAndCheckoutDrawer, CartEntry, computeOfferDiscount } from "./CartAndCheckoutDrawer";
-import { InvoiceModal, MyBillsModal } from "./InvoiceAndBillsModal";
-import { WalletReferralModal, BulkCateringModal } from "./MarketplaceExtraModals";
-import { ReviewModal } from "./ReviewModal";
-import { InstallAppModal, usePwaInstall } from "./InstallAppModal";
+import type { SelectedLocation } from "./LocationPickerModal";
+import { type CartEntry, computeOfferDiscount } from "@/lib/cart-utils";
+import { usePwaInstall } from "@/lib/use-pwa-install";
+
+const LocationPickerModal = dynamic(
+  () => import("./LocationPickerModal").then((m) => m.LocationPickerModal),
+  { ssr: false }
+);
+const CartAndCheckoutDrawer = dynamic(
+  () => import("./CartAndCheckoutDrawer").then((m) => m.CartAndCheckoutDrawer),
+  { ssr: false }
+);
+const InvoiceModal = dynamic(
+  () => import("./InvoiceAndBillsModal").then((m) => m.InvoiceModal),
+  { ssr: false }
+);
+const MyBillsModal = dynamic(
+  () => import("./InvoiceAndBillsModal").then((m) => m.MyBillsModal),
+  { ssr: false }
+);
+const WalletReferralModal = dynamic(
+  () => import("./MarketplaceExtraModals").then((m) => m.WalletReferralModal),
+  { ssr: false }
+);
+const BulkCateringModal = dynamic(
+  () => import("./MarketplaceExtraModals").then((m) => m.BulkCateringModal),
+  { ssr: false }
+);
+const ReviewModal = dynamic(
+  () => import("./ReviewModal").then((m) => m.ReviewModal),
+  { ssr: false }
+);
+const InstallAppModal = dynamic(
+  () => import("./InstallAppModal").then((m) => m.InstallAppModal),
+  { ssr: false }
+);
 
 const CATEGORY_TILES = [
   { label: "Dam Fish", sub: "Freshwater", image: "/images/dam-fish-rohu.webp", alt: "Freshwater Dam Rohu and Catla fish" },
@@ -665,7 +699,7 @@ export function MarketplaceApp({
                 <span className="font-display text-base sm:text-lg font-extrabold tracking-tight text-[#031628]">
                   Fisso
                 </span>
-                <span className="mt-0.5 text-[10px] font-bold tracking-wider text-[#0284C7] uppercase">
+                <span className="mt-0.5 text-[11px] font-bold tracking-wider text-[#0369A1] uppercase">
                   Fresh Dam &amp; Sea Fish
                 </span>
               </div>
@@ -676,7 +710,7 @@ export function MarketplaceApp({
               onClick={() => setLocationModalOpen(true)}
               className="flex min-h-[44px] items-center gap-1.5 rounded-full bg-slate-50 px-3 py-2 text-left ring-1 ring-slate-200 hover:bg-slate-100 max-w-[165px] sm:max-w-xs cursor-pointer"
             >
-              <MapPin className="h-4 w-4 text-[#FC8019] shrink-0" />
+              <MapPin className="h-4 w-4 text-[#C2410C] shrink-0" />
               <span className="truncate text-xs font-bold text-[#0F2942]">{location.label}</span>
               <ChevronDown className="h-3.5 w-3.5 text-slate-500 shrink-0" />
             </button>
@@ -685,7 +719,7 @@ export function MarketplaceApp({
           {/* Center: Wide Rounded Search Bar */}
           <div className="order-3 w-full md:order-2 md:flex-1 md:max-w-xl">
             <div className="relative">
-              <Search className="absolute left-3.5 top-3.5 h-4 w-4 text-slate-400" />
+              <Search className="absolute left-3.5 top-3.5 h-4 w-4 text-slate-500" />
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
@@ -1999,7 +2033,7 @@ export function MarketplaceApp({
                 onClick={() => openInstallFor("ios")}
                 className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl bg-white px-4 py-2.5 text-xs font-extrabold text-[#031628] shadow hover:bg-slate-100 cursor-pointer"
               >
-                <Smartphone className="h-4 w-4 text-[#0284C7]" />
+                <Smartphone className="h-4 w-4 text-[#0369A1]" />
                 iPhone / iOS
               </button>
             </div>
@@ -2195,145 +2229,155 @@ export function MarketplaceApp({
         </div>
       )}
 
-      {/* MODALS & DRAWERS */}
-      <LocationPickerModal
-        open={locationModalOpen}
-        onClose={() => setLocationModalOpen(false)}
-        location={location}
-        onSelect={(loc) => {
-          setLocation(loc);
-          setLocationSortByNearest(true);
-          setLocationPrompted(true);
-          setLocationBlockedState(null);
-          void persistCustomerPrefs({
-            locationPrompted: true,
-            areaLabel: loc.area || loc.label,
-            lat: loc.lat,
-            lng: loc.lng,
-            pincode: loc.pincode,
-          });
-        }}
-        shops={shops}
-        savedAddresses={savedAddresses}
-        onAddressesUpdated={setSavedAddresses}
-      />
+      {/* MODALS & DRAWERS (lazy-loaded on demand to keep initial JS tiny) */}
+      {locationModalOpen && (
+        <LocationPickerModal
+          open={locationModalOpen}
+          onClose={() => setLocationModalOpen(false)}
+          location={location}
+          onSelect={(loc) => {
+            setLocation(loc);
+            setLocationSortByNearest(true);
+            setLocationPrompted(true);
+            setLocationBlockedState(null);
+            void persistCustomerPrefs({
+              locationPrompted: true,
+              areaLabel: loc.area || loc.label,
+              lat: loc.lat,
+              lng: loc.lng,
+              pincode: loc.pincode,
+            });
+          }}
+          shops={shops}
+          savedAddresses={savedAddresses}
+          onAddressesUpdated={setSavedAddresses}
+        />
+      )}
 
-      <CartAndCheckoutDrawer
-        open={cartOpen}
-        onClose={() => setCartOpen(false)}
-        lang={lang}
-        cart={cart}
-        shop={
-          cartShop ??
-          shops.find((s) => s.id === resumePaymentOrder?.shopId)
-        }
-        deliverySettings={deliverySettingsList.find(
-          (d) =>
-            d.shopId ===
-            (cartShop?.id ?? resumePaymentOrder?.shopId)
-        )}
-        location={location}
-        savedAddresses={savedAddresses}
-        onAddressesUpdated={setSavedAddresses}
-        onSelectLocation={(loc) => {
-          setLocation(loc);
-          setLocationSortByNearest(true);
-        }}
-        onOpenLocationPicker={() => {
-          setCartOpen(false);
-          setLocationModalOpen(true);
-        }}
-        offers={offers}
-        selectedCoupon={selectedCoupon}
-        onSelectCoupon={setSelectedCoupon}
-        onUpdateWeight={updateCartWeight}
-        onRemoveItem={removeCartItem}
-        onClearCart={() => setCart([])}
-        onOrderCreated={(newOrder) => {
-          setOrders((prev) => [newOrder, ...prev.filter((o) => o.id !== newOrder.id)]);
-          setActiveInvoice(newOrder);
-        }}
-        resumePaymentOrder={resumePaymentOrder}
-        onClearResumePayment={() => setResumePaymentOrder(null)}
-        onShopClosedRefresh={() => void loadData(true)}
-      />
+      {cartOpen && (
+        <CartAndCheckoutDrawer
+          open={cartOpen}
+          onClose={() => setCartOpen(false)}
+          lang={lang}
+          cart={cart}
+          shop={
+            cartShop ??
+            shops.find((s) => s.id === resumePaymentOrder?.shopId)
+          }
+          deliverySettings={deliverySettingsList.find(
+            (d) =>
+              d.shopId ===
+              (cartShop?.id ?? resumePaymentOrder?.shopId)
+          )}
+          location={location}
+          savedAddresses={savedAddresses}
+          onAddressesUpdated={setSavedAddresses}
+          onSelectLocation={(loc) => {
+            setLocation(loc);
+            setLocationSortByNearest(true);
+          }}
+          onOpenLocationPicker={() => {
+            setCartOpen(false);
+            setLocationModalOpen(true);
+          }}
+          offers={offers}
+          selectedCoupon={selectedCoupon}
+          onSelectCoupon={setSelectedCoupon}
+          onUpdateWeight={updateCartWeight}
+          onRemoveItem={removeCartItem}
+          onClearCart={() => setCart([])}
+          onOrderCreated={(newOrder) => {
+            setOrders((prev) => [newOrder, ...prev.filter((o) => o.id !== newOrder.id)]);
+            setActiveInvoice(newOrder);
+          }}
+          resumePaymentOrder={resumePaymentOrder}
+          onClearResumePayment={() => setResumePaymentOrder(null)}
+          onShopClosedRefresh={() => void loadData(true)}
+        />
+      )}
 
-      <MyBillsModal
-        open={billsOpen}
-        onClose={() => setBillsOpen(false)}
-        lang={lang}
-        orders={orders}
-        shops={shops}
-        subscriptions={subscriptions}
-        onReorder={(ord) => {
-          const shopProds = products.filter((p) => p.shopId === ord.shopId);
-          const rebuilt: CartEntry[] = [];
-          for (const item of ord.items) {
-            const p = shopProds.find((x) => x.id === item.productId);
-            if (p && p.inStock) {
-              rebuilt.push({
-                product: p,
-                cutStyle: item.cutStyle,
-                cleaningNote: item.cleaningNote,
-                weightGrams: item.weightGrams,
-              });
+      {billsOpen && (
+        <MyBillsModal
+          open={billsOpen}
+          onClose={() => setBillsOpen(false)}
+          lang={lang}
+          orders={orders}
+          shops={shops}
+          subscriptions={subscriptions}
+          onReorder={(ord) => {
+            const shopProds = products.filter((p) => p.shopId === ord.shopId);
+            const rebuilt: CartEntry[] = [];
+            for (const item of ord.items) {
+              const p = shopProds.find((x) => x.id === item.productId);
+              if (p && p.inStock) {
+                rebuilt.push({
+                  product: p,
+                  cutStyle: item.cutStyle,
+                  cleaningNote: item.cleaningNote,
+                  weightGrams: item.weightGrams,
+                });
+              }
             }
-          }
-          if (rebuilt.length === 0) {
-            toast.info("Items from that order are currently sold out — choose another fresh catch.");
-            return;
-          }
-          setCart(rebuilt);
-          setSelectedShopId(ord.shopId);
-          setCartOpen(true);
-          toast.success(`Loaded ${rebuilt.length} item(s) from ${ord.invoiceNumber} into Cart!`);
-        }}
-        onToggleSubscription={async (subscriptionId, status) => {
-          const res = await fetch("/api/marketplace", {
-            method: "PATCH",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ action: "toggle_subscription", subscriptionId, status }),
-          });
-          const data = await res.json();
-          if (res.ok && Array.isArray(data.subscriptions)) {
-            setSubscriptions(data.subscriptions);
-            toast.success("Subscription schedule updated!");
-          }
-        }}
-        onCreateClaim={async (payload) => {
-          const res = await fetch("/api/marketplace", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ action: "create_quality_claim", ...payload }),
-          });
-          if (res.ok) {
-            toast.success("2-Hour Freshness Guarantee claim submitted to shop owner!");
-          }
-        }}
-        onOpenInvoice={(ord) => {
-          setBillsOpen(false);
-          setActiveInvoice(ord);
-        }}
-        onPayOrder={(ord) => {
-          setBillsOpen(false);
-          setResumePaymentOrder(ord);
-        }}
-        onUnlockedOrder={(ord) => {
-          setOrders((prev) => [ord, ...prev.filter((o) => o.id !== ord.id)]);
-        }}
-      />
+            if (rebuilt.length === 0) {
+              toast.info("Items from that order are currently sold out — choose another fresh catch.");
+              return;
+            }
+            setCart(rebuilt);
+            setSelectedShopId(ord.shopId);
+            setCartOpen(true);
+            toast.success(`Loaded ${rebuilt.length} item(s) from ${ord.invoiceNumber} into Cart!`);
+          }}
+          onToggleSubscription={async (subscriptionId, status) => {
+            const res = await fetch("/api/marketplace", {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ action: "toggle_subscription", subscriptionId, status }),
+            });
+            const data = await res.json();
+            if (res.ok && Array.isArray(data.subscriptions)) {
+              setSubscriptions(data.subscriptions);
+              toast.success("Subscription schedule updated!");
+            }
+          }}
+          onCreateClaim={async (payload) => {
+            const res = await fetch("/api/marketplace", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ action: "create_quality_claim", ...payload }),
+            });
+            if (res.ok) {
+              toast.success("2-Hour Freshness Guarantee claim submitted to shop owner!");
+            }
+          }}
+          onOpenInvoice={(ord) => {
+            setBillsOpen(false);
+            setActiveInvoice(ord);
+          }}
+          onPayOrder={(ord) => {
+            setBillsOpen(false);
+            setResumePaymentOrder(ord);
+          }}
+          onUnlockedOrder={(ord) => {
+            setOrders((prev) => [ord, ...prev.filter((o) => o.id !== ord.id)]);
+          }}
+        />
+      )}
 
-      <WalletReferralModal
-        open={walletModalOpen}
-        onClose={() => setWalletModalOpen(false)}
-      />
+      {walletModalOpen && (
+        <WalletReferralModal
+          open={walletModalOpen}
+          onClose={() => setWalletModalOpen(false)}
+        />
+      )}
 
-      <BulkCateringModal
-        open={bulkModalOpen}
-        onClose={() => setBulkModalOpen(false)}
-        shops={shops}
-        defaultShopId={selectedShopId || shops[0]?.id}
-      />
+      {bulkModalOpen && (
+        <BulkCateringModal
+          open={bulkModalOpen}
+          onClose={() => setBulkModalOpen(false)}
+          shops={shops}
+          defaultShopId={selectedShopId || shops[0]?.id}
+        />
+      )}
 
       {notifyProduct && (
         <div
@@ -2349,8 +2393,9 @@ export function MarketplaceApp({
               </h3>
               <button
                 type="button"
+                aria-label="Close restock alert"
                 onClick={() => setNotifyProduct(null)}
-                className="rounded-full bg-slate-100 p-1.5 text-slate-600 cursor-pointer"
+                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full bg-slate-100 text-slate-600 cursor-pointer"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -2363,7 +2408,7 @@ export function MarketplaceApp({
               value={notifyPhone}
               onChange={(e) => setNotifyPhone(e.target.value)}
               placeholder="Enter 10-digit WhatsApp number"
-              className="w-full rounded-xl bg-slate-50 px-3 py-2.5 text-xs ring-1 ring-slate-200"
+              className="w-full min-h-[44px] rounded-xl bg-slate-50 px-3 py-2.5 text-base sm:text-xs ring-1 ring-slate-200"
             />
             <button
               type="button"
@@ -2395,36 +2440,42 @@ export function MarketplaceApp({
         </div>
       )}
 
-      <InvoiceModal
-        order={activeInvoice}
-        shop={shops.find((s) => s.id === activeInvoice?.shopId)}
-        onClose={() => setActiveInvoice(null)}
-        onPayOrSubmitUtr={(ord) => {
-          setActiveInvoice(null);
-          setResumePaymentOrder(ord);
-        }}
-      />
+      {activeInvoice && (
+        <InvoiceModal
+          order={activeInvoice}
+          shop={shops.find((s) => s.id === activeInvoice?.shopId)}
+          onClose={() => setActiveInvoice(null)}
+          onPayOrSubmitUtr={(ord) => {
+            setActiveInvoice(null);
+            setResumePaymentOrder(ord);
+          }}
+        />
+      )}
 
-      <ReviewModal
-        open={reviewModalOpen}
-        onClose={() => setReviewModalOpen(false)}
-        shop={activeShop ?? shops[0]}
-        products={products.filter((p) => p.shopId === (activeShop ?? shops[0])?.id)}
-        onSubmitted={(nextShops, nextReviews) => {
-          setShops(nextShops);
-          setReviews(nextReviews);
-        }}
-      />
+      {reviewModalOpen && (
+        <ReviewModal
+          open={reviewModalOpen}
+          onClose={() => setReviewModalOpen(false)}
+          shop={activeShop ?? shops[0]}
+          products={products.filter((p) => p.shopId === (activeShop ?? shops[0])?.id)}
+          onSubmitted={(nextShops, nextReviews) => {
+            setShops(nextShops);
+            setReviews(nextReviews);
+          }}
+        />
+      )}
 
-      <InstallAppModal
-        open={installModalOpen}
-        onClose={() => setInstallModalOpen(false)}
-        initialTab={installModalTab}
-        canNativeInstall={canNativeInstall}
-        isInstalled={isInstalled}
-        env={env}
-        onTriggerNativeInstall={triggerNativeInstall}
-      />
+      {installModalOpen && (
+        <InstallAppModal
+          open={installModalOpen}
+          onClose={() => setInstallModalOpen(false)}
+          initialTab={installModalTab}
+          canNativeInstall={canNativeInstall}
+          isInstalled={isInstalled}
+          env={env}
+          onTriggerNativeInstall={triggerNativeInstall}
+        />
+      )}
 
       {customerAccountModalOpen && (
         <div

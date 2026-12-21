@@ -6,6 +6,7 @@ import Link from "next/link";
 import { toast } from "sonner";
 import {
   Fish,
+  ArrowLeft,
   Tag,
   Sparkles,
   LogOut,
@@ -555,8 +556,11 @@ export function OwnerPortalClient() {
                 <p className="text-[11px] text-slate-500">Shop Manager &amp; Orders</p>
               </div>
             </div>
-            <Link href="/" className="text-xs font-bold text-[#C2410C] hover:underline">
-              ← Storefront
+            <Link
+              href="/"
+              className="inline-flex min-h-[44px] items-center gap-1 rounded-xl bg-slate-100 px-3 text-xs font-bold text-[#0F2942] ring-1 ring-slate-200 hover:bg-slate-200"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" /> Back
             </Link>
           </div>
 

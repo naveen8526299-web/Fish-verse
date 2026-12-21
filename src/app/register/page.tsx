@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, ShieldCheck, Store } from "lucide-react";
 import { FishverseLogo } from "@/components/FishverseLogo";
+import { BackButton } from "@/components/BackButton";
 import { DoubleBezelCard } from "@/components/MotionPrimitives";
 import { OtpAuthWidget, OtpVerifySuccessPayload } from "@/components/auth/OtpAuthWidget";
 
@@ -21,7 +22,10 @@ export default function RegisterPage() {
   };
 
   return (
-    <div className="min-h-screen ocean-gradient-mesh flex flex-col justify-center px-6 py-12">
+    <div className="min-h-screen ocean-gradient-mesh flex flex-col justify-center px-6 py-10">
+      <div className="mx-auto w-full max-w-5xl mb-6">
+        <BackButton fallbackHref="/" label="Back to Fisso" theme="dark" />
+      </div>
       <div className="mx-auto w-full max-w-5xl grid gap-10 lg:grid-cols-12 items-center">
         <div className="lg:col-span-5 space-y-6">
           <FishverseLogo size="lg" href="/" />

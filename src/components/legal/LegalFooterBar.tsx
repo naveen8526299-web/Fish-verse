@@ -14,16 +14,16 @@ export function LegalFooterBar({
 }) {
   const linkClass =
     theme === "dark"
-      ? "text-slate-300 hover:text-white transition-colors"
-      : "text-slate-600 hover:text-[#031628] transition-colors";
+      ? "inline-flex min-h-[44px] items-center px-1 text-slate-300 hover:text-white transition-colors"
+      : "inline-flex min-h-[44px] items-center px-1 text-slate-600 hover:text-[#031628] transition-colors";
 
   return (
     <div
-      className={`border-t pt-4 mt-4 flex flex-wrap items-center justify-between gap-3 text-[11px] font-semibold ${
-        theme === "dark" ? "border-white/10 text-slate-400" : "border-slate-200 text-slate-500"
+      className={`border-t pt-4 mt-4 flex flex-wrap items-center justify-between gap-2 text-xs font-semibold ${
+        theme === "dark" ? "border-white/10 text-slate-400" : "border-slate-200 text-slate-600"
       }`}
     >
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-0">
         {LEGAL_NAV_LINKS.map((item) => (
           <Link key={item.href} href={item.href} className={linkClass}>
             {lang === "ta" ? item.labelTa : item.labelEn}
@@ -42,13 +42,15 @@ export function LegalFooterBar({
       </div>
       <div className="w-full flex flex-wrap items-center justify-between gap-2 pt-1">
         <PlatformHelplineInline theme={theme} />
-        <p className="text-[11px]">
+        <p className="text-xs leading-relaxed">
           © {new Date().getFullYear()} FissoFish · Operated by{" "}
           <a
             href="https://vabnex.lovable.app"
             target="_blank"
             rel="noopener noreferrer"
-            className={theme === "dark" ? "text-cyan-300 hover:underline font-bold" : "text-[#031628] hover:underline font-bold"}
+            className={`inline-flex min-h-[44px] items-center px-1 font-bold hover:underline ${
+              theme === "dark" ? "text-cyan-300" : "text-[#031628]"
+            }`}
           >
             VABNEX Innovations
           </a>{" "}

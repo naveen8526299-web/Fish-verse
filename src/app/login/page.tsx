@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { ArrowRight, KeyRound, Lock, ShieldCheck, Store, UserCheck, Users } from "lucide-react";
 import { FishverseLogo } from "@/components/FishverseLogo";
+import { BackButton } from "@/components/BackButton";
 import { DoubleBezelCard } from "@/components/MotionPrimitives";
 import { OtpAuthWidget } from "@/components/auth/OtpAuthWidget";
 
@@ -16,7 +17,7 @@ export default function LoginPage() {
   const router = useRouter();
   const [role, setRole] = useState<RoleMode>("customer");
   const [method, setMethod] = useState<AuthMethod>("otp");
-  const [email, setEmail] = useState("owner@marinafresh.in");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -46,7 +47,10 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen ocean-gradient-mesh flex flex-col justify-center px-6 py-12">
+    <div className="min-h-screen ocean-gradient-mesh flex flex-col justify-center px-6 py-10">
+      <div className="mx-auto w-full max-w-5xl mb-6">
+        <BackButton fallbackHref="/" label="Back to Fisso" theme="dark" />
+      </div>
       <div className="mx-auto w-full max-w-5xl grid gap-10 lg:grid-cols-12 items-center">
         <div className="lg:col-span-5 space-y-6">
           <FishverseLogo size="lg" href="/" />

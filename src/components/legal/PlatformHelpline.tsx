@@ -55,17 +55,17 @@ export function PlatformHelplineInline({ theme = "dark" }: { theme?: "dark" | "l
   const info = usePlatformHelpline();
   const formatted = formatIndianPhone(info.phone);
   return (
-    <span className="inline-flex flex-wrap items-center gap-2 text-[11px] font-bold">
+    <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-bold">
       <span className={theme === "dark" ? "text-amber-300" : "text-rose-700"}>
         Big Issue Helpline (FissoFish):
       </span>
       <a
         href={buildTelHref(info.phone)}
-        className={`inline-flex items-center gap-1 underline ${
+        className={`inline-flex min-h-[44px] items-center gap-1.5 px-1.5 underline ${
           theme === "dark" ? "text-white hover:text-cyan-300" : "text-[#031628] hover:text-rose-700"
         }`}
       >
-        <Phone className="h-3 w-3" /> {formatted}
+        <Phone className="h-3.5 w-3.5 shrink-0" /> {formatted}
       </a>
       <a
         href={buildWhatsAppHref(
@@ -74,11 +74,11 @@ export function PlatformHelplineInline({ theme = "dark" }: { theme?: "dark" | "l
         )}
         target="_blank"
         rel="noopener noreferrer"
-        className={`inline-flex items-center gap-1 ${
+        className={`inline-flex min-h-[44px] items-center gap-1.5 px-1.5 ${
           theme === "dark" ? "text-emerald-300 hover:underline" : "text-emerald-700 hover:underline"
         }`}
       >
-        <MessageCircle className="h-3 w-3" /> WhatsApp
+        <MessageCircle className="h-3.5 w-3.5 shrink-0" /> WhatsApp
       </a>
     </span>
   );

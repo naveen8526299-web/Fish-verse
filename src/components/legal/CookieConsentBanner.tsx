@@ -79,26 +79,26 @@ export function CookieConsentBanner() {
     <div
       role="region"
       aria-label={lang === "ta" ? "குக்கீ ஒப்புதல்" : "Cookie Consent"}
-      className="fixed bottom-0 inset-x-0 z-50 p-3 sm:p-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pointer-events-none"
+      className="fixed bottom-0 inset-x-0 z-50 p-2 sm:p-4 pb-[calc(0.5rem+env(safe-area-inset-bottom))] pointer-events-none"
     >
-      <div className="mx-auto max-w-4xl pointer-events-auto rounded-3xl bg-white text-[#0F2942] shadow-2xl ring-2 ring-[#031628]/15 p-4 sm:p-5 space-y-4">
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex items-start gap-2.5">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#031628] text-white">
-              <Cookie className="h-5 w-5 text-[#FC8019]" />
+      <div className="mx-auto max-w-4xl pointer-events-auto rounded-2xl sm:rounded-3xl bg-white text-[#0F2942] shadow-2xl ring-1 ring-[#031628]/20 p-3 sm:p-4 space-y-2.5 sm:space-y-3">
+        <div className="flex items-start justify-between gap-2">
+          <div className="flex items-start gap-2 min-w-0">
+            <span className="hidden sm:flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#031628] text-white">
+              <Cookie className="h-4 w-4 text-[#FC8019]" />
             </span>
-            <div>
-              <h2 className="font-display text-sm sm:text-base font-extrabold text-[#031628]">
+            <div className="min-w-0">
+              <h2 className="font-display text-xs sm:text-sm font-extrabold text-[#031628]">
                 {lang === "ta"
-                  ? "உங்கள் தனியுரிமை மற்றும் குக்கீ தேர்வுகள்"
-                  : "Your Privacy & Cookie Choices"}
+                  ? "குக்கீ & தனியுரிமை தேர்வுகள்"
+                  : "Privacy & Cookie Choices"}
               </h2>
-              <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">
+              <p className="text-[11px] sm:text-xs text-slate-600 mt-0.5 leading-snug">
                 {lang === "ta"
-                  ? "அத்தியாவசிய குக்கீகள் மட்டுமே இயல்பாகவே இயங்கும். பகுப்பாய்வு மற்றும் விளம்பர குக்கீகள் உங்கள் அனுமதிக்குப் பிறகே இயக்கப்படும்."
-                  : "Only strictly necessary cookies are active by default. Functional, analytics, and marketing cookies remain OFF until you opt in."}{" "}
+                  ? "அத்தியாவசிய குக்கீகள் மட்டுமே ON. மற்றவை உங்கள் விருப்பப்படி."
+                  : "Only necessary cookies are ON. Others stay OFF until you choose."}{" "}
                 <Link href="/cookies" className="font-bold text-[#031628] underline">
-                  {lang === "ta" ? "மேலும் அறிக" : "Cookie Policy"}
+                  {lang === "ta" ? "கொள்கை" : "Policy"}
                 </Link>
               </p>
             </div>
@@ -212,8 +212,8 @@ export function CookieConsentBanner() {
           </div>
         )}
 
-        {/* Equal-prominence buttons — zero dark patterns */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+        {/* Equal-prominence buttons — compact 3-column row even on mobile */}
+        <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
           <button
             type="button"
             disabled={saving}
@@ -223,9 +223,9 @@ export function CookieConsentBanner() {
                 manageOpen ? "cookie_settings" : "cookie_banner"
               )
             }
-            className="min-h-[44px] rounded-2xl bg-[#031628] px-4 py-2 text-xs sm:text-sm font-extrabold text-white ring-1 ring-[#031628] hover:bg-slate-800 cursor-pointer disabled:opacity-60"
+            className="min-h-[44px] rounded-xl sm:rounded-2xl bg-[#031628] px-2 sm:px-4 py-1.5 text-[11px] sm:text-xs font-extrabold text-white ring-1 ring-[#031628] hover:bg-slate-800 cursor-pointer disabled:opacity-60"
           >
-            {lang === "ta" ? "தேவையற்றதை நிராகரி" : "Reject Non-Essential"}
+            {lang === "ta" ? "நிராகரி" : "Reject"}
           </button>
 
           {manageOpen ? (
@@ -235,18 +235,18 @@ export function CookieConsentBanner() {
               onClick={() =>
                 void commit({ functional, analytics, marketing }, "cookie_settings")
               }
-              className="min-h-[44px] rounded-2xl bg-white px-4 py-2 text-xs sm:text-sm font-extrabold text-[#031628] ring-2 ring-[#031628] hover:bg-slate-50 cursor-pointer disabled:opacity-60"
+              className="min-h-[44px] rounded-xl sm:rounded-2xl bg-white px-2 sm:px-4 py-1.5 text-[11px] sm:text-xs font-extrabold text-[#031628] ring-2 ring-[#031628] hover:bg-slate-50 cursor-pointer disabled:opacity-60"
             >
-              {lang === "ta" ? "தேர்வுகளைச் சேமி" : "Save Preferences"}
+              {lang === "ta" ? "சேமி" : "Save"}
             </button>
           ) : (
             <button
               type="button"
               disabled={saving}
               onClick={() => setManageOpen(true)}
-              className="min-h-[44px] rounded-2xl bg-white px-4 py-2 text-xs sm:text-sm font-extrabold text-[#031628] ring-2 ring-[#031628] hover:bg-slate-50 cursor-pointer disabled:opacity-60"
+              className="min-h-[44px] rounded-xl sm:rounded-2xl bg-white px-2 sm:px-4 py-1.5 text-[11px] sm:text-xs font-extrabold text-[#031628] ring-2 ring-[#031628] hover:bg-slate-50 cursor-pointer disabled:opacity-60"
             >
-              {lang === "ta" ? "விருப்பங்களை நிர்வகி" : "Manage Preferences"}
+              {lang === "ta" ? "நிர்வகி" : "Manage"}
             </button>
           )}
 
@@ -259,9 +259,9 @@ export function CookieConsentBanner() {
                 manageOpen ? "cookie_settings" : "cookie_banner"
               )
             }
-            className="min-h-[44px] rounded-2xl bg-[#031628] px-4 py-2 text-xs sm:text-sm font-extrabold text-white ring-1 ring-[#031628] hover:bg-slate-800 cursor-pointer disabled:opacity-60"
+            className="min-h-[44px] rounded-xl sm:rounded-2xl bg-[#031628] px-2 sm:px-4 py-1.5 text-[11px] sm:text-xs font-extrabold text-white ring-1 ring-[#031628] hover:bg-slate-800 cursor-pointer disabled:opacity-60"
           >
-            {lang === "ta" ? "அனைத்தையும் ஏற்றுக்கொள்" : "Accept All"}
+            {lang === "ta" ? "ஏற்றுக்கொள்" : "Accept All"}
           </button>
         </div>
       </div>

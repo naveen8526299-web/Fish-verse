@@ -4,6 +4,7 @@ import { Footer } from "@/components/Footer";
 import { DoubleBezelCard, Eyebrow, IslandButton } from "@/components/MotionPrimitives";
 import { PRICING_PLANS } from "@/data/fishverse";
 import { Check, Minus, ShieldCheck } from "lucide-react";
+import { BackButton } from "@/components/BackButton";
 
 const COMPARISON_ROWS = [
   { feature: "Unique QR Storefront (fisso.in/s/shop)", starter: true, pro: true, elite: true },
@@ -22,6 +23,9 @@ export default function PricingPage() {
       <Navbar />
       <main className="flex-1 pt-32 pb-24">
         <section className="mx-auto max-w-7xl px-6 lg:px-8">
+          <div className="mb-6">
+            <BackButton fallbackHref="/" label="Back" theme="dark" />
+          </div>
           <div className="mx-auto max-w-3xl text-center space-y-5">
             <Eyebrow>Subscription Tiers</Eyebrow>
             <h1 className="font-display text-4xl font-bold tracking-tight sm:text-6xl">

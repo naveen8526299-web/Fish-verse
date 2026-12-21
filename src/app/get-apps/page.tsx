@@ -5,7 +5,7 @@ import Link from "next/link";
 import { ArrowLeft, Download, PlusSquare, Share, Smartphone, Store, ShoppingBag } from "lucide-react";
 import { LIVE_SITE_URL } from "@/lib/marketplace-types";
 import { UpiQrCodeImage } from "@/components/marketplace/UpiQrCodeImage";
-import { usePwaInstall } from "@/components/marketplace/InstallAppModal";
+import { usePwaInstall } from "@/lib/use-pwa-install";
 
 export default function GetAppsPage() {
   const { canNativeInstall, env, triggerNativeInstall } = usePwaInstall();
