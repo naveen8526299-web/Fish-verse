@@ -299,12 +299,14 @@ export function MarketplaceApp({
     } catch {
       // Ignore storage cleanup failure
     }
-    fetch("/api/auth/otp", { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        if (d?.customer) setVerifiedCustomer(d.customer);
-      })
-      .catch(() => {});
+    const authTimer = window.setTimeout(() => {
+      fetch("/api/auth/otp", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (d?.customer) setVerifiedCustomer(d.customer);
+        })
+        .catch(() => {});
+    }, 600);
     if (typeof window !== "undefined" && "caches" in window) {
       caches
         .keys()
@@ -317,6 +319,7 @@ export function MarketplaceApp({
         )
         .catch(() => {});
     }
+    return () => window.clearTimeout(authTimer);
   }, []);
 
   const toggleLanguage = () => {
