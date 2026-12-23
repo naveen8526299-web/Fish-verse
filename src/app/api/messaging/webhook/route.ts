@@ -1,4 +1,6 @@
+import crypto from "node:crypto";
 import { NextResponse } from "next/server";
+import { saveNeonMessage } from "@/lib/neon-db";
 
 /**
  * Official Meta WhatsApp Cloud API Webhook Verification & Delivery Receipts.
@@ -36,9 +38,21 @@ export async function POST(request: Request) {
     for (const entry of payload.entry || []) {
       for (const ch of entry.changes || []) {
         for (const msg of ch.value?.messages || []) {
-          const text = String(msg.text?.body || "").trim().toUpperCase();
-          if (text === "STOP" || text === "UNSUBSCRIBE") {
+          const text = String(msg.text?.body || "").trim();
+          const upper = text.toUpperCase();
+          if (upper === "STOP" || upper === "UNSUBSCRIBE") {
             if (msg.from) optOuts.push(msg.from);
+          }
+          if (msg.from && text) {
+            await saveNeonMessage({
+              id: `msg_in_${crypto.randomUUID()}`,
+              channel: "whatsapp",
+              direction: "inbound",
+              recipientPhone10: msg.from,
+              body: text,
+              status: upper === "STOP" || upper === "UNSUBSCRIBE" ? "opt_out" : "received",
+              provider: "whatsapp_cloud",
+            }).catch(() => {});
           }
         }
       }

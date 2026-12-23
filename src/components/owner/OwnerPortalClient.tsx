@@ -84,6 +84,7 @@ import {
 } from "@/components/marketplace/InvoiceAndBillsModal";
 import { OwnerAddItemModal } from "./OwnerAddItemModal";
 import { OtpAuthWidget } from "@/components/auth/OtpAuthWidget";
+import { ForgotPasswordWidget } from "@/components/auth/ForgotPasswordWidget";
 import {
   OwnerPaymentSettingsTab,
   OwnerShopLocationTab,
@@ -193,7 +194,7 @@ function notifyStorefront() {
 export function OwnerPortalClient() {
   const [owner, setOwner] = useState<OwnerUser | null>(null);
   const [checkingAuth, setCheckingAuth] = useState(true);
-  const [authMode, setAuthMode] = useState<"login" | "otp" | "signup">("login");
+  const [authMode, setAuthMode] = useState<"login" | "otp" | "signup" | "reset">("login");
   const [authEmail, setAuthEmail] = useState("");
   const [authPassword, setAuthPassword] = useState("");
   const [authName, setAuthName] = useState("");
@@ -583,7 +584,14 @@ export function OwnerPortalClient() {
             ))}
           </div>
 
-          {authMode === "otp" ? (
+          {authMode === "reset" ? (
+            <ForgotPasswordWidget
+              scope="partner"
+              tone="light"
+              onCancel={() => setAuthMode("login")}
+              onDone={() => setAuthMode("login")}
+            />
+          ) : authMode === "otp" ? (
             <OtpAuthWidget
               purpose="owner_login"
               submitLabel="Verify & Sign In to Shop"
@@ -671,6 +679,17 @@ export function OwnerPortalClient() {
                 placeholder="Password (min 6 chars)"
                 className="w-full min-h-[48px] rounded-xl bg-slate-50 px-3.5 py-2.5 text-base text-[#0F2942] ring-1 ring-slate-200"
               />
+              {authMode === "login" && (
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setAuthMode("reset")}
+                    className="min-h-[40px] text-xs font-extrabold text-[#C2410C] hover:underline cursor-pointer"
+                  >
+                    Forgot / Reset Password?
+                  </button>
+                </div>
+              )}
               {authMode === "signup" && (
                 <div className="rounded-2xl bg-slate-50 p-3 ring-1 ring-slate-200 space-y-2 text-xs text-slate-700">
                   <button

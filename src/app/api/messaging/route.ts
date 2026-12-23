@@ -1,7 +1,9 @@
+import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { readMarketplace } from "@/lib/marketplace";
 import { getAuthenticatedOwner } from "@/lib/owner-auth";
 import { getAdminSession } from "@/lib/admin-auth";
+import { listNeonMessages, saveNeonMessage } from "@/lib/neon-db";
 import {
   getMessagingProviderStatus,
   sendWhatsAppOrSmsMessage,
@@ -9,7 +11,21 @@ import {
 } from "@/lib/messaging-service";
 import { extractIndian10Digits, LIVE_SITE_URL } from "@/lib/marketplace-types";
 
-export async function GET() {
+export async function GET(request: Request) {
+  const { searchParams } = new URL(request.url);
+  if (searchParams.get("history") === "1") {
+    const state = await readMarketplace();
+    const owner = await getAuthenticatedOwner(state);
+    const admin = await getAdminSession().catch(() => null);
+    if (!owner && (!admin || admin.user.aal !== "aal2")) {
+      return NextResponse.json({ error: "Authentication required." }, { status: 401 });
+    }
+    const messages = await listNeonMessages({
+      shopId: owner ? owner.shopId : undefined,
+      limit: 100,
+    }).catch(() => []);
+    return NextResponse.json({ messages }, { headers: { "Cache-Control": "no-store" } });
+  }
   return NextResponse.json(getMessagingProviderStatus(), {
     headers: { "Cache-Control": "no-store" },
   });
@@ -46,6 +62,16 @@ export async function POST(request: Request) {
         String(body.message || "").trim() ||
         "Test message from Fisso! Your WhatsApp/SMS gateway is connected and working.";
       const res = await sendWhatsAppOrSmsMessage({ channel, toPhone: phone, message: text });
+      await saveNeonMessage({
+        id: `msg_${crypto.randomUUID()}`,
+        shopId: owner?.shopId,
+        channel,
+        direction: "outbound",
+        recipientPhone10: phone,
+        body: text,
+        status: res.ok ? (res.mode === "live" ? "sent" : "queued_link") : "failed",
+        provider: res.provider,
+      }).catch(() => {});
       return NextResponse.json(res);
     }
 
@@ -95,6 +121,18 @@ export async function POST(request: Request) {
 
         if (sendRes.mode === "live" && sendRes.ok) liveSent += 1;
         else fallbackLinks += 1;
+
+        await saveNeonMessage({
+          id: `msg_${crypto.randomUUID()}`,
+          shopId: owner?.shopId,
+          channel,
+          direction: "outbound",
+          recipientPhone10: c.phone10,
+          recipientName: c.name,
+          body: personalized,
+          status: sendRes.ok ? (sendRes.mode === "live" ? "sent" : "queued_link") : "failed",
+          provider: sendRes.provider,
+        }).catch(() => {});
 
         results.push({
           name: c.name,

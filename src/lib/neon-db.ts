@@ -66,6 +66,7 @@ export async function ensureNeonSchema(): Promise<void> {
     await sql`ALTER TABLE fv_customers ADD COLUMN IF NOT EXISTS email TEXT`;
     await sql`ALTER TABLE fv_customers ADD COLUMN IF NOT EXISTS email_verified BOOLEAN NOT NULL DEFAULT FALSE`;
     await sql`ALTER TABLE fv_customers ADD COLUMN IF NOT EXISTS phone_verified BOOLEAN NOT NULL DEFAULT FALSE`;
+    await sql`ALTER TABLE fv_customers ADD COLUMN IF NOT EXISTS password_hash TEXT`;
     await sql`CREATE INDEX IF NOT EXISTS idx_fv_customers_email ON fv_customers (email)`;
     await sql`
       CREATE TABLE IF NOT EXISTS fv_otp_verifications (
@@ -137,6 +138,28 @@ export async function ensureNeonSchema(): Promise<void> {
     `;
     await sql`
       CREATE INDEX IF NOT EXISTS idx_fv_media_sha256 ON fv_media_assets (sha256)
+    `;
+    await sql`
+      CREATE TABLE IF NOT EXISTS fv_messages (
+        id TEXT PRIMARY KEY,
+        shop_id TEXT,
+        channel TEXT NOT NULL,
+        direction TEXT NOT NULL DEFAULT 'outbound',
+        recipient_phone_10 TEXT,
+        recipient_email TEXT,
+        recipient_name TEXT,
+        body TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'sent',
+        provider TEXT,
+        external_id TEXT,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `;
+    await sql`
+      CREATE INDEX IF NOT EXISTS idx_fv_messages_shop ON fv_messages (shop_id, created_at DESC)
+    `;
+    await sql`
+      CREATE INDEX IF NOT EXISTS idx_fv_messages_phone ON fv_messages (recipient_phone_10, created_at DESC)
     `;
     schemaInitialized = true;
   })().catch((err) => {
@@ -575,4 +598,240 @@ export async function verifyNeonOtpChallenge(params: {
   }
   await sql`UPDATE fv_otp_verifications SET verified_at = NOW() WHERE id = ${row.id}`;
   return "ok";
+}
+
+export interface NeonSavedMessage {
+  id: string;
+  shopId?: string;
+  channel: string;
+  direction: "inbound" | "outbound";
+  recipientPhone10?: string;
+  recipientEmail?: string;
+  recipientName?: string;
+  body: string;
+  status: string;
+  provider?: string;
+  externalId?: string;
+  createdAt: string;
+}
+
+export async function saveNeonMessage(params: {
+  id: string;
+  shopId?: string;
+  channel: string;
+  direction: "inbound" | "outbound";
+  recipientPhone10?: string;
+  recipientEmail?: string;
+  recipientName?: string;
+  body: string;
+  status: string;
+  provider?: string;
+  externalId?: string;
+}): Promise<void> {
+  if (!isNeonConfigured()) return;
+  await ensureNeonSchema();
+  const sql = getSql();
+  const cleanPhone = params.recipientPhone10
+    ? params.recipientPhone10.replace(/\D/g, "").slice(-10) || null
+    : null;
+  await sql`
+    INSERT INTO fv_messages (
+      id, shop_id, channel, direction, recipient_phone_10, recipient_email,
+      recipient_name, body, status, provider, external_id
+    )
+    VALUES (
+      ${params.id},
+      ${params.shopId || null},
+      ${params.channel},
+      ${params.direction},
+      ${cleanPhone},
+      ${params.recipientEmail ? params.recipientEmail.trim().toLowerCase() : null},
+      ${params.recipientName || null},
+      ${params.body.slice(0, 4000)},
+      ${params.status},
+      ${params.provider || null},
+      ${params.externalId || null}
+    )
+  `;
+}
+
+export async function listNeonMessages(params: {
+  shopId?: string;
+  phone10?: string;
+  limit?: number;
+}): Promise<NeonSavedMessage[]> {
+  if (!isNeonConfigured()) return [];
+  await ensureNeonSchema();
+  const sql = getSql();
+  const lim = Math.min(200, Math.max(1, params.limit ?? 50));
+  const rows = params.shopId
+    ? await sql`
+        SELECT id, shop_id, channel, direction, recipient_phone_10, recipient_email,
+               recipient_name, body, status, provider, external_id, created_at
+        FROM fv_messages
+        WHERE shop_id = ${params.shopId}
+        ORDER BY created_at DESC
+        LIMIT ${lim}
+      `
+    : params.phone10
+    ? await sql`
+        SELECT id, shop_id, channel, direction, recipient_phone_10, recipient_email,
+               recipient_name, body, status, provider, external_id, created_at
+        FROM fv_messages
+        WHERE recipient_phone_10 = ${params.phone10}
+        ORDER BY created_at DESC
+        LIMIT ${lim}
+      `
+    : await sql`
+        SELECT id, shop_id, channel, direction, recipient_phone_10, recipient_email,
+               recipient_name, body, status, provider, external_id, created_at
+        FROM fv_messages
+        ORDER BY created_at DESC
+        LIMIT ${lim}
+      `;
+  return (rows as Array<Record<string, unknown>>).map((r) => ({
+    id: String(r.id),
+    shopId: r.shop_id ? String(r.shop_id) : undefined,
+    channel: String(r.channel),
+    direction: r.direction === "inbound" ? "inbound" : "outbound",
+    recipientPhone10: r.recipient_phone_10 ? String(r.recipient_phone_10) : undefined,
+    recipientEmail: r.recipient_email ? String(r.recipient_email) : undefined,
+    recipientName: r.recipient_name ? String(r.recipient_name) : undefined,
+    body: String(r.body),
+    status: String(r.status),
+    provider: r.provider ? String(r.provider) : undefined,
+    externalId: r.external_id ? String(r.external_id) : undefined,
+    createdAt: String(r.created_at),
+  }));
+}
+
+export interface NeonCustomerAccountRow {
+  phoneKey: string;
+  phone10: string;
+  fullName: string;
+  email?: string;
+  passwordHash?: string;
+  emailVerified: boolean;
+  phoneVerified: boolean;
+}
+
+export async function findNeonCustomerForLogin(
+  identifier: string
+): Promise<NeonCustomerAccountRow | null> {
+  if (!isNeonConfigured()) return null;
+  await ensureNeonSchema();
+  const sql = getSql();
+  const trimmed = identifier.trim();
+  const isEmail = trimmed.includes("@");
+  const rows = isEmail
+    ? await sql`
+        SELECT phone_10, full_name, email, password_hash, email_verified, phone_verified
+        FROM fv_customers
+        WHERE LOWER(email) = ${trimmed.toLowerCase()}
+        ORDER BY updated_at DESC
+        LIMIT 1
+      `
+    : await sql`
+        SELECT phone_10, full_name, email, password_hash, email_verified, phone_verified
+        FROM fv_customers
+        WHERE phone_10 = ${trimmed.replace(/\D/g, "").slice(-10)}
+        LIMIT 1
+      `;
+  if (!rows || rows.length === 0) return null;
+  const r = rows[0] as Record<string, unknown>;
+  const pk = String(r.phone_10);
+  return {
+    phoneKey: pk,
+    phone10: pk.startsWith("email:") ? "" : pk,
+    fullName: String(r.full_name || "Customer"),
+    email: r.email ? String(r.email) : undefined,
+    passwordHash: r.password_hash ? String(r.password_hash) : undefined,
+    emailVerified: Boolean(r.email_verified),
+    phoneVerified: Boolean(r.phone_verified),
+  };
+}
+
+export async function upsertNeonCustomerWithPassword(params: {
+  phone10?: string;
+  email?: string;
+  fullName: string;
+  passwordHash: string;
+}): Promise<NeonCustomerAccountRow> {
+  await ensureNeonSchema();
+  const sql = getSql();
+  const cleanPhone = params.phone10 ? params.phone10.replace(/\D/g, "").slice(-10) : "";
+  const cleanEmail = params.email ? params.email.trim().toLowerCase() : "";
+  const key = cleanPhone.length === 10 ? cleanPhone : `email:${cleanEmail}`;
+
+  await sql`
+    INSERT INTO fv_customers (
+      phone_10, full_name, email, password_hash, total_orders, updated_at
+    )
+    VALUES (
+      ${key},
+      ${params.fullName.trim() || "Customer"},
+      ${cleanEmail || null},
+      ${params.passwordHash},
+      0,
+      NOW()
+    )
+    ON CONFLICT (phone_10) DO UPDATE SET
+      full_name = EXCLUDED.full_name,
+      email = COALESCE(EXCLUDED.email, fv_customers.email),
+      password_hash = EXCLUDED.password_hash,
+      updated_at = NOW()
+  `;
+
+  return {
+    phoneKey: key,
+    phone10: cleanPhone.length === 10 ? cleanPhone : "",
+    fullName: params.fullName.trim() || "Customer",
+    email: cleanEmail || undefined,
+    passwordHash: params.passwordHash,
+    emailVerified: false,
+    phoneVerified: false,
+  };
+}
+
+export async function updateNeonCustomerPassword(params: {
+  phone10?: string;
+  email?: string;
+  passwordHash: string;
+}): Promise<boolean> {
+  if (!isNeonConfigured()) return false;
+  await ensureNeonSchema();
+  const sql = getSql();
+  const cleanPhone = params.phone10 ? params.phone10.replace(/\D/g, "").slice(-10) : "";
+  const cleanEmail = params.email ? params.email.trim().toLowerCase() : "";
+
+  if (cleanEmail) {
+    const updated = await sql`
+      UPDATE fv_customers
+      SET password_hash = ${params.passwordHash}, email_verified = TRUE, updated_at = NOW()
+      WHERE LOWER(email) = ${cleanEmail}
+      RETURNING phone_10
+    `;
+    if (updated.length > 0) return true;
+  }
+  if (cleanPhone.length === 10) {
+    const updated = await sql`
+      UPDATE fv_customers
+      SET password_hash = ${params.passwordHash}, phone_verified = TRUE, updated_at = NOW()
+      WHERE phone_10 = ${cleanPhone}
+      RETURNING phone_10
+    `;
+    if (updated.length > 0) return true;
+  }
+
+  // Create customer record cleanly if they verified OTP before setting a password
+  const key = cleanPhone.length === 10 ? cleanPhone : cleanEmail ? `email:${cleanEmail}` : "";
+  if (!key) return false;
+  await sql`
+    INSERT INTO fv_customers (phone_10, full_name, email, password_hash, email_verified, phone_verified, total_orders, updated_at)
+    VALUES (${key}, 'Customer', ${cleanEmail || null}, ${params.passwordHash}, ${Boolean(cleanEmail)}, ${cleanPhone.length === 10}, 0, NOW())
+    ON CONFLICT (phone_10) DO UPDATE SET
+      password_hash = EXCLUDED.password_hash,
+      updated_at = NOW()
+  `;
+  return true;
 }

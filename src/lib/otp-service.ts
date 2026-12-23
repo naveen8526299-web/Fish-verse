@@ -7,7 +7,7 @@ import {
 } from "./neon-db";
 
 export type OtpChannel = "email" | "sms" | "whatsapp";
-export type OtpPurpose = "customer_login" | "owner_login" | "owner_signup";
+export type OtpPurpose = "customer_login" | "owner_login" | "owner_signup" | "password_reset";
 
 interface MemoryOtpEntry {
   id: string;
