@@ -85,6 +85,8 @@ import {
 import { OwnerAddItemModal } from "./OwnerAddItemModal";
 import { OtpAuthWidget } from "@/components/auth/OtpAuthWidget";
 import { ForgotPasswordWidget } from "@/components/auth/ForgotPasswordWidget";
+import { ShopLocationPicker, type ShopLocationValue } from "@/components/shared/ShopLocationPicker";
+import { hasValidCoords } from "@/lib/marketplace-types";
 import {
   OwnerPaymentSettingsTab,
   OwnerShopLocationTab,
@@ -203,14 +205,18 @@ export function OwnerPortalClient() {
   const [authCareWhatsapp, setAuthCareWhatsapp] = useState("");
   const [authCareHours, setAuthCareHours] = useState("6:30 AM – 8:30 PM IST");
   const [authSameCarePhone, setAuthSameCarePhone] = useState(true);
-  const [authAddress, setAuthAddress] = useState("");
-  const [authLandmark, setAuthLandmark] = useState("");
-  const [authCity, setAuthCity] = useState("");
-  const [authPincode, setAuthPincode] = useState("");
-  const [authLat, setAuthLat] = useState<number | null>(null);
-  const [authLng, setAuthLng] = useState<number | null>(null);
-  const [authMapsUrl, setAuthMapsUrl] = useState("");
-  const [authLocating, setAuthLocating] = useState(false);
+  const [authLocation, setAuthLocation] = useState<ShopLocationValue>({
+    lat: null,
+    lng: null,
+    locationConfirmed: false,
+    address: "",
+    area: "",
+    landmark: "",
+    city: "",
+    pincode: "",
+    mapsUrl: "",
+  });
+  const [authLocationError, setAuthLocationError] = useState<string | null>(null);
   const [authBusy, setAuthBusy] = useState(false);
 
   const [tab, setTab] = useState<OwnerTab>("today");
@@ -500,6 +506,34 @@ export function OwnerPortalClient() {
 
   const handleAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (authMode === "signup") {
+      if (!authLocation.locationConfirmed || !hasValidCoords(authLocation.lat, authLocation.lng)) {
+        const msg = "Please pin your exact shop location on the map (search your area, tap the map, or use GPS) before submitting.";
+        setAuthLocationError(msg);
+        toast.error(msg);
+        document.getElementById("signup-location-picker")?.scrollIntoView({
+          behavior: "smooth",
+          block: "center",
+        });
+        return;
+      }
+      if (
+        !authLocation.address.trim() ||
+        !authLocation.area.trim() ||
+        !authLocation.city.trim() ||
+        authLocation.pincode.replace(/\D/g, "").length !== 6
+      ) {
+        const msg = "Enter your full shop address, area/locality, city, and valid 6-digit pincode.";
+        setAuthLocationError(msg);
+        toast.error(msg);
+        document.getElementById("signup-location-picker")?.scrollIntoView({
+          behavior: "smooth",
+          block: "center",
+        });
+        return;
+      }
+      setAuthLocationError(null);
+    }
     setAuthBusy(true);
     try {
       const res = await fetch("/api/owner", {
@@ -518,14 +552,15 @@ export function OwnerPortalClient() {
                 customerCarePhone: authCarePhone,
                 customerCareWhatsapp: authSameCarePhone ? authCarePhone : authCareWhatsapp,
                 customerCareHours: authCareHours,
-                address: authAddress.trim(),
-                landmark: authLandmark.trim(),
-                city: authCity.trim(),
-                pincode: authPincode.replace(/\D/g, "").slice(0, 6),
-                ...(authLat !== null && authLng !== null
-                  ? { lat: authLat, lng: authLng }
-                  : {}),
-                mapsUrl: authMapsUrl.trim(),
+                address: authLocation.address.trim(),
+                area: authLocation.area.trim(),
+                landmark: authLocation.landmark.trim(),
+                city: authLocation.city.trim(),
+                pincode: authLocation.pincode.replace(/\D/g, "").slice(0, 6),
+                lat: authLocation.lat,
+                lng: authLocation.lng,
+                locationConfirmed: authLocation.locationConfirmed,
+                mapsUrl: authLocation.mapsUrl.trim(),
               }
         ),
       });
@@ -562,8 +597,12 @@ export function OwnerPortalClient() {
   // AUTH GATE SCREEN
   if (!owner) {
     return (
-      <div className="min-h-screen bg-[#0F2942] flex items-center justify-center p-4">
-        <div className="w-full max-w-md rounded-3xl bg-white p-7 shadow-2xl space-y-6">
+      <div className="min-h-screen bg-[#0F2942] flex items-center justify-center p-4 py-8">
+        <div
+          className={`w-full rounded-3xl bg-white p-5 sm:p-7 shadow-2xl space-y-6 transition-all ${
+            authMode === "signup" ? "max-w-2xl" : "max-w-md"
+          }`}
+        >
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
               <div className="relative h-12 w-12 overflow-hidden rounded-2xl bg-[#031628] ring-1 ring-emerald-400/55 shadow-md">
@@ -680,128 +719,19 @@ export function OwnerPortalClient() {
                       className="w-full min-h-[44px] rounded-lg bg-white px-3 text-base sm:text-xs ring-1 ring-slate-300"
                     />
                   </div>
-                  <div className="space-y-2 rounded-xl bg-sky-50/80 p-3 ring-1 ring-sky-200">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-xs font-extrabold text-[#031628] flex items-center gap-1.5">
-                        <MapPin className="h-4 w-4 text-[#C2410C]" />
-                        Shop Location *
-                      </span>
-                      <button
-                        type="button"
-                        disabled={authLocating}
-                        onClick={() => {
-                          if (!navigator.geolocation) {
-                            toast.error("GPS not supported in this browser. Enter your address or Maps link below.");
-                            return;
-                          }
-                          setAuthLocating(true);
-                          navigator.geolocation.getCurrentPosition(
-                            async (pos) => {
-                              const nextLat = Number(pos.coords.latitude.toFixed(6));
-                              const nextLng = Number(pos.coords.longitude.toFixed(6));
-                              setAuthLat(nextLat);
-                              setAuthLng(nextLng);
-                              setAuthMapsUrl(`https://www.google.com/maps?q=${nextLat},${nextLng}`);
-                              try {
-                                const rev = await fetch(
-                                  `/api/maps?action=reverse&lat=${nextLat}&lng=${nextLng}`
-                                );
-                                if (rev.ok) {
-                                  const d = await rev.json();
-                                  if (d.address && !authAddress) setAuthAddress(String(d.address));
-                                  if (d.city && !authCity) setAuthCity(String(d.city));
-                                  if (d.pincode && !authPincode) {
-                                    setAuthPincode(String(d.pincode).replace(/\D/g, "").slice(0, 6));
-                                  }
-                                }
-                              } catch {
-                                // GPS coordinates are already saved
-                              }
-                              setAuthLocating(false);
-                              toast.success("Shop GPS location detected!");
-                            },
-                            () => {
-                              setAuthLocating(false);
-                              toast.error("Could not detect GPS. Allow location permission or paste your Google Maps link.");
-                            },
-                            { enableHighAccuracy: true, timeout: 10000 }
-                          );
-                        }}
-                        className="inline-flex min-h-[40px] items-center gap-1 rounded-lg bg-[#C2410C] px-3 text-xs font-extrabold text-white cursor-pointer disabled:opacity-60"
-                      >
-                        <MapPin className="h-3.5 w-3.5" />
-                        {authLocating ? "Detecting..." : "Use My Shop GPS"}
-                      </button>
-                    </div>
-                    <input
-                      required
-                      value={authAddress}
-                      onChange={(e) => setAuthAddress(e.target.value)}
-                      placeholder="Full Shop Address / Street / Area *"
-                      className="w-full min-h-[44px] rounded-lg bg-white px-3 text-base sm:text-xs text-[#0F2942] ring-1 ring-slate-300"
-                    />
-                    <div className="grid grid-cols-2 gap-2">
-                      <input
-                        required
-                        value={authCity}
-                        onChange={(e) => setAuthCity(e.target.value)}
-                        placeholder="City *"
-                        className="w-full min-h-[44px] rounded-lg bg-white px-3 text-base sm:text-xs text-[#0F2942] ring-1 ring-slate-300"
-                      />
-                      <input
-                        required
-                        inputMode="numeric"
-                        maxLength={6}
-                        value={authPincode}
-                        onChange={(e) => setAuthPincode(e.target.value.replace(/\D/g, "").slice(0, 6))}
-                        placeholder="6-Digit Pincode *"
-                        className="w-full min-h-[44px] rounded-lg bg-white px-3 text-base sm:text-xs font-mono text-[#0F2942] ring-1 ring-slate-300"
-                      />
-                    </div>
-                    <input
-                      value={authLandmark}
-                      onChange={(e) => setAuthLandmark(e.target.value)}
-                      placeholder="Nearby Landmark (optional)"
-                      className="w-full min-h-[44px] rounded-lg bg-white px-3 text-base sm:text-xs text-[#0F2942] ring-1 ring-slate-300"
-                    />
-                    <input
-                      value={authMapsUrl}
-                      onChange={async (e) => {
-                        const val = e.target.value;
-                        setAuthMapsUrl(val);
-                        const matchAt = val.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/);
-                        const matchQ = val.match(/[?&](?:q|ll|query)=(-?\d+\.\d+),(-?\d+\.\d+)/);
-                        const m = matchAt || matchQ;
-                        if (m) {
-                          setAuthLat(Number(Number(m[1]).toFixed(6)));
-                          setAuthLng(Number(Number(m[2]).toFixed(6)));
-                        } else if (val.includes("maps.app.goo.gl") || val.includes("goo.gl/maps")) {
-                          try {
-                            const r = await fetch(
-                              `/api/maps?action=resolve_link&url=${encodeURIComponent(val.trim())}`
-                            );
-                            const d = await r.json();
-                            if (r.ok && d.ok && typeof d.lat === "number" && typeof d.lng === "number") {
-                              setAuthLat(Number(d.lat.toFixed(6)));
-                              setAuthLng(Number(d.lng.toFixed(6)));
-                              if (d.address && !authAddress) setAuthAddress(String(d.address));
-                              if (d.city && !authCity) setAuthCity(String(d.city));
-                              toast.success("Google Maps link read! Exact shop pin set.");
-                            }
-                          } catch {
-                            // Owner can refine pin after signup
-                          }
-                        }
-                      }}
-                      placeholder="Google Maps Link (optional — supports maps.app.goo.gl)"
-                      className="w-full min-h-[44px] rounded-lg bg-white px-3 text-base sm:text-xs text-[#0F2942] ring-1 ring-slate-300"
-                    />
-                    {authLat !== null && authLng !== null && (
-                      <p className="text-[11px] font-bold text-emerald-800">
-                        ✓ Exact GPS pin captured: {authLat.toFixed(5)}, {authLng.toFixed(5)}
-                      </p>
-                    )}
-                  </div>
+                  <ShopLocationPicker
+                    containerId="signup-location-picker"
+                    value={authLocation}
+                    onChange={(patch) => {
+                      setAuthLocation((prev) => ({ ...prev, ...patch }));
+                      if (patch.locationConfirmed || patch.lat !== undefined) {
+                        setAuthLocationError(null);
+                      }
+                    }}
+                    pinLabel={authShopName.trim() || "Your Fish Shop"}
+                    compact
+                    error={authLocationError}
+                  />
                 </>
               )}
               <input
@@ -1368,6 +1298,14 @@ export function OwnerPortalClient() {
   const saveShopCustomizer = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!myShop) return;
+    if (!hasValidCoords(customDraft.lat ?? myShop.lat, customDraft.lng ?? myShop.lng)) {
+      toast.error("Please pin your exact shop location on the map before saving.");
+      document.getElementById("settings-location-picker")?.scrollIntoView({
+        behavior: "smooth",
+        block: "center",
+      });
+      return;
+    }
     const res = await fetch("/api/marketplace", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -1375,8 +1313,8 @@ export function OwnerPortalClient() {
         action: "update_shop",
         shopId: myShop.id,
         ...customDraft,
-        ...(customDraft.lat !== undefined ? { lat: Number(customDraft.lat) } : {}),
-        ...(customDraft.lng !== undefined ? { lng: Number(customDraft.lng) } : {}),
+        lat: Number(customDraft.lat ?? myShop.lat),
+        lng: Number(customDraft.lng ?? myShop.lng),
       }),
     });
     const data = await res.json().catch(() => ({}));

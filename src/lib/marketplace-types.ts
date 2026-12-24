@@ -190,6 +190,7 @@ export interface MarketplaceShop {
   specialistType: SpecialistType;
   coverImage: string;
   address: string;
+  area?: string;
   landmark: string;
   city: string;
   pincode: string;
@@ -641,6 +642,24 @@ export function toWaMeDigits(input: string): string {
   return digits.startsWith("91") ? digits : `91${digits}`;
 }
 
+export function hasValidCoords(lat: unknown, lng: unknown): lat is number {
+  if (lat === null || lat === undefined || lat === "" || lng === null || lng === undefined || lng === "") {
+    return false;
+  }
+  const nLat = Number(lat);
+  const nLng = Number(lng);
+  return (
+    Number.isFinite(nLat) &&
+    Number.isFinite(nLng) &&
+    Math.abs(nLat) > 0.001 &&
+    Math.abs(nLng) > 0.001 &&
+    nLat >= -90 &&
+    nLat <= 90 &&
+    nLng >= -180 &&
+    nLng <= 180
+  );
+}
+
 export function parseGoogleMapsCoords(
   urlOrText: string
 ): { lat: number; lng: number; mapsUrl: string } | null {
@@ -649,9 +668,9 @@ export function parseGoogleMapsCoords(
 
   const patterns = [
     /@(-?\d+\.\d+),(-?\d+\.\d+)/,
-    /[?&](?:q|ll|destination)=(-?\d+\.\d+),(-?\d+\.\d+)/,
+    /[?&](?:q|ll|query|destination|center)=(-?\d+\.\d+)(?:%2C|,)(-?\d+\.\d+)/i,
     /!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/,
-    /^(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)$/,
+    /^\s*(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)\s*$/,
   ];
 
   for (const re of patterns) {
@@ -662,7 +681,7 @@ export function parseGoogleMapsCoords(
       if (Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180) {
         const mapsUrl = text.startsWith("http")
           ? text
-          : `https://maps.google.com/?q=${lat.toFixed(6)},${lng.toFixed(6)}`;
+          : `https://www.google.com/maps?q=${lat.toFixed(6)},${lng.toFixed(6)}`;
         return { lat, lng, mapsUrl };
       }
     }
@@ -711,9 +730,24 @@ export function calculateEtaAndFee(
   userLng: number,
   subtotal = 0
 ) {
+  const coordsAvailable = hasValidCoords(shop.lat, shop.lng) && hasValidCoords(userLat, userLng);
+  if (!coordsAvailable) {
+    const freeMin = shop.freeDeliveryMinBill || 0;
+    const freeDeliveryApplied = freeMin > 0 && subtotal >= freeMin;
+    return {
+      coordsAvailable: false,
+      distanceKm: 0,
+      etaMins: 30,
+      deliveryFee: shop.deliveryEnabled === false ? 0 : freeDeliveryApplied ? 0 : Math.round(shop.deliveryBaseFee || 0),
+      outOfZone: shop.deliveryEnabled === false,
+      freeDeliveryApplied,
+      pickupOnly: shop.deliveryEnabled === false,
+    };
+  }
   const distanceKm = haversineKm(userLat, userLng, shop.lat, shop.lng);
   if (shop.deliveryEnabled === false) {
     return {
+      coordsAvailable: true,
       distanceKm,
       etaMins: 0,
       deliveryFee: 0,
@@ -730,7 +764,7 @@ export function calculateEtaAndFee(
   const deliveryFee = freeDeliveryApplied
     ? 0
     : Math.round(shop.deliveryBaseFee + Math.max(0, distanceKm - 1) * shop.deliveryPerKmFee);
-  return { distanceKm, etaMins, deliveryFee, outOfZone, freeDeliveryApplied, pickupOnly: false };
+  return { coordsAvailable: true, distanceKm, etaMins, deliveryFee, outOfZone, freeDeliveryApplied, pickupOnly: false };
 }
 
 export function recommendProviderForDistance(

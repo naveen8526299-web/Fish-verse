@@ -3,6 +3,9 @@ import { haversineKm, parseGoogleMapsCoords } from "./marketplace-types";
 export interface MapsSearchSuggestion {
   placeId: string;
   label: string;
+  area?: string;
+  city?: string;
+  pincode?: string;
   fullAddress: string;
   lat?: number;
   lng?: number;
@@ -31,7 +34,9 @@ export async function searchPlacesWithFallback(
       const autoRes = await fetch(
         `https://maps.googleapis.com/maps/api/place/autocomplete/json?input=${encodeURIComponent(
           clean
-        )}&components=country:in&key=${encodeURIComponent(serverKey)}`
+        )}&components=country:in&location=11.01827,76.96777&radius=35000&key=${encodeURIComponent(
+          serverKey
+        )}`
       );
       const autoData = (await autoRes.json()) as {
         status?: string;
@@ -94,9 +99,12 @@ export async function searchPlacesWithFallback(
   }
 
   try {
+    const queryWithBias = /coimbatore|tamil\s*nadu|india/i.test(clean)
+      ? clean
+      : `${clean}, Coimbatore, Tamil Nadu, India`;
     const res = await fetch(
-      `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&q=${encodeURIComponent(
-        `${clean}, India`
+      `https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&countrycodes=in&viewbox=76.75,11.20,77.25,10.85&limit=6&q=${encodeURIComponent(
+        queryWithBias
       )}`,
       { headers: { "User-Agent": "Fisso-Marketplace/1.0" } }
     );
@@ -106,15 +114,37 @@ export async function searchPlacesWithFallback(
         display_name: string;
         lat: string;
         lon: string;
+        address?: {
+          suburb?: string;
+          neighbourhood?: string;
+          quarter?: string;
+          village?: string;
+          town?: string;
+          city_district?: string;
+          city?: string;
+          county?: string;
+          state_district?: string;
+          postcode?: string;
+        };
       }>;
-      const mapped: MapsSearchSuggestion[] = (Array.isArray(data) ? data : []).map((r) => ({
-        placeId: String(r.place_id || r.display_name),
-        label: r.display_name.split(",")[0] || clean,
-        fullAddress: r.display_name,
-        lat: Number(r.lat),
-        lng: Number(r.lon),
-        source: "osm_nominatim",
-      }));
+      const mapped: MapsSearchSuggestion[] = (Array.isArray(data) ? data : []).map((r) => {
+        const a = r.address || {};
+        const area =
+          a.suburb || a.neighbourhood || a.quarter || a.village || a.city_district || "";
+        const city = a.city || a.town || a.state_district || a.county || "";
+        const pincode = (a.postcode || "").replace(/\D/g, "").slice(0, 6);
+        return {
+          placeId: String(r.place_id || r.display_name),
+          label: r.display_name.split(",")[0] || clean,
+          area: area || undefined,
+          city: city || undefined,
+          pincode: pincode.length === 6 ? pincode : undefined,
+          fullAddress: r.display_name,
+          lat: Number(r.lat),
+          lng: Number(r.lon),
+          source: "osm_nominatim",
+        };
+      });
       return { results: mapped, source: "osm_nominatim" };
     }
   } catch {
@@ -127,7 +157,14 @@ export async function searchPlacesWithFallback(
 export async function reverseGeocodeWithFallback(
   lat: number,
   lng: number
-): Promise<{ street: string; city: string; source: "google_geocoding" | "osm_nominatim" } | null> {
+): Promise<{
+  street: string;
+  area?: string;
+  city: string;
+  pincode?: string;
+  fullAddress?: string;
+  source: "google_geocoding" | "osm_nominatim";
+} | null> {
   const { serverKey } = getGoogleMapsKeys();
   if (serverKey) {
     try {
@@ -145,12 +182,23 @@ export async function reverseGeocodeWithFallback(
       };
       const first = data.results?.[0];
       if (data.status === "OK" && first?.formatted_address) {
-        const cityComp = first.address_components?.find((c) =>
-          c.types.includes("locality")
+        const comps = first.address_components || [];
+        const cityComp = comps.find((c) => c.types.includes("locality"));
+        const areaComp = comps.find(
+          (c) =>
+            c.types.includes("sublocality_level_1") ||
+            c.types.includes("sublocality") ||
+            c.types.includes("neighborhood")
         );
+        const pinComp = comps.find((c) => c.types.includes("postal_code"));
+        const routeComp = comps.find((c) => c.types.includes("route"));
+        const pinDigits = (pinComp?.long_name || "").replace(/\D/g, "").slice(0, 6);
         return {
-          street: first.formatted_address,
-          city: cityComp?.long_name || "Chennai",
+          street: routeComp?.long_name || first.formatted_address,
+          area: areaComp?.long_name || undefined,
+          city: cityComp?.long_name || "",
+          pincode: pinDigits.length === 6 ? pinDigits : undefined,
+          fullAddress: first.formatted_address,
           source: "google_geocoding",
         };
       }
@@ -161,7 +209,7 @@ export async function reverseGeocodeWithFallback(
 
   try {
     const res = await fetch(
-      `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}`,
+      `https://nominatim.openstreetmap.org/reverse?format=jsonv2&addressdetails=1&lat=${lat}&lon=${lng}`,
       { headers: { Accept: "application/json", "User-Agent": "Fisso-Marketplace/1.0" } }
     );
     if (!res.ok) return null;
@@ -170,21 +218,34 @@ export async function reverseGeocodeWithFallback(
         road?: string;
         suburb?: string;
         neighbourhood?: string;
+        quarter?: string;
+        village?: string;
+        city_district?: string;
         city?: string;
         town?: string;
         state_district?: string;
+        county?: string;
+        postcode?: string;
       };
       display_name?: string;
     };
+    const a = data.address || {};
+    const area = a.suburb || a.neighbourhood || a.quarter || a.village || a.city_district || "";
     const road =
-      data.address?.road ||
-      data.address?.suburb ||
-      data.address?.neighbourhood ||
+      a.road ||
+      area ||
       data.display_name?.split(",").slice(0, 2).join(", ") ||
-      "Selected Pin";
-    const city =
-      data.address?.city || data.address?.town || data.address?.state_district || "Chennai";
-    return { street: road, city, source: "osm_nominatim" };
+      "";
+    const city = a.city || a.town || a.state_district || a.county || "";
+    const pinDigits = (a.postcode || "").replace(/\D/g, "").slice(0, 6);
+    return {
+      street: road,
+      area: area || undefined,
+      city,
+      pincode: pinDigits.length === 6 ? pinDigits : undefined,
+      fullAddress: data.display_name || road,
+      source: "osm_nominatim",
+    };
   } catch {
     return null;
   }
@@ -266,7 +327,10 @@ export async function resolveGoogleMapsLinkServer(rawInput: string): Promise<{
   mapsUrl: string;
   resolvedUrl: string;
   street?: string;
+  area?: string;
   city?: string;
+  pincode?: string;
+  fullAddress?: string;
 } | {
   ok: false;
   error: string;
@@ -292,7 +356,10 @@ export async function resolveGoogleMapsLinkServer(rawInput: string): Promise<{
       mapsUrl: `https://www.google.com/maps?q=${direct.lat.toFixed(6)},${direct.lng.toFixed(6)}`,
       resolvedUrl: direct.mapsUrl,
       street: rev?.street,
+      area: rev?.area,
       city: rev?.city,
+      pincode: rev?.pincode,
+      fullAddress: rev?.fullAddress,
     };
   }
 

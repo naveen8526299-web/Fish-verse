@@ -1074,7 +1074,8 @@ function normalizeMarketplace(parsed: MarketplaceState): MarketplaceState {
     .map((s) => ({
       ...s,
       landmark: s.landmark ?? "",
-      pincode: s.pincode ?? "641012",
+      area: s.area ?? "",
+      pincode: s.pincode ?? "",
       coverImage: toWebpImageUrl(s.coverImage),
       deliveryEnabled: s.deliveryEnabled ?? true,
       isVerified: s.isVerified ?? false,

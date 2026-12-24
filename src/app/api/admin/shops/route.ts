@@ -2,26 +2,31 @@ import { NextResponse } from "next/server";
 import { ensureAdminSchema, getAdminSql } from "@/lib/admin-db";
 import { requireAdmin, writeAuditLog } from "@/lib/admin-auth";
 import { mutateMarketplace, readMarketplace } from "@/lib/marketplace";
+import { hasValidCoords } from "@/lib/marketplace-types";
 
 async function syncRealShopsIntoOps() {
   const sql = getAdminSql();
   const mp = await readMarketplace();
   for (const s of mp.shops.filter((sh) => !sh.isDemo)) {
     const status = s.status === "rejected" ? "rejected" : s.status === "pending" ? "pending" : "active";
+    const valid = hasValidCoords(s.lat, s.lng);
     await sql`
       INSERT INTO admin_ops_shops (
         id, slug, name, owner_name, owner_phone, area, city, pincode, address,
         lat, lng, status, subscription_status, rating, fssai_number, is_demo, is_online
       ) VALUES (
         ${s.id}, ${s.slug}, ${s.name}, ${s.name}, ${s.phone || ""},
-        ${s.city || "Coimbatore"}, ${s.city || "Coimbatore"}, ${s.pincode || "641012"},
-        ${s.address || ""}, ${Number(s.lat || 11.01827)}, ${Number(s.lng || 76.96777)},
+        ${s.area || ""}, ${s.city || ""}, ${s.pincode || ""},
+        ${s.address || ""}, ${valid ? Number(s.lat) : null}, ${valid ? Number(s.lng) : null},
         ${status}, 'active', ${Number(s.rating || 4.8)}, ${s.fssaiNumber || ""},
         FALSE, ${Boolean(s.isOpen)}
       )
       ON CONFLICT (id) DO UPDATE SET
         name = EXCLUDED.name,
         owner_phone = EXCLUDED.owner_phone,
+        area = EXCLUDED.area,
+        city = EXCLUDED.city,
+        pincode = EXCLUDED.pincode,
         address = EXCLUDED.address,
         lat = EXCLUDED.lat,
         lng = EXCLUDED.lng,
@@ -97,9 +102,17 @@ export async function POST(request: Request) {
 
   const body = (await request.json()) as {
     shopId?: string;
-    action?: "approve" | "reject" | "request_info" | "suspend" | "reactivate" | "add_note" | "pause" | "mark_demo" | "mark_real";
+    action?: "approve" | "reject" | "request_info" | "suspend" | "reactivate" | "add_note" | "pause" | "mark_demo" | "mark_real" | "update_location";
     reason?: string;
     note?: string;
+    lat?: number;
+    lng?: number;
+    address?: string;
+    area?: string;
+    landmark?: string;
+    city?: string;
+    pincode?: string;
+    mapsUrl?: string;
   };
 
   const shopId = String(body.shopId || "").trim();
@@ -113,6 +126,72 @@ export async function POST(request: Request) {
   const prevRows = await sql`SELECT * FROM admin_ops_shops WHERE id = ${shopId} LIMIT 1`;
   const prev = prevRows[0] || null;
   if (!prev) return NextResponse.json({ error: "Shop not found." }, { status: 404 });
+
+  if (action === "update_location") {
+    if (!hasValidCoords(body.lat, body.lng)) {
+      return NextResponse.json(
+        { error: "Valid shop latitude and longitude are required." },
+        { status: 400 }
+      );
+    }
+    const nextLat = Number(Number(body.lat).toFixed(6));
+    const nextLng = Number(Number(body.lng).toFixed(6));
+    const nextAddress = String(body.address ?? prev.address ?? "").trim();
+    const nextArea = String(body.area ?? prev.area ?? "").trim();
+    const nextLandmark = String(body.landmark ?? "").trim();
+    const nextCity = String(body.city ?? prev.city ?? "").trim();
+    const nextPincode = String(body.pincode ?? prev.pincode ?? "").replace(/\D/g, "").slice(0, 6);
+    const nextMapsUrl =
+      String(body.mapsUrl || "").trim() || `https://www.google.com/maps?q=${nextLat},${nextLng}`;
+
+    await sql`
+      UPDATE admin_ops_shops
+      SET address = ${nextAddress},
+          area = ${nextArea},
+          city = ${nextCity},
+          pincode = ${nextPincode},
+          lat = ${nextLat},
+          lng = ${nextLng},
+          updated_at = NOW()
+      WHERE id = ${shopId}
+    `;
+
+    await mutateMarketplace((latest) => ({
+      ...latest,
+      shops: latest.shops.map((s) =>
+        s.id !== shopId
+          ? s
+          : {
+              ...s,
+              address: nextAddress || s.address,
+              area: nextArea || s.area,
+              landmark: nextLandmark || s.landmark,
+              city: nextCity || s.city,
+              pincode: nextPincode || s.pincode,
+              lat: nextLat,
+              lng: nextLng,
+              mapsUrl: nextMapsUrl,
+            }
+      ),
+    })).catch(() => {});
+
+    await writeAuditLog({
+      actorUserId: auth.user.id,
+      actorEmail: auth.user.email,
+      actorRole: auth.user.role,
+      action: "shop_update_location",
+      resource: "shops",
+      entityId: shopId,
+      oldValue: { lat: prev.lat, lng: prev.lng, area: prev.area, pincode: prev.pincode },
+      newValue: { lat: nextLat, lng: nextLng, area: nextArea, pincode: nextPincode },
+      reason: reason || "Admin updated shop pin & address",
+      ipAddress: auth.ip,
+      userAgent: auth.userAgent,
+    });
+
+    const updated = await sql`SELECT * FROM admin_ops_shops WHERE id = ${shopId} LIMIT 1`;
+    return NextResponse.json({ ok: true, shop: updated[0] });
+  }
 
   if (action === "add_note") {
     const noteText = String(body.note || reason).trim();

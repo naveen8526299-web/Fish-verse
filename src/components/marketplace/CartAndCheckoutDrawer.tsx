@@ -315,10 +315,10 @@ export function CartAndCheckoutDrawer({
 
   const baseEta =
     effectiveOrderType === "Pickup"
-      ? { distanceKm: 0, etaMins: 15, deliveryFee: 0, outOfZone: false, freeDeliveryApplied: true, pickupOnly: isPickupOnlyShop }
+      ? { coordsAvailable: true, distanceKm: 0, etaMins: 15, deliveryFee: 0, outOfZone: false, freeDeliveryApplied: true, pickupOnly: isPickupOnlyShop }
       : shop
       ? calculateEtaAndFee(shop, pinLat, pinLng, subtotal)
-      : { distanceKm: 2.5, etaMins: 28, deliveryFee: 35, outOfZone: false, freeDeliveryApplied: false, pickupOnly: false };
+      : { coordsAvailable: false, distanceKm: 2.5, etaMins: 28, deliveryFee: 35, outOfZone: false, freeDeliveryApplied: false, pickupOnly: false };
 
   const matchedOverride =
     effectiveOrderType === "Delivery" &&
@@ -1636,7 +1636,12 @@ export function CartAndCheckoutDrawer({
                     <div className="flex justify-between text-slate-600">
                       <span>
                         Delivery Fee (
-                        {effectiveOrderType === "Pickup" ? "Pickup" : `${etaInfo.distanceKm} km`})
+                        {effectiveOrderType === "Pickup"
+                          ? "Pickup"
+                          : etaInfo.coordsAvailable
+                          ? `${etaInfo.distanceKm} km`
+                          : shop?.area || shop?.city || "Address"}
+                        )
                       </span>
                       <span className="font-mono text-[#15803D] font-semibold">
                         {effectiveDelivery === 0 ? "FREE" : `₹${effectiveDelivery}`}

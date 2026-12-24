@@ -13,6 +13,8 @@ import {
   Sparkles,
 } from "lucide-react";
 import type { OtpChannel, OtpPurpose } from "@/lib/otp-service";
+import { ShopLocationPicker, type ShopLocationValue } from "@/components/shared/ShopLocationPicker";
+import { hasValidCoords } from "@/lib/marketplace-types";
 
 export interface OtpVerifySuccessPayload {
   customer?: {
@@ -59,7 +61,18 @@ export function OtpAuthWidget({
   const [destination, setDestination] = useState(defaultDestination);
   const [name, setName] = useState("");
   const [shopName, setShopName] = useState("");
-  const [city, setCity] = useState("Chennai");
+  const [shopLocation, setShopLocation] = useState<ShopLocationValue>({
+    lat: null,
+    lng: null,
+    locationConfirmed: false,
+    address: "",
+    area: "",
+    landmark: "",
+    city: "",
+    pincode: "",
+    mapsUrl: "",
+  });
+  const [locationErr, setLocationErr] = useState<string | null>(null);
   const [extraEmail, setExtraEmail] = useState("");
   const [extraPhone, setExtraPhone] = useState("");
   const [password, setPassword] = useState("");
@@ -86,9 +99,29 @@ export function OtpAuthWidget({
   const sendOtp = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     setErrorMsg(null);
-    if (showShopFields && (name.trim().length < 2 || shopName.trim().length < 2)) {
-      setErrorMsg("Enter your Owner Name and Fish Shop Name first.");
-      return;
+    if (showShopFields) {
+      if (name.trim().length < 2 || shopName.trim().length < 2) {
+        setErrorMsg("Enter your Owner Name and Fish Shop Name first.");
+        return;
+      }
+      if (!shopLocation.locationConfirmed || !hasValidCoords(shopLocation.lat, shopLocation.lng)) {
+        const msg = "Please pin your exact shop location on the map before continuing.";
+        setLocationErr(msg);
+        setErrorMsg(msg);
+        return;
+      }
+      if (
+        !shopLocation.address.trim() ||
+        !shopLocation.area.trim() ||
+        !shopLocation.city.trim() ||
+        shopLocation.pincode.replace(/\D/g, "").length !== 6
+      ) {
+        const msg = "Enter your shop street address, area/locality, city, and 6-digit pincode.";
+        setLocationErr(msg);
+        setErrorMsg(msg);
+        return;
+      }
+      setLocationErr(null);
     }
     setBusy(true);
     try {
@@ -138,7 +171,19 @@ export function OtpAuthWidget({
           code: otpCode,
           name: name.trim() || undefined,
           shopName: shopName.trim() || undefined,
-          city: city.trim() || undefined,
+          ...(showShopFields
+            ? {
+                address: shopLocation.address.trim(),
+                area: shopLocation.area.trim(),
+                landmark: shopLocation.landmark.trim(),
+                city: shopLocation.city.trim(),
+                pincode: shopLocation.pincode.replace(/\D/g, "").slice(0, 6),
+                lat: shopLocation.lat,
+                lng: shopLocation.lng,
+                locationConfirmed: shopLocation.locationConfirmed,
+                mapsUrl: shopLocation.mapsUrl.trim(),
+              }
+            : {}),
           email: extraEmail.trim() || undefined,
           phone: extraPhone.trim() || undefined,
           password: password.trim() || undefined,
@@ -226,46 +271,52 @@ export function OtpAuthWidget({
       {step === "enter" ? (
         <form onSubmit={sendOtp} className="space-y-3">
           {showShopFields && (
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div>
-                <label className={labelCls}>Owner Full Name *</label>
-                <input
-                  required
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="Karthik"
-                  className={inputCls}
-                />
+            <div className="space-y-3">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label className={labelCls}>Owner Full Name *</label>
+                  <input
+                    required
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder="Karthik"
+                    className={inputCls}
+                  />
+                </div>
+                <div>
+                  <label className={labelCls}>Fish Shop Name *</label>
+                  <input
+                    required
+                    value={shopName}
+                    onChange={(e) => setShopName(e.target.value)}
+                    placeholder="Fresh Catch Fish Shop"
+                    className={inputCls}
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className={labelCls}>Password (optional with OTP)</label>
+                  <input
+                    type="password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Min 6 characters"
+                    className={inputCls}
+                  />
+                </div>
               </div>
-              <div>
-                <label className={labelCls}>Fish Shop Name *</label>
-                <input
-                  required
-                  value={shopName}
-                  onChange={(e) => setShopName(e.target.value)}
-                  placeholder="Marina Fresh Catch"
-                  className={inputCls}
-                />
-              </div>
-              <div>
-                <label className={labelCls}>City</label>
-                <input
-                  value={city}
-                  onChange={(e) => setCity(e.target.value)}
-                  placeholder="Chennai"
-                  className={inputCls}
-                />
-              </div>
-              <div>
-                <label className={labelCls}>Password (optional with OTP)</label>
-                <input
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Min 6 characters"
-                  className={inputCls}
-                />
-              </div>
+              <ShopLocationPicker
+                theme={isDark ? "dark" : "light"}
+                compact
+                pinLabel={shopName.trim() || "Your Fish Shop"}
+                value={shopLocation}
+                error={locationErr}
+                onChange={(patch) => {
+                  setShopLocation((prev) => ({ ...prev, ...patch }));
+                  if (patch.locationConfirmed || patch.lat !== undefined) {
+                    setLocationErr(null);
+                  }
+                }}
+              />
             </div>
           )}
 

@@ -108,7 +108,7 @@ async function reverseGeocode(lat: number, lng: number): Promise<{ street: strin
       result?: { street?: string; city?: string } | null;
     };
     if (data.result?.street) {
-      return { street: data.result.street, city: data.result.city || "Chennai" };
+      return { street: data.result.street, city: data.result.city || "" };
     }
     return null;
   } catch {
@@ -700,7 +700,7 @@ export function LocationPickerModal({
           {/* Preset Neighborhoods */}
           <div>
             <p className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">
-              Quick Chennai Catch Zones
+              Quick Coimbatore Catch Zones
             </p>
             <div className="grid gap-2 sm:grid-cols-2">
               {filteredPresets.map((preset) => {

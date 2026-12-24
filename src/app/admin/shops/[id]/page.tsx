@@ -5,7 +5,9 @@ import Link from "next/link";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { DemoTag, ReasonConfirmModal, StatusPill } from "@/components/admin/AdminBadges";
 import { hasPerm } from "@/lib/admin-types";
-import { ArrowLeft, FileText, CheckCircle2 } from "lucide-react";
+import { hasValidCoords } from "@/lib/marketplace-types";
+import { ShopLocationPicker, type ShopLocationValue } from "@/components/shared/ShopLocationPicker";
+import { ArrowLeft, FileText, CheckCircle2, MapPin } from "lucide-react";
 import { toast } from "sonner";
 
 interface ShopDetail {
@@ -14,8 +16,12 @@ interface ShopDetail {
   owner_name: string;
   owner_phone: string;
   area: string;
+  city?: string;
   pincode: string;
   address: string;
+  landmark?: string;
+  lat?: number | null;
+  lng?: number | null;
   fssai_number: string;
   status: string;
   subscription_status: string;
@@ -33,6 +39,19 @@ export default function AdminShopDetailPage({
   const [shop, setShop] = useState<ShopDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [noteText, setNoteText] = useState("");
+  const [savingLocation, setSavingLocation] = useState(false);
+  const [locationDraft, setLocationDraft] = useState<ShopLocationValue>({
+    lat: null,
+    lng: null,
+    locationConfirmed: false,
+    address: "",
+    area: "",
+    landmark: "",
+    city: "",
+    pincode: "",
+    mapsUrl: "",
+  });
+  const [locationHydratedId, setLocationHydratedId] = useState<string | null>(null);
   const [pendingAction, setPendingAction] = useState<{
     action: "approve" | "reject" | "request_info" | "suspend" | "reactivate";
     title: string;
@@ -45,12 +64,63 @@ export default function AdminShopDetailPage({
       const res = await fetch(`/api/admin/shops?id=${encodeURIComponent(id)}`, { cache: "no-store" });
       if (res.ok) {
         const d = await res.json();
-        setShop(d.shop || null);
+        const s: ShopDetail | null = d.shop || null;
+        setShop(s);
+        if (s && locationHydratedId !== s.id) {
+          const valid = hasValidCoords(s.lat, s.lng);
+          setLocationDraft({
+            lat: valid ? Number(s.lat) : null,
+            lng: valid ? Number(s.lng) : null,
+            locationConfirmed: valid,
+            address: s.address || "",
+            area: s.area || "",
+            landmark: s.landmark || "",
+            city: s.city || "",
+            pincode: s.pincode || "",
+            mapsUrl: valid ? `https://www.google.com/maps?q=${Number(s.lat)},${Number(s.lng)}` : "",
+          });
+          setLocationHydratedId(s.id);
+        }
       }
     } finally {
       setLoading(false);
     }
-  }, [id]);
+  }, [id, locationHydratedId]);
+
+  const saveLocation = async () => {
+    if (!locationDraft.locationConfirmed || !hasValidCoords(locationDraft.lat, locationDraft.lng)) {
+      toast.error("Pin the shop's exact location before saving.");
+      return;
+    }
+    setSavingLocation(true);
+    try {
+      const res = await fetch("/api/admin/shops", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          shopId: id,
+          action: "update_location",
+          lat: locationDraft.lat,
+          lng: locationDraft.lng,
+          address: locationDraft.address.trim(),
+          area: locationDraft.area.trim(),
+          landmark: locationDraft.landmark.trim(),
+          city: locationDraft.city.trim(),
+          pincode: locationDraft.pincode.replace(/\D/g, "").slice(0, 6),
+          mapsUrl: locationDraft.mapsUrl.trim(),
+        }),
+      });
+      const d = (await res.json()) as { error?: string; shop?: ShopDetail };
+      if (!res.ok) {
+        toast.error(d.error || "Could not update shop location.");
+        return;
+      }
+      if (d.shop) setShop(d.shop);
+      toast.success("Shop location updated & synced to storefront.");
+    } finally {
+      setSavingLocation(false);
+    }
+  };
 
   useEffect(() => {
     void load();
@@ -170,6 +240,31 @@ export default function AdminShopDetailPage({
                       )}
                     </div>
                   )}
+                </div>
+
+                {/* Shop Location Editor */}
+                <div className="rounded-2xl bg-[#0A1929] p-5 ring-1 ring-white/10 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                      <MapPin className="h-4 w-4 text-orange-400" /> Shop Location &amp; Map Pin
+                    </h3>
+                    {canUpdate && (
+                      <button
+                        type="button"
+                        disabled={savingLocation}
+                        onClick={() => void saveLocation()}
+                        className="min-h-[42px] rounded-xl bg-emerald-600 px-4 text-xs font-extrabold text-white hover:bg-emerald-500 disabled:opacity-60 cursor-pointer"
+                      >
+                        {savingLocation ? "Saving..." : "Save Shop Location"}
+                      </button>
+                    )}
+                  </div>
+                  <ShopLocationPicker
+                    theme="dark"
+                    value={locationDraft}
+                    onChange={(patch) => setLocationDraft((prev) => ({ ...prev, ...patch }))}
+                    pinLabel={shop.name}
+                  />
                 </div>
 
                 <div className="grid gap-6 lg:grid-cols-2">

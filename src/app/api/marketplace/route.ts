@@ -2245,6 +2245,7 @@ export async function PATCH(request: Request) {
             tagline: str("tagline", s.tagline),
             coverImage: str("coverImage", s.coverImage),
             address: str("address", s.address),
+            area: str("area", s.area || ""),
             landmark: str("landmark", s.landmark),
             city: str("city", s.city),
             pincode: str("pincode", s.pincode),

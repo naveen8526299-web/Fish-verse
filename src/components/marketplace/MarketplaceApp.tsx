@@ -293,7 +293,14 @@ export function MarketplaceApp({
       const toRemove: string[] = [];
       for (let i = 0; i < window.localStorage.length; i++) {
         const k = window.localStorage.key(i);
-        if (k && k.startsWith("fv_")) toRemove.push(k);
+        if (!k) continue;
+        const val = window.localStorage.getItem(k) || "";
+        if (
+          k.startsWith("fv_") ||
+          /location|shop_loc|partner_loc/i.test(k) && /gandhipuram|11\.0168|76\.9688|11\.01827|76\.96777/i.test(val)
+        ) {
+          toRemove.push(k);
+        }
       }
       toRemove.forEach((k) => window.localStorage.removeItem(k));
     } catch {
@@ -381,7 +388,7 @@ export function MarketplaceApp({
             const d = (await rev.json()) as { result?: { street?: string; city?: string } };
             if (d.result?.street) {
               label = d.result.street.split(",")[0]?.trim() || d.result.city || "Current Location";
-              street = `${d.result.street}, ${d.result.city || "Chennai"}`;
+              street = `${d.result.street}${d.result.city ? `, ${d.result.city}` : ""}`;
             }
           }
         } catch {
@@ -645,7 +652,10 @@ export function MarketplaceApp({
       // Always sort OPEN shops first, followed by CLOSED shops at the bottom
       if (a.avail.isOpen !== b.avail.isOpen) return a.avail.isOpen ? -1 : 1;
       if (shopFilter === "Fastest Delivery") return a.etaMins - b.etaMins;
-      if (locationSortByNearest) return a.distanceKm - b.distanceKm;
+      if (locationSortByNearest) {
+        if (a.coordsAvailable !== b.coordsAvailable) return a.coordsAvailable ? -1 : 1;
+        if (a.coordsAvailable && b.coordsAvailable) return a.distanceKm - b.distanceKm;
+      }
       return b.shop.rating - a.shop.rating;
     });
 
@@ -1242,7 +1252,7 @@ export function MarketplaceApp({
               </div>
             ) : (
               <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-                {filteredShops.map(({ shop, avail, distanceKm, etaMins, outOfZone, shopOffer }, idx) => {
+                {filteredShops.map(({ shop, avail, coordsAvailable, distanceKm, etaMins, outOfZone, shopOffer }, idx) => {
                   const canDeliver = shop.deliveryEnabled !== false;
                   const isLcpShop = idx < 4;
                   const isShopClosed = !avail.isOpen;
@@ -1344,12 +1354,16 @@ export function MarketplaceApp({
                               <>
                                 {outOfZone && <AlertTriangle className="h-3.5 w-3.5 text-rose-600" />}
                                 <span>
-                                  {t.expressDelivery} • {etaMins} mins • {distanceKm} km
+                                  {coordsAvailable
+                                    ? `${t.expressDelivery} • ${etaMins} mins • ${distanceKm} km`
+                                    : `${t.expressDelivery} • ${shop.area || shop.city || shop.address}`}
                                 </span>
                               </>
                             ) : (
                               <span className="text-[#C2410C] font-bold">
-                                {t.pickupOnly} • {distanceKm} km
+                                {coordsAvailable
+                                  ? `${t.pickupOnly} • ${distanceKm} km`
+                                  : `${t.pickupOnly} • ${shop.area || shop.city || shop.address}`}
                               </span>
                             )}
                           </p>

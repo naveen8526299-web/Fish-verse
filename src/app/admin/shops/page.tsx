@@ -7,6 +7,7 @@ import { AdminDataTable } from "@/components/admin/AdminDataTable";
 import { DemoTag, StatusPill } from "@/components/admin/AdminBadges";
 import { AdminLeafletMap } from "@/components/admin/AdminLeafletMap";
 import { downloadCsv, hasPerm } from "@/lib/admin-types";
+import { hasValidCoords } from "@/lib/marketplace-types";
 import { Map, Table2, Star, ExternalLink } from "lucide-react";
 
 interface ShopRow {
@@ -116,23 +117,25 @@ export default function AdminShopsPage() {
           {viewMode === "map" ? (
             <div className="rounded-2xl bg-[#0A1929] p-4 ring-1 ring-white/10 space-y-2">
               <p className="text-xs text-slate-400">
-                Centered on Gandhipuram, Coimbatore (11.01827, 76.96777) • {items.length} shops pinned
+                Viewport centered on Coimbatore • {items.filter((s) => hasValidCoords(s.lat, s.lng)).length} shops with verified pins
               </p>
               <AdminLeafletMap
                 height={440}
-                markers={items.map((s) => ({
-                  id: s.id,
-                  lat: Number(s.lat || 11.01827),
-                  lng: Number(s.lng || 76.96777),
-                  label: s.name,
-                  sublabel: `${s.area} • ${s.status.toUpperCase()}`,
-                  color:
-                    s.status === "active"
-                      ? "emerald"
-                      : s.status === "pending"
-                      ? "amber"
-                      : "rose",
-                }))}
+                markers={items
+                  .filter((s) => hasValidCoords(s.lat, s.lng))
+                  .map((s) => ({
+                    id: s.id,
+                    lat: Number(s.lat),
+                    lng: Number(s.lng),
+                    label: s.name,
+                    sublabel: `${s.area || "Location set"} • ${s.status.toUpperCase()}`,
+                    color:
+                      s.status === "active"
+                        ? "emerald"
+                        : s.status === "pending"
+                        ? "amber"
+                        : "rose",
+                  }))}
               />
             </div>
           ) : (

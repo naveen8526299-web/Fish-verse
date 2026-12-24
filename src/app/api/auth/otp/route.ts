@@ -6,7 +6,6 @@ import {
   getCustomerSession,
 } from "@/lib/customer-session";
 import {
-  DEFAULT_LOCATION,
   extractIndian10Digits,
   hashPassword,
   MarketplaceShop,
@@ -15,6 +14,7 @@ import {
   readMarketplace,
   StaffRole,
 } from "@/lib/marketplace";
+import { hasValidCoords } from "@/lib/marketplace-types";
 import { upsertVerifiedCustomerAccount } from "@/lib/neon-db";
 import {
   getOtpProviderStatus,
@@ -318,7 +318,11 @@ export async function POST(request: Request) {
       if (purpose === "owner_signup") {
         const ownerName = String(body.name || "").trim();
         const shopName = String(body.shopName || "").trim();
-        const city = String(body.city || DEFAULT_LOCATION.city).trim() || DEFAULT_LOCATION.city;
+        const city = String(body.city || "").trim();
+        const shopAddress = String(body.address || "").trim();
+        const shopArea = String(body.area || "").trim();
+        const shopLandmark = String(body.landmark || "").trim();
+        const shopPincode = String(body.pincode || "").replace(/\D/g, "").slice(0, 6);
         const phoneInput = String(body.phone || (channel !== "email" ? destination : ""));
         const emailInput =
           channel === "email"
@@ -332,7 +336,21 @@ export async function POST(request: Request) {
             { status: 400 }
           );
         }
+        if (body.locationConfirmed === false || !hasValidCoords(body.lat, body.lng)) {
+          return NextResponse.json(
+            { error: "Please pin your exact shop location on the map before finishing registration." },
+            { status: 400 }
+          );
+        }
+        if (!shopAddress || !shopArea || !city || shopPincode.length !== 6) {
+          return NextResponse.json(
+            { error: "Shop address, area/locality, city, and 6-digit pincode are required." },
+            { status: 400 }
+          );
+        }
 
+        const shopLat = Number(Number(body.lat).toFixed(6));
+        const shopLng = Number(Number(body.lng).toFixed(6));
         const shopId = crypto.randomUUID();
         const ownerId = crypto.randomUUID();
         const slug =
@@ -340,7 +358,7 @@ export async function POST(request: Request) {
             .toLowerCase()
             .replace(/[^a-z0-9]+/g, "-")
             .replace(/^-|-$/g, "") || `shop-${Date.now()}`;
-        const phone10 = extractIndian10Digits(phoneInput) || "9840012345";
+        const phone10 = extractIndian10Digits(phoneInput) || "";
 
         const newShop: MarketplaceShop = {
           id: shopId,
@@ -350,42 +368,18 @@ export async function POST(request: Request) {
           specialty: "Dam Fish • Sea Fish • Hygienic Cut",
           specialistType: "both",
           coverImage: "/images/seer-fish.webp",
-          address: String(body.address || "").trim() || DEFAULT_LOCATION.areaLabel,
-          landmark: String(body.landmark || "").trim(),
+          address: shopAddress,
+          area: shopArea,
+          landmark: shopLandmark,
           city,
-          pincode:
-            String(body.pincode || "").replace(/\D/g, "").slice(0, 6).length === 6
-              ? String(body.pincode || "").replace(/\D/g, "").slice(0, 6)
-              : DEFAULT_LOCATION.pincode,
-          lat:
-            body.lat !== undefined &&
-            body.lat !== "" &&
-            Number.isFinite(Number(body.lat)) &&
-            Number(body.lat) >= -90 &&
-            Number(body.lat) <= 90
-              ? Number(Number(body.lat).toFixed(6))
-              : DEFAULT_LOCATION.lat,
-          lng:
-            body.lng !== undefined &&
-            body.lng !== "" &&
-            Number.isFinite(Number(body.lng)) &&
-            Number(body.lng) >= -180 &&
-            Number(body.lng) <= 180
-              ? Number(Number(body.lng).toFixed(6))
-              : DEFAULT_LOCATION.lng,
+          pincode: shopPincode,
+          lat: shopLat,
+          lng: shopLng,
           mapsUrl:
             String(body.mapsUrl || "").trim() ||
-            `https://www.google.com/maps?q=${
-              body.lat !== undefined && Number.isFinite(Number(body.lat))
-                ? Number(Number(body.lat).toFixed(6))
-                : DEFAULT_LOCATION.lat
-            },${
-              body.lng !== undefined && Number.isFinite(Number(body.lng))
-                ? Number(Number(body.lng).toFixed(6))
-                : DEFAULT_LOCATION.lng
-            }`,
-          phone: `+91 ${phone10.slice(0, 5)} ${phone10.slice(5)}`,
-          whatsapp: `91${phone10}`,
+            `https://www.google.com/maps?q=${shopLat},${shopLng}`,
+          phone: phone10 ? `+91 ${phone10.slice(0, 5)} ${phone10.slice(5)}` : "",
+          whatsapp: phone10 ? `91${phone10}` : "",
           fssaiNumber: "",
           upiId: `${slug}@okicici`,
           upiPayeeName: shopName,

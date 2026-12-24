@@ -1,7 +1,6 @@
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import {
-  DEFAULT_LOCATION,
   hashPassword,
   MarketplaceShop,
   mutateMarketplace,
@@ -9,6 +8,7 @@ import {
   StaffMember,
   verifyPassword,
 } from "@/lib/marketplace";
+import { hasValidCoords } from "@/lib/marketplace-types";
 import {
   attachOwnerSessionCookie,
   getAuthenticatedOwner,
@@ -249,26 +249,31 @@ export async function POST(request: Request) {
 
       const rawLat = Number(body.lat);
       const rawLng = Number(body.lng);
-      const hasValidCoords =
-        body.lat !== undefined &&
-        body.lat !== null &&
-        body.lat !== "" &&
-        body.lng !== undefined &&
-        body.lng !== null &&
-        body.lng !== "" &&
-        Number.isFinite(rawLat) &&
-        Number.isFinite(rawLng) &&
-        rawLat >= -90 &&
-        rawLat <= 90 &&
-        rawLng >= -180 &&
-        rawLng <= 180;
-      const shopLat = hasValidCoords ? Number(rawLat.toFixed(6)) : DEFAULT_LOCATION.lat;
-      const shopLng = hasValidCoords ? Number(rawLng.toFixed(6)) : DEFAULT_LOCATION.lng;
-      const shopAddress = String(body.address || "").trim() || DEFAULT_LOCATION.areaLabel;
+      if (body.locationConfirmed === false || !hasValidCoords(body.lat, body.lng)) {
+        return NextResponse.json(
+          { error: "Please pin your exact shop location on the map (area search, tap map, or GPS) before registering." },
+          { status: 400 }
+        );
+      }
+      const shopLat = Number(rawLat.toFixed(6));
+      const shopLng = Number(rawLng.toFixed(6));
+      const shopAddress = String(body.address || "").trim();
+      const shopArea = String(body.area || "").trim();
       const shopLandmark = String(body.landmark || "").trim();
-      const shopCity = String(body.city || "").trim() || DEFAULT_LOCATION.city;
-      const rawPincode = String(body.pincode || "").replace(/\D/g, "").slice(0, 6);
-      const shopPincode = rawPincode.length === 6 ? rawPincode : DEFAULT_LOCATION.pincode;
+      const shopCity = String(body.city || "").trim();
+      const shopPincode = String(body.pincode || "").replace(/\D/g, "").slice(0, 6);
+      if (!shopAddress) {
+        return NextResponse.json({ error: "Shop door no. and street address are required." }, { status: 400 });
+      }
+      if (!shopArea) {
+        return NextResponse.json({ error: "Shop area / locality is required." }, { status: 400 });
+      }
+      if (!shopCity) {
+        return NextResponse.json({ error: "Shop city is required." }, { status: 400 });
+      }
+      if (shopPincode.length !== 6) {
+        return NextResponse.json({ error: "Please enter a valid 6-digit shop pincode." }, { status: 400 });
+      }
       const submittedMapsUrl = String(body.mapsUrl || "").trim();
       const shopMapsUrl =
         submittedMapsUrl || `https://www.google.com/maps?q=${shopLat},${shopLng}`;
@@ -282,6 +287,7 @@ export async function POST(request: Request) {
         specialistType: "both",
         coverImage: "/images/seer-fish.webp",
         address: shopAddress,
+        area: shopArea,
         landmark: shopLandmark,
         city: shopCity,
         pincode: shopPincode,

@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import {
   DeliveryBooking,
+  hasValidCoords,
   MarketplaceOrder,
   MarketplaceShop,
   PROVIDER_DISPLAY,
@@ -320,8 +321,12 @@ export function LiveTrackingClient({ invoiceNumber }: LiveTrackingClientProps) {
   const sealedPhoto = order.sealedParcelPhotoUrl || booking?.sealedParcelPhotoUrl;
   const providerMeta = booking ? PROVIDER_DISPLAY[booking.provider] : null;
   const routeMapsUrl =
-    shop && order.customerLat && order.customerLng
+    shop &&
+    hasValidCoords(shop.lat, shop.lng) &&
+    hasValidCoords(order.customerLat, order.customerLng)
       ? `https://www.google.com/maps/dir/?api=1&origin=${shop.lat},${shop.lng}&destination=${order.customerLat},${order.customerLng}`
+      : shop && hasValidCoords(shop.lat, shop.lng)
+      ? `https://www.google.com/maps?q=${shop.lat},${shop.lng}`
       : order.customerMapsUrl;
 
   return (

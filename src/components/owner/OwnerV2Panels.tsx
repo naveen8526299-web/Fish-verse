@@ -5,8 +5,6 @@ import { toast } from "sonner";
 import { validateIndianMobileMessage } from "@/lib/phone";
 import {
   MapPin,
-  LocateFixed,
-  Link2,
   Upload,
   CheckCircle2,
   AlertTriangle,
@@ -20,8 +18,6 @@ import {
   CreditCard,
   Banknote,
   Camera,
-  ExternalLink,
-  Loader2,
   Image as ImageIcon,
   Users,
   UserPlus,
@@ -34,13 +30,13 @@ import type {
   StaffMember,
 } from "@/lib/marketplace-types";
 import {
-  parseGoogleMapsCoords,
+  hasValidCoords,
   toWaMeDigits,
 } from "@/lib/marketplace-types";
 import type { AppLang } from "@/lib/i18n";
 import { OWNER_TEXT } from "@/lib/owner-i18n";
 import { compressPhotoToWebp800, uploadCompressedPhoto } from "@/lib/image-compress";
-import { InteractivePinMap } from "@/components/marketplace/InteractivePinMap";
+import { ShopLocationPicker } from "@/components/shared/ShopLocationPicker";
 import { paymentBadgeClasses } from "@/components/marketplace/InvoiceAndBillsModal";
 
 export function OwnerVerifyPaymentsTab({
@@ -455,109 +451,16 @@ export function OwnerShopLocationTab({
   lang?: AppLang;
 }) {
   const t = OWNER_TEXT[lang];
-  const [locating, setLocating] = useState(false);
-  const [locationError, setLocationError] = useState<string | null>(null);
-  const [resolvingLink, setResolvingLink] = useState(false);
-  const [linkError, setLinkError] = useState<string | null>(null);
-  const [linkSuccess, setLinkSuccess] = useState<string | null>(null);
 
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [photoProgress, setPhotoProgress] = useState(0);
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [photoCompressionNote, setPhotoCompressionNote] = useState("");
 
-  const lat = customDraft.lat ?? shop?.lat ?? 11.01827;
-  const lng = customDraft.lng ?? shop?.lng ?? 76.96777;
+  const rawLat = customDraft.lat !== undefined ? customDraft.lat : shop?.lat;
+  const rawLng = customDraft.lng !== undefined ? customDraft.lng : shop?.lng;
+  const hasSavedPin = hasValidCoords(rawLat, rawLng);
   const radiusKm = customDraft.maxDeliveryRadiusKm ?? shop?.maxDeliveryRadiusKm ?? 12;
-  const viewMapsHref = `https://www.google.com/maps?q=${lat},${lng}`;
-
-  const detectGps = () => {
-    setLocationError(null);
-    if (!navigator.geolocation) {
-      setLocationError("Your browser cannot detect GPS. Please drag the map pin below instead.");
-      return;
-    }
-    setLocating(true);
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        const nextLat = Number(pos.coords.latitude.toFixed(6));
-        const nextLng = Number(pos.coords.longitude.toFixed(6));
-        setCustomDraft((c) => ({
-          ...c,
-          lat: nextLat,
-          lng: nextLng,
-          mapsUrl: `https://www.google.com/maps?q=${nextLat},${nextLng}`,
-        }));
-        setLocating(false);
-        toast.success("Detected shop location! Check the pin below and tap Save.");
-      },
-      (err) => {
-        setLocating(false);
-        const denied = err.code === 1;
-        setLocationError(
-          denied
-            ? "Location permission is blocked. Allow location access in your browser settings, OR simply drag the map pin below."
-            : "Could not get GPS signal. Please drag the map pin below to mark your shop."
-        );
-      },
-      { enableHighAccuracy: true, timeout: 10000 }
-    );
-  };
-
-  const handleResolveMapsLink = async () => {
-    const raw = (customDraft.mapsUrl ?? "").trim();
-    setLinkError(null);
-    setLinkSuccess(null);
-    if (!raw) {
-      setLinkError("Paste a Google Maps link first, or drag the map pin below.");
-      return;
-    }
-    const direct = parseGoogleMapsCoords(raw);
-    if (direct) {
-      setCustomDraft((c) => ({
-        ...c,
-        lat: direct.lat,
-        lng: direct.lng,
-        mapsUrl: raw,
-      }));
-      setLinkSuccess(
-        `Location found: ${direct.lat.toFixed(5)}, ${direct.lng.toFixed(5)}. Tap Save below.`
-      );
-      return;
-    }
-    setResolvingLink(true);
-    try {
-      const res = await fetch(
-        `/api/maps?action=resolve_link&url=${encodeURIComponent(raw)}`,
-        { cache: "no-store" }
-      );
-      const data = await res.json();
-      if (!res.ok || !data.ok) {
-        setLinkError(
-          data.error ||
-            "Could not read coordinates from that link. Please drag the map pin below to set your shop location."
-        );
-        return;
-      }
-      setCustomDraft((c) => ({
-        ...c,
-        lat: data.lat,
-        lng: data.lng,
-        mapsUrl: data.resolvedUrl || raw,
-        ...(data.address && !c.address ? { address: data.address } : {}),
-        ...(data.city && !c.city ? { city: data.city } : {}),
-      }));
-      setLinkSuccess(
-        `Link read! Pin moved to ${Number(data.lat).toFixed(5)}, ${Number(data.lng).toFixed(5)}. Tap Save below.`
-      );
-    } catch {
-      setLinkError(
-        "Could not connect to check that link. Please drag the map pin below instead."
-      );
-    } finally {
-      setResolvingLink(false);
-    }
-  };
 
   const handlePhotoUpload = async (file: File) => {
     setPhotoError(null);
@@ -594,127 +497,48 @@ export function OwnerShopLocationTab({
       onSubmit={onSave}
       className="rounded-3xl bg-white p-5 sm:p-8 ring-2 ring-slate-200 shadow-xs space-y-6 max-w-5xl"
     >
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-5">
-        <div>
-          <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#0F2942] flex items-center gap-2.5">
-            <MapPin className="h-6 w-6 text-[#C2410C]" />
-            Shop Location &amp; Details
-          </h2>
-          <p className="text-base sm:text-lg text-slate-600 mt-1">
-            Set your shop pin so nearby customers can see distance and order from you.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={detectGps}
-          disabled={locating}
-          className="inline-flex min-h-[54px] items-center justify-center gap-2.5 rounded-2xl bg-[#C2410C] px-5 py-3 text-base sm:text-lg font-extrabold text-white shadow-sm hover:bg-[#9A3412] disabled:opacity-60 cursor-pointer"
-        >
-          <LocateFixed className="h-5 w-5" />
-          {locating ? "Finding location..." : t.detectShopLocation}
-        </button>
-      </div>
-
-      {locationError && (
-        <div
-          role="alert"
-          className="rounded-2xl bg-amber-50 p-4 ring-2 ring-amber-300 text-amber-950 text-base sm:text-lg font-bold flex items-start gap-3"
-        >
-          <AlertTriangle className="h-6 w-6 text-amber-700 shrink-0 mt-0.5" />
-          <span>{locationError}</span>
-        </div>
-      )}
-
-      {/* Draggable Map Pin for Shop Coordinates + Radius Circle */}
-      <div className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2 text-base font-bold text-[#0F2942]">
-          <span>Drag the orange pin to your exact shop entrance ({radiusKm} km delivery circle)</span>
-          <a
-            href={viewMapsHref}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex min-h-[48px] items-center gap-2 rounded-xl bg-slate-100 px-4 py-2 text-base font-extrabold text-[#0F2942] ring-1 ring-slate-300 hover:bg-slate-200"
-          >
-            <ExternalLink className="h-4 w-4 text-[#C2410C]" />
-            {t.viewOnGoogleMaps}
-          </a>
-        </div>
-        <InteractivePinMap
-          lat={lat}
-          lng={lng}
-          pinLabel={customDraft.name || shop?.name || "Shop Pin"}
-          radiusKm={radiusKm}
-          heightClass="h-72"
-          onChange={(newLat, newLng) =>
-            setCustomDraft((c) => ({
-              ...c,
-              lat: newLat,
-              lng: newLng,
-              mapsUrl: `https://www.google.com/maps?q=${newLat},${newLng}`,
-            }))
-          }
-        />
-        <p className="font-mono text-base font-bold text-slate-600">
-          Saved Coordinates: {lat.toFixed(5)}, {lng.toFixed(5)}
+      <div className="border-b border-slate-200 pb-5">
+        <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#0F2942] flex items-center gap-2.5">
+          <MapPin className="h-6 w-6 text-[#C2410C]" />
+          Shop Location &amp; Details
+        </h2>
+        <p className="text-base sm:text-lg text-slate-600 mt-1">
+          Set your exact shop pin so nearby customers see accurate distance, delivery fee, and directions.
         </p>
       </div>
 
-      {/* Google Maps Link + Shop Photo Upload */}
+      <ShopLocationPicker
+        containerId="settings-location-picker"
+        pinLabel={customDraft.name || shop?.name || "Shop Pin"}
+        radiusKm={radiusKm}
+        value={{
+          lat: hasSavedPin ? Number(rawLat) : null,
+          lng: hasSavedPin ? Number(rawLng) : null,
+          locationConfirmed: hasSavedPin,
+          address: customDraft.address ?? shop?.address ?? "",
+          area: customDraft.area ?? shop?.area ?? "",
+          landmark: customDraft.landmark ?? shop?.landmark ?? "",
+          city: customDraft.city ?? shop?.city ?? "",
+          pincode: customDraft.pincode ?? shop?.pincode ?? "",
+          mapsUrl: customDraft.mapsUrl ?? shop?.mapsUrl ?? "",
+        }}
+        onChange={(patch) =>
+          setCustomDraft((c) => ({
+            ...c,
+            ...(patch.lat !== undefined ? { lat: patch.lat ?? undefined } : {}),
+            ...(patch.lng !== undefined ? { lng: patch.lng ?? undefined } : {}),
+            ...(patch.address !== undefined ? { address: patch.address } : {}),
+            ...(patch.area !== undefined ? { area: patch.area } : {}),
+            ...(patch.landmark !== undefined ? { landmark: patch.landmark } : {}),
+            ...(patch.city !== undefined ? { city: patch.city } : {}),
+            ...(patch.pincode !== undefined ? { pincode: patch.pincode } : {}),
+            ...(patch.mapsUrl !== undefined ? { mapsUrl: patch.mapsUrl } : {}),
+          }))
+        }
+      />
+
+      {/* Customer Care & Shop Photo */}
       <div className="grid gap-5 lg:grid-cols-2">
-        <div className="rounded-2xl bg-slate-50 p-4 ring-1 ring-slate-200 space-y-3">
-          <label
-            htmlFor="shop-maps-link-input"
-            className="block text-base sm:text-lg font-extrabold text-[#0F2942]"
-          >
-            Or Paste a Google Maps Link (supports maps.app.goo.gl)
-          </label>
-          <div className="flex flex-col sm:flex-row gap-2.5">
-            <div className="relative flex-1">
-              <Link2 className="absolute left-3.5 top-4 h-5 w-5 text-slate-500" />
-              <input
-                id="shop-maps-link-input"
-                value={customDraft.mapsUrl ?? ""}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  setLinkError(null);
-                  setLinkSuccess(null);
-                  const parsed = parseGoogleMapsCoords(val);
-                  setCustomDraft((c) => ({
-                    ...c,
-                    mapsUrl: val,
-                    ...(parsed ? { lat: parsed.lat, lng: parsed.lng } : {}),
-                  }));
-                }}
-                placeholder="https://maps.app.goo.gl/... or @13.00,80.26"
-                className="w-full min-h-[52px] rounded-xl bg-white pl-11 pr-3 py-2.5 text-base font-semibold text-[#0F2942] ring-1 ring-slate-300"
-              />
-            </div>
-            <button
-              type="button"
-              onClick={handleResolveMapsLink}
-              disabled={resolvingLink}
-              className="inline-flex min-h-[52px] items-center justify-center gap-2 rounded-xl bg-[#0F2942] px-5 py-2.5 text-base font-extrabold text-white hover:bg-[#1a3b5c] disabled:opacity-60 cursor-pointer shrink-0"
-            >
-              {resolvingLink ? (
-                <>
-                  <Loader2 className="h-5 w-5 animate-spin" /> Checking...
-                </>
-              ) : (
-                t.readMapLinkBtn
-              )}
-            </button>
-          </div>
-          {linkError && (
-            <p role="alert" className="rounded-xl bg-rose-50 px-3.5 py-2.5 text-base font-bold text-rose-800 ring-1 ring-rose-300">
-              {linkError}
-            </p>
-          )}
-          {linkSuccess && (
-            <p className="rounded-xl bg-emerald-50 px-3.5 py-2.5 text-base font-bold text-emerald-800 ring-1 ring-emerald-300">
-              {linkSuccess}
-            </p>
-          )}
-        </div>
 
         <div className="rounded-2xl bg-emerald-50/70 p-4 ring-1 ring-emerald-200 space-y-3">
           <p className="font-display text-base sm:text-lg font-extrabold text-[#031628]">
@@ -845,38 +669,6 @@ export function OwnerShopLocationTab({
             value={customDraft.tagline ?? ""}
             onChange={(e) => setCustomDraft((c) => ({ ...c, tagline: e.target.value }))}
             className="w-full min-h-[50px] rounded-xl bg-slate-50 px-3.5 py-2.5 text-lg font-semibold text-[#0F2942] ring-1 ring-slate-300"
-          />
-        </div>
-        <div className="lg:col-span-2">
-          <label className="block text-base font-bold text-[#0F2942] mb-1.5">Full Shop Address</label>
-          <input
-            value={customDraft.address ?? ""}
-            onChange={(e) => setCustomDraft((c) => ({ ...c, address: e.target.value }))}
-            className="w-full min-h-[50px] rounded-xl bg-slate-50 px-3.5 py-2.5 text-lg font-semibold text-[#0F2942] ring-1 ring-slate-300"
-          />
-        </div>
-        <div>
-          <label className="block text-base font-bold text-[#0F2942] mb-1.5">Nearby Landmark</label>
-          <input
-            value={customDraft.landmark ?? ""}
-            onChange={(e) => setCustomDraft((c) => ({ ...c, landmark: e.target.value }))}
-            className="w-full min-h-[50px] rounded-xl bg-slate-50 px-3.5 py-2.5 text-lg font-semibold text-[#0F2942] ring-1 ring-slate-300"
-          />
-        </div>
-        <div>
-          <label className="block text-base font-bold text-[#0F2942] mb-1.5">City / Area</label>
-          <input
-            value={customDraft.city ?? "Coimbatore"}
-            onChange={(e) => setCustomDraft((c) => ({ ...c, city: e.target.value }))}
-            className="w-full min-h-[50px] rounded-xl bg-slate-50 px-3.5 py-2.5 text-lg font-semibold text-[#0F2942] ring-1 ring-slate-300"
-          />
-        </div>
-        <div>
-          <label className="block text-base font-bold text-[#0F2942] mb-1.5">Pincode</label>
-          <input
-            value={customDraft.pincode ?? "641012"}
-            onChange={(e) => setCustomDraft((c) => ({ ...c, pincode: e.target.value }))}
-            className="w-full min-h-[50px] rounded-xl bg-slate-50 px-3.5 py-2.5 font-mono text-lg font-bold text-[#0F2942] ring-1 ring-slate-300"
           />
         </div>
         <div>
@@ -1162,7 +954,7 @@ export function OwnerPaymentSettingsTab({
               <input
                 value={customDraft.upiBankNote ?? ""}
                 onChange={(e) => setCustomDraft((c) => ({ ...c, upiBankNote: e.target.value }))}
-                placeholder="ICICI Bank • Gandhipuram, Coimbatore"
+                placeholder="ICICI Bank • Branch Name, City"
                 className="w-full rounded-xl bg-slate-50 px-3 py-2.5 text-xs ring-1 ring-slate-200"
               />
             </div>
