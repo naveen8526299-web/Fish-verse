@@ -350,13 +350,40 @@ export async function POST(request: Request) {
           specialty: "Dam Fish • Sea Fish • Hygienic Cut",
           specialistType: "both",
           coverImage: "/images/seer-fish.webp",
-          address: String(body.address || DEFAULT_LOCATION.areaLabel),
-          landmark: String(body.landmark || "Gandhipuram"),
+          address: String(body.address || "").trim() || DEFAULT_LOCATION.areaLabel,
+          landmark: String(body.landmark || "").trim(),
           city,
-          pincode: DEFAULT_LOCATION.pincode,
-          lat: DEFAULT_LOCATION.lat,
-          lng: DEFAULT_LOCATION.lng,
-          mapsUrl: `https://maps.google.com/?q=${DEFAULT_LOCATION.lat},${DEFAULT_LOCATION.lng}`,
+          pincode:
+            String(body.pincode || "").replace(/\D/g, "").slice(0, 6).length === 6
+              ? String(body.pincode || "").replace(/\D/g, "").slice(0, 6)
+              : DEFAULT_LOCATION.pincode,
+          lat:
+            body.lat !== undefined &&
+            body.lat !== "" &&
+            Number.isFinite(Number(body.lat)) &&
+            Number(body.lat) >= -90 &&
+            Number(body.lat) <= 90
+              ? Number(Number(body.lat).toFixed(6))
+              : DEFAULT_LOCATION.lat,
+          lng:
+            body.lng !== undefined &&
+            body.lng !== "" &&
+            Number.isFinite(Number(body.lng)) &&
+            Number(body.lng) >= -180 &&
+            Number(body.lng) <= 180
+              ? Number(Number(body.lng).toFixed(6))
+              : DEFAULT_LOCATION.lng,
+          mapsUrl:
+            String(body.mapsUrl || "").trim() ||
+            `https://www.google.com/maps?q=${
+              body.lat !== undefined && Number.isFinite(Number(body.lat))
+                ? Number(Number(body.lat).toFixed(6))
+                : DEFAULT_LOCATION.lat
+            },${
+              body.lng !== undefined && Number.isFinite(Number(body.lng))
+                ? Number(Number(body.lng).toFixed(6))
+                : DEFAULT_LOCATION.lng
+            }`,
           phone: `+91 ${phone10.slice(0, 5)} ${phone10.slice(5)}`,
           whatsapp: `91${phone10}`,
           fssaiNumber: "",

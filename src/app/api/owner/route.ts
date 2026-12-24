@@ -247,6 +247,32 @@ export async function POST(request: Request) {
         );
       }
 
+      const rawLat = Number(body.lat);
+      const rawLng = Number(body.lng);
+      const hasValidCoords =
+        body.lat !== undefined &&
+        body.lat !== null &&
+        body.lat !== "" &&
+        body.lng !== undefined &&
+        body.lng !== null &&
+        body.lng !== "" &&
+        Number.isFinite(rawLat) &&
+        Number.isFinite(rawLng) &&
+        rawLat >= -90 &&
+        rawLat <= 90 &&
+        rawLng >= -180 &&
+        rawLng <= 180;
+      const shopLat = hasValidCoords ? Number(rawLat.toFixed(6)) : DEFAULT_LOCATION.lat;
+      const shopLng = hasValidCoords ? Number(rawLng.toFixed(6)) : DEFAULT_LOCATION.lng;
+      const shopAddress = String(body.address || "").trim() || DEFAULT_LOCATION.areaLabel;
+      const shopLandmark = String(body.landmark || "").trim();
+      const shopCity = String(body.city || "").trim() || DEFAULT_LOCATION.city;
+      const rawPincode = String(body.pincode || "").replace(/\D/g, "").slice(0, 6);
+      const shopPincode = rawPincode.length === 6 ? rawPincode : DEFAULT_LOCATION.pincode;
+      const submittedMapsUrl = String(body.mapsUrl || "").trim();
+      const shopMapsUrl =
+        submittedMapsUrl || `https://www.google.com/maps?q=${shopLat},${shopLng}`;
+
       const newShop: MarketplaceShop = {
         id: shopId,
         slug,
@@ -255,13 +281,13 @@ export async function POST(request: Request) {
         specialty: "Dam Fish • Sea Fish • Hygienic Cut",
         specialistType: "both",
         coverImage: "/images/seer-fish.webp",
-        address: String(body.address || DEFAULT_LOCATION.areaLabel),
-        landmark: String(body.landmark || "Cross Cut Road, Gandhipuram"),
-        city: DEFAULT_LOCATION.city,
-        pincode: DEFAULT_LOCATION.pincode,
-        lat: DEFAULT_LOCATION.lat,
-        lng: DEFAULT_LOCATION.lng,
-        mapsUrl: `https://maps.google.com/?q=${DEFAULT_LOCATION.lat},${DEFAULT_LOCATION.lng}`,
+        address: shopAddress,
+        landmark: shopLandmark,
+        city: shopCity,
+        pincode: shopPincode,
+        lat: shopLat,
+        lng: shopLng,
+        mapsUrl: shopMapsUrl,
         phone: validCare ? `+91 ${validCare.slice(0, 5)} ${validCare.slice(5)}` : rawPrimary,
         whatsapp: validCareWa ? `91${validCareWa}` : validCare ? `91${validCare}` : "",
         customerCarePhone: validCare || undefined,

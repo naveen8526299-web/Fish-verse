@@ -203,6 +203,14 @@ export function OwnerPortalClient() {
   const [authCareWhatsapp, setAuthCareWhatsapp] = useState("");
   const [authCareHours, setAuthCareHours] = useState("6:30 AM – 8:30 PM IST");
   const [authSameCarePhone, setAuthSameCarePhone] = useState(true);
+  const [authAddress, setAuthAddress] = useState("");
+  const [authLandmark, setAuthLandmark] = useState("");
+  const [authCity, setAuthCity] = useState("");
+  const [authPincode, setAuthPincode] = useState("");
+  const [authLat, setAuthLat] = useState<number | null>(null);
+  const [authLng, setAuthLng] = useState<number | null>(null);
+  const [authMapsUrl, setAuthMapsUrl] = useState("");
+  const [authLocating, setAuthLocating] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
 
   const [tab, setTab] = useState<OwnerTab>("today");
@@ -341,7 +349,10 @@ export function OwnerPortalClient() {
       const sid = targetShopId || owner?.shopId;
       if (sid) {
         const myShop = (data.shops as MarketplaceShop[]).find((s) => s.id === sid);
-        if (myShop) setCustomDraft(myShop);
+        if (myShop) {
+          // Preserve unsaved owner location/form edits during background refreshes
+          setCustomDraft((prev) => (prev.id === myShop.id ? prev : myShop));
+        }
         const myProds = (data.products as MarketplaceProduct[]).filter((p) => p.shopId === sid);
         if (myProds[0]) {
           setPosProductId((prev) => prev || myProds[0].id);
@@ -507,6 +518,14 @@ export function OwnerPortalClient() {
                 customerCarePhone: authCarePhone,
                 customerCareWhatsapp: authSameCarePhone ? authCarePhone : authCareWhatsapp,
                 customerCareHours: authCareHours,
+                address: authAddress.trim(),
+                landmark: authLandmark.trim(),
+                city: authCity.trim(),
+                pincode: authPincode.replace(/\D/g, "").slice(0, 6),
+                ...(authLat !== null && authLng !== null
+                  ? { lat: authLat, lng: authLng }
+                  : {}),
+                mapsUrl: authMapsUrl.trim(),
               }
         ),
       });
@@ -632,9 +651,9 @@ export function OwnerPortalClient() {
                       value={authCarePhone}
                       onChange={(e) => setAuthCarePhone(e.target.value)}
                       placeholder="Shop Customer Care Phone (10 digits) *"
-                      className="w-full min-h-[44px] rounded-lg bg-white px-3 text-sm font-mono font-bold text-[#0F2942] ring-1 ring-slate-300"
+                      className="w-full min-h-[44px] rounded-lg bg-white px-3 text-base sm:text-sm font-mono font-bold text-[#0F2942] ring-1 ring-slate-300"
                     />
-                    <p className="text-[10px] text-slate-600 leading-tight">
+                    <p className="text-[11px] text-slate-600 leading-tight">
                       Customers who order from your shop will see this number for cutting, timing, pickup, or delivery questions.
                     </p>
                     <label className="flex items-center gap-2 text-[11px] font-semibold text-[#0F2942] cursor-pointer">
@@ -642,7 +661,7 @@ export function OwnerPortalClient() {
                         type="checkbox"
                         checked={authSameCarePhone}
                         onChange={(e) => setAuthSameCarePhone(e.target.checked)}
-                        className="h-3.5 w-3.5 accent-emerald-600"
+                        className="h-4 w-4 accent-emerald-600"
                       />
                       Same as shop WhatsApp / primary phone
                     </label>
@@ -651,15 +670,137 @@ export function OwnerPortalClient() {
                         value={authCareWhatsapp}
                         onChange={(e) => setAuthCareWhatsapp(e.target.value)}
                         placeholder="Customer Care WhatsApp (10 digits)"
-                        className="w-full min-h-[40px] rounded-lg bg-white px-3 text-xs font-mono ring-1 ring-slate-300"
+                        className="w-full min-h-[44px] rounded-lg bg-white px-3 text-base sm:text-xs font-mono ring-1 ring-slate-300"
                       />
                     )}
                     <input
                       value={authCareHours}
                       onChange={(e) => setAuthCareHours(e.target.value)}
                       placeholder="Support Call Hours"
-                      className="w-full min-h-[44px] rounded-lg bg-white px-3 text-xs ring-1 ring-slate-300"
+                      className="w-full min-h-[44px] rounded-lg bg-white px-3 text-base sm:text-xs ring-1 ring-slate-300"
                     />
+                  </div>
+                  <div className="space-y-2 rounded-xl bg-sky-50/80 p-3 ring-1 ring-sky-200">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-extrabold text-[#031628] flex items-center gap-1.5">
+                        <MapPin className="h-4 w-4 text-[#C2410C]" />
+                        Shop Location *
+                      </span>
+                      <button
+                        type="button"
+                        disabled={authLocating}
+                        onClick={() => {
+                          if (!navigator.geolocation) {
+                            toast.error("GPS not supported in this browser. Enter your address or Maps link below.");
+                            return;
+                          }
+                          setAuthLocating(true);
+                          navigator.geolocation.getCurrentPosition(
+                            async (pos) => {
+                              const nextLat = Number(pos.coords.latitude.toFixed(6));
+                              const nextLng = Number(pos.coords.longitude.toFixed(6));
+                              setAuthLat(nextLat);
+                              setAuthLng(nextLng);
+                              setAuthMapsUrl(`https://www.google.com/maps?q=${nextLat},${nextLng}`);
+                              try {
+                                const rev = await fetch(
+                                  `/api/maps?action=reverse&lat=${nextLat}&lng=${nextLng}`
+                                );
+                                if (rev.ok) {
+                                  const d = await rev.json();
+                                  if (d.address && !authAddress) setAuthAddress(String(d.address));
+                                  if (d.city && !authCity) setAuthCity(String(d.city));
+                                  if (d.pincode && !authPincode) {
+                                    setAuthPincode(String(d.pincode).replace(/\D/g, "").slice(0, 6));
+                                  }
+                                }
+                              } catch {
+                                // GPS coordinates are already saved
+                              }
+                              setAuthLocating(false);
+                              toast.success("Shop GPS location detected!");
+                            },
+                            () => {
+                              setAuthLocating(false);
+                              toast.error("Could not detect GPS. Allow location permission or paste your Google Maps link.");
+                            },
+                            { enableHighAccuracy: true, timeout: 10000 }
+                          );
+                        }}
+                        className="inline-flex min-h-[40px] items-center gap-1 rounded-lg bg-[#C2410C] px-3 text-xs font-extrabold text-white cursor-pointer disabled:opacity-60"
+                      >
+                        <MapPin className="h-3.5 w-3.5" />
+                        {authLocating ? "Detecting..." : "Use My Shop GPS"}
+                      </button>
+                    </div>
+                    <input
+                      required
+                      value={authAddress}
+                      onChange={(e) => setAuthAddress(e.target.value)}
+                      placeholder="Full Shop Address / Street / Area *"
+                      className="w-full min-h-[44px] rounded-lg bg-white px-3 text-base sm:text-xs text-[#0F2942] ring-1 ring-slate-300"
+                    />
+                    <div className="grid grid-cols-2 gap-2">
+                      <input
+                        required
+                        value={authCity}
+                        onChange={(e) => setAuthCity(e.target.value)}
+                        placeholder="City *"
+                        className="w-full min-h-[44px] rounded-lg bg-white px-3 text-base sm:text-xs text-[#0F2942] ring-1 ring-slate-300"
+                      />
+                      <input
+                        required
+                        inputMode="numeric"
+                        maxLength={6}
+                        value={authPincode}
+                        onChange={(e) => setAuthPincode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                        placeholder="6-Digit Pincode *"
+                        className="w-full min-h-[44px] rounded-lg bg-white px-3 text-base sm:text-xs font-mono text-[#0F2942] ring-1 ring-slate-300"
+                      />
+                    </div>
+                    <input
+                      value={authLandmark}
+                      onChange={(e) => setAuthLandmark(e.target.value)}
+                      placeholder="Nearby Landmark (optional)"
+                      className="w-full min-h-[44px] rounded-lg bg-white px-3 text-base sm:text-xs text-[#0F2942] ring-1 ring-slate-300"
+                    />
+                    <input
+                      value={authMapsUrl}
+                      onChange={async (e) => {
+                        const val = e.target.value;
+                        setAuthMapsUrl(val);
+                        const matchAt = val.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/);
+                        const matchQ = val.match(/[?&](?:q|ll|query)=(-?\d+\.\d+),(-?\d+\.\d+)/);
+                        const m = matchAt || matchQ;
+                        if (m) {
+                          setAuthLat(Number(Number(m[1]).toFixed(6)));
+                          setAuthLng(Number(Number(m[2]).toFixed(6)));
+                        } else if (val.includes("maps.app.goo.gl") || val.includes("goo.gl/maps")) {
+                          try {
+                            const r = await fetch(
+                              `/api/maps?action=resolve_link&url=${encodeURIComponent(val.trim())}`
+                            );
+                            const d = await r.json();
+                            if (r.ok && d.ok && typeof d.lat === "number" && typeof d.lng === "number") {
+                              setAuthLat(Number(d.lat.toFixed(6)));
+                              setAuthLng(Number(d.lng.toFixed(6)));
+                              if (d.address && !authAddress) setAuthAddress(String(d.address));
+                              if (d.city && !authCity) setAuthCity(String(d.city));
+                              toast.success("Google Maps link read! Exact shop pin set.");
+                            }
+                          } catch {
+                            // Owner can refine pin after signup
+                          }
+                        }
+                      }}
+                      placeholder="Google Maps Link (optional — supports maps.app.goo.gl)"
+                      className="w-full min-h-[44px] rounded-lg bg-white px-3 text-base sm:text-xs text-[#0F2942] ring-1 ring-slate-300"
+                    />
+                    {authLat !== null && authLng !== null && (
+                      <p className="text-[11px] font-bold text-emerald-800">
+                        ✓ Exact GPS pin captured: {authLat.toFixed(5)}, {authLng.toFixed(5)}
+                      </p>
+                    )}
                   </div>
                 </>
               )}
@@ -1234,14 +1375,27 @@ export function OwnerPortalClient() {
         action: "update_shop",
         shopId: myShop.id,
         ...customDraft,
+        ...(customDraft.lat !== undefined ? { lat: Number(customDraft.lat) } : {}),
+        ...(customDraft.lng !== undefined ? { lng: Number(customDraft.lng) } : {}),
       }),
     });
-    const data = await res.json();
-    if (res.ok) {
-      setShops(data.shops);
-      notifyStorefront();
-      toast.success("Shop branding & delivery rules saved live!");
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      toast.error(data.error || "Could not save shop location & details. Please check all fields.");
+      return;
     }
+    const nextShops = (data.shops || []) as MarketplaceShop[];
+    setShops(nextShops);
+    const savedShop = nextShops.find((s) => s.id === myShop.id);
+    if (savedShop) {
+      setCustomDraft(savedShop);
+      toast.success(
+        `Shop saved! Pin: ${savedShop.lat.toFixed(5)}, ${savedShop.lng.toFixed(5)}`
+      );
+    } else {
+      toast.success("Shop branding, location & delivery rules saved live!");
+    }
+    notifyStorefront();
   };
 
   const posterProd = myProducts.find((p) => p.id === posterProductId) ?? myProducts[0];

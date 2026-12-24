@@ -2213,6 +2213,32 @@ export async function PATCH(request: Request) {
                 ? normalizeIndianMobile(body.customerCareWhatsapp) || s.customerCareWhatsapp
                 : undefined
               : s.customerCareWhatsapp;
+          const parsedLat =
+            body.lat !== undefined && body.lat !== null && body.lat !== ""
+              ? Number(body.lat)
+              : NaN;
+          const parsedLng =
+            body.lng !== undefined && body.lng !== null && body.lng !== ""
+              ? Number(body.lng)
+              : NaN;
+          const nextLat =
+            Number.isFinite(parsedLat) && parsedLat >= -90 && parsedLat <= 90
+              ? Number(parsedLat.toFixed(6))
+              : s.lat;
+          const nextLng =
+            Number.isFinite(parsedLng) && parsedLng >= -180 && parsedLng <= 180
+              ? Number(parsedLng.toFixed(6))
+              : s.lng;
+          const coordsChanged = nextLat !== s.lat || nextLng !== s.lng;
+          const submittedMapsUrl =
+            typeof body.mapsUrl === "string" && body.mapsUrl.trim()
+              ? body.mapsUrl.trim()
+              : "";
+          const nextMapsUrl = submittedMapsUrl
+            ? submittedMapsUrl
+            : coordsChanged
+            ? `https://www.google.com/maps?q=${nextLat},${nextLng}`
+            : s.mapsUrl;
           return {
             ...s,
             name: str("name", s.name),
@@ -2222,9 +2248,9 @@ export async function PATCH(request: Request) {
             landmark: str("landmark", s.landmark),
             city: str("city", s.city),
             pincode: str("pincode", s.pincode),
-            lat: typeof body.lat === "number" && Number.isFinite(body.lat) ? body.lat : s.lat,
-            lng: typeof body.lng === "number" && Number.isFinite(body.lng) ? body.lng : s.lng,
-            mapsUrl: str("mapsUrl", s.mapsUrl),
+            lat: nextLat,
+            lng: nextLng,
+            mapsUrl: nextMapsUrl,
             phone: str("phone", s.phone),
             whatsapp: str("whatsapp", s.whatsapp),
             customerCarePhone: nextCarePhone,
