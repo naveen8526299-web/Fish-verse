@@ -60,6 +60,7 @@ import type {
   PublicMarketplaceSnapshot,
 } from "@/lib/marketplace-types";
 import { calculateEtaAndFee, DEFAULT_LOCATION, estimateNetYield } from "@/lib/marketplace-types";
+import { getOneTimeCurrentLocation } from "@/lib/browser-gps";
 import {
   type AppLang,
   CATEGORY_TRANSLATIONS,
@@ -365,47 +366,48 @@ export function MarketplaceApp({
     [persistCustomerPrefs]
   );
 
-  const handleRequestOpenLocation = () => {
+  const handleRequestOpenLocation = async () => {
     setLocationPrompted(true);
     void persistCustomerPrefs({ locationPrompted: true });
-    if (typeof navigator === "undefined" || !navigator.geolocation) {
-      setLocationBlockedState("unavailable");
+    setDetectingOpenLoc(true);
+    const gps = await getOneTimeCurrentLocation();
+    if (!gps.ok) {
+      setDetectingOpenLoc(false);
+      setLocationBlockedState(gps.code === "denied" ? "denied" : "unavailable");
       setShowAreaSearchBox(true);
+      toast.info(gps.message);
       return;
     }
-    setDetectingOpenLoc(true);
-    navigator.geolocation.getCurrentPosition(
-      async (pos) => {
-        const lat = Number(pos.coords.latitude.toFixed(6));
-        const lng = Number(pos.coords.longitude.toFixed(6));
-        let label = "Current Location";
-        let street = "";
-        try {
-          const rev = await fetch(
-            `/api/maps?action=reverse_geocode&lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(lng)}`
-          );
-          if (rev.ok) {
-            const d = (await rev.json()) as { result?: { street?: string; city?: string } };
-            if (d.result?.street) {
-              label = d.result.street.split(",")[0]?.trim() || d.result.city || "Current Location";
-              street = `${d.result.street}${d.result.city ? `, ${d.result.city}` : ""}`;
-            }
-          }
-        } catch {
-          // Keep coordinates if reverse geocode unavailable
-        } finally {
-          setDetectingOpenLoc(false);
-          applyAreaSelection({ label, lat, lng, street });
-          toast.success(`Sorted nearby shops around ${label}!`);
+    let label = "Current Location";
+    let street = "";
+    let area = "";
+    let pincode = "";
+    try {
+      const rev = await fetch(
+        `/api/maps?action=reverse_geocode&lat=${encodeURIComponent(gps.lat)}&lng=${encodeURIComponent(gps.lng)}`
+      );
+      if (rev.ok) {
+        const d = (await rev.json()) as {
+          result?: { street?: string; area?: string; city?: string; pincode?: string };
+        };
+        if (d.result?.area || d.result?.street) {
+          label =
+            d.result.area ||
+            d.result.street?.split(",")[0]?.trim() ||
+            d.result.city ||
+            "Current Location";
+          area = d.result.area || label;
+          pincode = d.result.pincode || "";
+          street = `${d.result.street || area}${d.result.city ? `, ${d.result.city}` : ""}`;
         }
-      },
-      (err) => {
-        setDetectingOpenLoc(false);
-        setLocationBlockedState(err?.code === 1 ? "denied" : "unavailable");
-        setShowAreaSearchBox(true);
-      },
-      { enableHighAccuracy: false, timeout: 7000 }
-    );
+      }
+    } catch {
+      // Keep exact GPS coordinates if reverse geocode fails
+    } finally {
+      setDetectingOpenLoc(false);
+      applyAreaSelection({ label, lat: gps.lat, lng: gps.lng, street, pincode });
+      toast.success(`Live location set: ${label}!`);
+    }
   };
 
   const handleInlineAreaSearch = async () => {

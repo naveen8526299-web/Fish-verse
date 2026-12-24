@@ -23,6 +23,7 @@ import {
   parseGoogleMapsCoords,
 } from "@/lib/marketplace-types";
 import { InteractivePinMap } from "./InteractivePinMap";
+import { getOneTimeCurrentLocation } from "@/lib/browser-gps";
 
 export interface SelectedLocation {
   label: string;
@@ -176,29 +177,19 @@ export function LocationPickerModal({
     }
   };
 
-  const handleUseCurrentLocation = () => {
-    if (!navigator.geolocation) {
-      setLocationBlockedReason("unavailable");
-      toast.error("Location detection is unavailable in this browser. Search your area below.");
-      return;
-    }
+  const handleUseCurrentLocation = async () => {
     setLocating(true);
     setLocationBlockedReason(null);
-    navigator.geolocation.getCurrentPosition(
-      async (pos) => {
-        const lat = Number(pos.coords.latitude.toFixed(6));
-        const lng = Number(pos.coords.longitude.toFixed(6));
-        await updateCoords(lat, lng);
-        setLocating(false);
-        toast.success("Map pin updated from your current location. Enter written address below.");
-      },
-      (err) => {
-        setLocating(false);
-        setLocationBlockedReason(err?.code === 1 ? "denied" : "unavailable");
-        toast.info("Location is blocked or unavailable — search your area below.");
-      },
-      { enableHighAccuracy: true, timeout: 8000 }
-    );
+    const gps = await getOneTimeCurrentLocation();
+    if (!gps.ok) {
+      setLocating(false);
+      setLocationBlockedReason(gps.code === "denied" ? "denied" : "unavailable");
+      toast.info(gps.message);
+      return;
+    }
+    await updateCoords(gps.lat, gps.lng);
+    setLocating(false);
+    toast.success("Map pin updated from your live location! Confirm address below.");
   };
 
   const handleSearchAddress = async () => {

@@ -1298,8 +1298,10 @@ export function OwnerPortalClient() {
   const saveShopCustomizer = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!myShop) return;
-    if (!hasValidCoords(customDraft.lat ?? myShop.lat, customDraft.lng ?? myShop.lng)) {
-      toast.error("Please pin your exact shop location on the map before saving.");
+    const effectiveLat = "lat" in customDraft ? customDraft.lat : myShop.lat;
+    const effectiveLng = "lng" in customDraft ? customDraft.lng : myShop.lng;
+    if (!hasValidCoords(effectiveLat, effectiveLng)) {
+      toast.error("Please pin and confirm your exact shop location before saving.");
       document.getElementById("settings-location-picker")?.scrollIntoView({
         behavior: "smooth",
         block: "center",
@@ -1313,8 +1315,8 @@ export function OwnerPortalClient() {
         action: "update_shop",
         shopId: myShop.id,
         ...customDraft,
-        lat: Number(customDraft.lat ?? myShop.lat),
-        lng: Number(customDraft.lng ?? myShop.lng),
+        lat: Number(effectiveLat),
+        lng: Number(effectiveLng),
       }),
     });
     const data = await res.json().catch(() => ({}));

@@ -14,6 +14,7 @@ import {
   Search,
 } from "lucide-react";
 import { hasValidCoords, parseGoogleMapsCoords } from "@/lib/marketplace-types";
+import { getOneTimeCurrentLocation } from "@/lib/browser-gps";
 
 export interface ShopLocationValue {
   lat: number | null;
@@ -82,6 +83,7 @@ export function ShopLocationPicker({
   const [results, setResults] = useState<SearchResult[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [isLocating, setIsLocating] = useState(false);
+  const [gpsAccuracy, setGpsAccuracy] = useState<number | null>(null);
   const [isReverseGeocoding, setIsReverseGeocoding] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
 
@@ -94,7 +96,7 @@ export function ShopLocationPicker({
   const leafletMapRef = useRef<L.Map | null>(null);
   const leafletCircleRef = useRef<L.Circle | null>(null);
   const leafletRef = useRef<typeof L | null>(null);
-  const skipNextMoveEndRef = useRef(false);
+  const suppressMoveEndUntilRef = useRef(0);
   const isLocatingRef = useRef(false);
   const actionSeqRef = useRef(0);
   const searchAbortRef = useRef<AbortController | null>(null);
@@ -168,7 +170,7 @@ export function ShopLocationPicker({
     pendingViewRef.current = { lat, lng, zoom };
     const map = leafletMapRef.current;
     if (map) {
-      skipNextMoveEndRef.current = true;
+      suppressMoveEndUntilRef.current = Date.now() + 450;
       map.setView([lat, lng], zoom, { animate: false });
       pendingViewRef.current = null;
     }
@@ -200,6 +202,7 @@ export function ShopLocationPicker({
         : BLANK_MAP_ZOOM;
       pendingViewRef.current = null;
 
+      suppressMoveEndUntilRef.current = Date.now() + 600;
       const map = Lmod.map(el, {
         center: startCenter,
         zoom: startZoom,
@@ -212,30 +215,24 @@ export function ShopLocationPicker({
         maxZoom: 19,
       }).addTo(map);
 
-      // Ignore the initial programmatic view positioning
-      skipNextMoveEndRef.current = true;
       map.setView(startCenter, startZoom, { animate: false });
-      window.setTimeout(() => {
-        skipNextMoveEndRef.current = false;
-      }, 120);
 
       map.on("movestart", (ev) => {
         // User started dragging/zooming manually — invalidate any late GPS response
         if ((ev as unknown as { originalEvent?: unknown }).originalEvent) {
           actionSeqRef.current += 1;
+          suppressMoveEndUntilRef.current = 0;
         }
       });
 
       map.on("moveend", () => {
-        if (skipNextMoveEndRef.current) {
-          skipNextMoveEndRef.current = false;
-          return;
-        }
+        if (Date.now() < suppressMoveEndUntilRef.current) return;
         const center = map.getCenter();
         const nextLat = Number(center.lat.toFixed(6));
         const nextLng = Number(center.lng.toFixed(6));
         const seq = ++actionSeqRef.current;
         setLocalError(null);
+        setGpsAccuracy(null);
         setPendingCoords({ lat: nextLat, lng: nextLng });
         void reverseGeocode(nextLat, nextLng, seq);
       });
@@ -244,13 +241,10 @@ export function ShopLocationPicker({
       // Ensure tiles size correctly when container opens inside a modal/drawer
       window.setTimeout(() => {
         if (active && leafletMapRef.current) {
-          skipNextMoveEndRef.current = true;
+          suppressMoveEndUntilRef.current = Date.now() + 300;
           leafletMapRef.current.invalidateSize();
-          window.setTimeout(() => {
-            skipNextMoveEndRef.current = false;
-          }, 80);
         }
-      }, 80);
+      }, 120);
     })();
 
     return () => {
@@ -361,50 +355,33 @@ export function ShopLocationPicker({
   }, [searchText]);
 
   // Strict ONE-TIME GPS lookup — triggered ONLY by explicit button click
-  const handleUseCurrentLocation = () => {
+  const handleUseCurrentLocation = async () => {
     if (isLocatingRef.current) return;
-    if (typeof navigator === "undefined" || !navigator.geolocation) {
-      setLocalError("GPS is not supported in this browser. Search your area or move the map pin manually.");
-      return;
-    }
 
     const seq = ++actionSeqRef.current;
     isLocatingRef.current = true;
     setIsLocating(true);
     setLocalError(null);
     setResults([]);
+    setGpsAccuracy(null);
 
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        isLocatingRef.current = false;
-        setIsLocating(false);
-        // Discard stale GPS callback if user searched or moved the map meanwhile
-        if (seq !== actionSeqRef.current) return;
+    const res = await getOneTimeCurrentLocation();
+    isLocatingRef.current = false;
+    setIsLocating(false);
 
-        const lat = Number(pos.coords.latitude.toFixed(6));
-        const lng = Number(pos.coords.longitude.toFixed(6));
-        setPendingCoords({ lat, lng });
-        setMapOpen(true);
-        moveMapTo(lat, lng, PINNED_MAP_ZOOM);
-        void reverseGeocode(lat, lng, seq);
-      },
-      (geoErr) => {
-        isLocatingRef.current = false;
-        setIsLocating(false);
-        if (seq !== actionSeqRef.current) return;
+    // Discard stale GPS callback if user searched or moved the map meanwhile
+    if (seq !== actionSeqRef.current) return;
 
-        if (geoErr.code === 1) {
-          setLocalError(
-            "Location permission denied. Search your area or move the map pin manually."
-          );
-        } else {
-          setLocalError(
-            "Could not detect current location. Search your area or move the map pin manually."
-          );
-        }
-      },
-      { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }
-    );
+    if (!res.ok) {
+      setLocalError(res.message);
+      return;
+    }
+
+    setGpsAccuracy(res.accuracy || null);
+    setPendingCoords({ lat: res.lat, lng: res.lng });
+    setMapOpen(true);
+    moveMapTo(res.lat, res.lng, PINNED_MAP_ZOOM);
+    void reverseGeocode(res.lat, res.lng, seq);
   };
 
   const handleSelectSearchResult = (item: SearchResult) => {
@@ -517,19 +494,45 @@ export function ShopLocationPicker({
     setLocalError(null);
   };
 
-  const handleChangeLocation = () => {
-    setPendingCoords(
-      hasValidCoords(value.lat, value.lng)
-        ? { lat: Number(value.lat), lng: Number(value.lng) }
-        : null
-    );
+  const handleClearAll = () => {
+    actionSeqRef.current += 1;
+    setPendingCoords(null);
+    setDetectedAddress("");
+    setDetectedArea("");
+    setDetectedCity("");
+    setDetectedPincode("");
+    setSearchText("");
+    setLinkInput("");
+    setGpsAccuracy(null);
+    setLocalError(null);
+    setLinkError(null);
+    setMapOpen(false);
     onChangeRef.current({
       lat: null,
       lng: null,
       locationConfirmed: false,
       mapsUrl: "",
     });
-    setMapOpen(false);
+  };
+
+  const handleChangeLocation = () => {
+    actionSeqRef.current += 1;
+    setPendingCoords(null);
+    setGpsAccuracy(null);
+    setDetectedAddress("");
+    setDetectedArea("");
+    setDetectedCity("");
+    setDetectedPincode("");
+    setLinkInput("");
+    setSearchText("");
+    setLocalError(null);
+    onChangeRef.current({
+      lat: null,
+      lng: null,
+      locationConfirmed: false,
+      mapsUrl: "",
+    });
+    setMapOpen(true);
   };
 
   const inputCls = isDark
@@ -581,17 +584,30 @@ export function ShopLocationPicker({
                 {Number(value.lat).toFixed(5)}, {Number(value.lng).toFixed(5)}
               </p>
             </div>
-            <button
-              type="button"
-              onClick={handleChangeLocation}
-              className={`shrink-0 min-h-[40px] rounded-lg border px-3 py-1.5 text-xs font-extrabold cursor-pointer ${
-                isDark
-                  ? "border-emerald-400/40 bg-white/10 text-emerald-200 hover:bg-white/20"
-                  : "border-emerald-300 bg-white text-emerald-800 hover:bg-emerald-100"
-              }`}
-            >
-              Change
-            </button>
+            <div className="flex flex-col sm:flex-row gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={handleChangeLocation}
+                className={`min-h-[40px] rounded-lg border px-3 py-1.5 text-xs font-extrabold cursor-pointer ${
+                  isDark
+                    ? "border-emerald-400/40 bg-white/10 text-emerald-200 hover:bg-white/20"
+                    : "border-emerald-300 bg-white text-emerald-800 hover:bg-emerald-100"
+                }`}
+              >
+                Change
+              </button>
+              <button
+                type="button"
+                onClick={handleClearAll}
+                className={`min-h-[40px] rounded-lg border px-3 py-1.5 text-xs font-extrabold cursor-pointer ${
+                  isDark
+                    ? "border-rose-400/40 bg-rose-500/10 text-rose-200 hover:bg-rose-500/20"
+                    : "border-rose-200 bg-white text-rose-700 hover:bg-rose-50"
+                }`}
+              >
+                Clear
+              </button>
+            </div>
           </div>
           <a
             href={`https://www.google.com/maps?q=${Number(value.lat).toFixed(6)},${Number(value.lng).toFixed(6)}`}
@@ -612,7 +628,7 @@ export function ShopLocationPicker({
             </label>
             <button
               type="button"
-              onClick={handleUseCurrentLocation}
+              onClick={() => void handleUseCurrentLocation()}
               disabled={isLocating}
               className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-blue-600 px-3.5 py-2 text-xs font-extrabold text-white hover:bg-blue-700 disabled:opacity-60 cursor-pointer"
             >
@@ -787,6 +803,7 @@ export function ShopLocationPicker({
                     </p>
                     <p className="mt-1 font-mono text-[11px] opacity-80">
                       {pendingCoords.lat.toFixed(5)}, {pendingCoords.lng.toFixed(5)}
+                      {gpsAccuracy ? ` • GPS accuracy ±${gpsAccuracy}m` : ""}
                     </p>
                   </>
                 ) : (

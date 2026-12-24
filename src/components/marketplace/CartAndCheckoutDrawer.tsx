@@ -53,6 +53,7 @@ import {
   type PaymentPlan,
 } from "@/lib/time-slots";
 import { UpiQrCodeImage } from "./UpiQrCodeImage";
+import { getOneTimeCurrentLocation } from "@/lib/browser-gps";
 import { formatCustomerToShopWhatsAppUrl } from "./InvoiceAndBillsModal";
 
 interface RazorpayHandlerResponse {
@@ -388,49 +389,39 @@ export function CartAndCheckoutDrawer({
           .filter(Boolean)
           .join(", ");
 
-  const handleUseCurrentPinInCheckout = () => {
-    if (!navigator.geolocation) {
-      setPinBlockedMsg("Location detection is not supported in this browser. Enter your written address below.");
-      return;
-    }
+  const handleUseCurrentPinInCheckout = async () => {
     setLocatingPin(true);
     setPinBlockedMsg(null);
-    navigator.geolocation.getCurrentPosition(
-      async (pos) => {
-        const lat = Number(pos.coords.latitude.toFixed(6));
-        const lng = Number(pos.coords.longitude.toFixed(6));
-        const mapsUrl = `https://maps.google.com/?q=${lat.toFixed(6)},${lng.toFixed(6)}`;
-        setPinLat(lat);
-        setPinLng(lng);
-        setPinMapsUrl(mapsUrl);
-        try {
-          const rev = await fetch(
-            `/api/maps?action=reverse_geocode&lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(lng)}`
-          );
-          if (rev.ok) {
-            const d = (await rev.json()) as { result?: { street?: string; city?: string } };
-            if (d.result?.street) {
-              setStreet((prev) => prev || `${d.result?.street || ""}, ${d.result?.city || "Coimbatore"}`);
-              setArea((prev) => prev || d.result?.street?.split(",")[0]?.trim() || "");
-            }
-          }
-        } catch {
-          // Reverse geocode hint only; written address remains manual
-        } finally {
-          setLocatingPin(false);
-          toast.success("Map pin updated from current location! Confirm written address details below.");
+    const gps = await getOneTimeCurrentLocation();
+    if (!gps.ok) {
+      setLocatingPin(false);
+      setPinBlockedMsg(gps.message);
+      return;
+    }
+    const mapsUrl = `https://maps.google.com/?q=${gps.lat.toFixed(6)},${gps.lng.toFixed(6)}`;
+    setPinLat(gps.lat);
+    setPinLng(gps.lng);
+    setPinMapsUrl(mapsUrl);
+    try {
+      const rev = await fetch(
+        `/api/maps?action=reverse_geocode&lat=${encodeURIComponent(gps.lat)}&lng=${encodeURIComponent(gps.lng)}`
+      );
+      if (rev.ok) {
+        const d = (await rev.json()) as {
+          result?: { street?: string; area?: string; city?: string; pincode?: string };
+        };
+        if (d.result?.street || d.result?.area) {
+          setStreet((prev) => prev || `${d.result?.street || d.result?.area || ""}${d.result?.city ? `, ${d.result.city}` : ""}`);
+          setArea((prev) => prev || d.result?.area || d.result?.street?.split(",")[0]?.trim() || "");
+          if (d.result?.pincode) setPincode((prev) => prev || d.result?.pincode || "");
         }
-      },
-      (err) => {
-        setLocatingPin(false);
-        setPinBlockedMsg(
-          err?.code === 1
-            ? "Location is blocked in browser settings. Android Chrome: Tap 🔒 beside URL → Permissions → Location → Allow. iPhone Safari: Settings → Privacy → Location Services → Safari Websites → While Using."
-            : "Could not read GPS signal right now. Enter your written address below or drag pin via Change Pin."
-        );
-      },
-      { enableHighAccuracy: true, timeout: 8000 }
-    );
+      }
+    } catch {
+      // Reverse geocode hint only; written address remains manual
+    } finally {
+      setLocatingPin(false);
+      toast.success("Map pin updated from live location! Confirm written address details below.");
+    }
   };
   const routing = recommendProviderForDistance(etaInfo.distanceKm, deliverySettings);
   const codDisabledBy3pl =

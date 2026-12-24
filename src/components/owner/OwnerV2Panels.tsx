@@ -456,10 +456,19 @@ export function OwnerShopLocationTab({
   const [photoProgress, setPhotoProgress] = useState(0);
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [photoCompressionNote, setPhotoCompressionNote] = useState("");
+  const [locationCleared, setLocationCleared] = useState(false);
 
-  const rawLat = customDraft.lat !== undefined ? customDraft.lat : shop?.lat;
-  const rawLng = customDraft.lng !== undefined ? customDraft.lng : shop?.lng;
-  const hasSavedPin = hasValidCoords(rawLat, rawLng);
+  const rawLat = locationCleared
+    ? null
+    : customDraft.lat !== undefined
+    ? customDraft.lat
+    : shop?.lat;
+  const rawLng = locationCleared
+    ? null
+    : customDraft.lng !== undefined
+    ? customDraft.lng
+    : shop?.lng;
+  const hasSavedPin = !locationCleared && hasValidCoords(rawLat, rawLng);
   const radiusKm = customDraft.maxDeliveryRadiusKm ?? shop?.maxDeliveryRadiusKm ?? 12;
 
   const handlePhotoUpload = async (file: File) => {
@@ -522,19 +531,37 @@ export function OwnerShopLocationTab({
           pincode: customDraft.pincode ?? shop?.pincode ?? "",
           mapsUrl: customDraft.mapsUrl ?? shop?.mapsUrl ?? "",
         }}
-        onChange={(patch) =>
+        onChange={(patch) => {
+          if (patch.locationConfirmed === false || patch.lat === null || patch.lng === null) {
+            setLocationCleared(true);
+            setCustomDraft((c) => ({
+              ...c,
+              lat: undefined,
+              lng: undefined,
+              mapsUrl: "",
+              ...(patch.address !== undefined ? { address: patch.address } : {}),
+              ...(patch.area !== undefined ? { area: patch.area } : {}),
+              ...(patch.landmark !== undefined ? { landmark: patch.landmark } : {}),
+              ...(patch.city !== undefined ? { city: patch.city } : {}),
+              ...(patch.pincode !== undefined ? { pincode: patch.pincode } : {}),
+            }));
+            return;
+          }
+          if (patch.locationConfirmed === true && hasValidCoords(patch.lat, patch.lng)) {
+            setLocationCleared(false);
+          }
           setCustomDraft((c) => ({
             ...c,
-            ...(patch.lat !== undefined ? { lat: patch.lat ?? undefined } : {}),
-            ...(patch.lng !== undefined ? { lng: patch.lng ?? undefined } : {}),
+            ...(patch.lat !== undefined ? { lat: Number(patch.lat) } : {}),
+            ...(patch.lng !== undefined ? { lng: Number(patch.lng) } : {}),
             ...(patch.address !== undefined ? { address: patch.address } : {}),
             ...(patch.area !== undefined ? { area: patch.area } : {}),
             ...(patch.landmark !== undefined ? { landmark: patch.landmark } : {}),
             ...(patch.city !== undefined ? { city: patch.city } : {}),
             ...(patch.pincode !== undefined ? { pincode: patch.pincode } : {}),
             ...(patch.mapsUrl !== undefined ? { mapsUrl: patch.mapsUrl } : {}),
-          }))
-        }
+          }));
+        }}
       />
 
       {/* Customer Care & Shop Photo */}
