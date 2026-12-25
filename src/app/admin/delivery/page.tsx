@@ -5,6 +5,7 @@ import { AdminShell } from "@/components/admin/AdminShell";
 import { AdminLeafletMap } from "@/components/admin/AdminLeafletMap";
 import { DemoTag, StatusPill } from "@/components/admin/AdminBadges";
 import { hasPerm } from "@/lib/admin-types";
+import { hasValidCoords } from "@/lib/marketplace-types";
 import { toast } from "sonner";
 
 interface DeliveryZone {
@@ -41,6 +42,7 @@ export default function AdminDeliveryPage() {
   const [zones, setZones] = useState<DeliveryZone[]>([]);
   const [deliveries, setDeliveries] = useState<ActiveDelivery[]>([]);
   const [assignTarget, setAssignTarget] = useState<{ id: string; riderName: string } | null>(null);
+  const [editingZone, setEditingZone] = useState<DeliveryZone | null>(null);
 
   const load = useCallback(async () => {
     const res = await fetch("/api/admin/delivery", { cache: "no-store" });
@@ -116,10 +118,12 @@ export default function AdminDeliveryPage() {
               </p>
               <AdminLeafletMap
                 height={360}
-                markers={deliveries.flatMap((d) => [
-                  { id: `${d.id}-p`, lat: d.pickup_lat, lng: d.pickup_lng, label: `Pickup: ${d.shop_name}`, sublabel: d.invoice_number, color: "cyan" as const },
-                  { id: `${d.id}-d`, lat: d.drop_lat, lng: d.drop_lng, label: `Drop: ${d.area}`, sublabel: `${d.provider} • ${d.eta_mins}m ETA`, color: "emerald" as const },
-                ])}
+                markers={deliveries
+                  .filter((d) => hasValidCoords(d.pickup_lat, d.pickup_lng) && hasValidCoords(d.drop_lat, d.drop_lng))
+                  .flatMap((d) => [
+                    { id: `${d.id}-p`, lat: d.pickup_lat, lng: d.pickup_lng, label: `Pickup: ${d.shop_name}`, sublabel: d.invoice_number, color: "cyan" as const },
+                    { id: `${d.id}-d`, lat: d.drop_lat, lng: d.drop_lng, label: `Drop: ${d.area}`, sublabel: `${d.provider} • ${d.eta_mins}m ETA`, color: "emerald" as const },
+                  ])}
               />
             </div>
 
@@ -154,17 +158,99 @@ export default function AdminDeliveryPage() {
               <div className="rounded-2xl bg-[#0A1929] p-5 ring-1 ring-white/10 space-y-3">
                 <h2 className="text-sm font-bold text-white">Shop Delivery Zones &amp; Fee Slabs</h2>
                 {zones.map((z) => (
-                  <div key={z.id} className="rounded-xl bg-[#061526] p-4 ring-1 ring-white/10 space-y-1">
-                    <div className="flex items-center justify-between">
+                  <div key={z.id} className="rounded-xl bg-[#061526] p-4 ring-1 ring-white/10 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
                       <span className="font-bold text-white text-sm">{z.shop_name}</span>
-                      <DemoTag isDemo={z.is_demo} />
+                      <div className="flex items-center gap-2">
+                        <DemoTag isDemo={z.is_demo} />
+                        {canWrite && editingZone?.id !== z.id && (
+                          <button
+                            type="button"
+                            onClick={() => setEditingZone({ ...z })}
+                            className="rounded-lg bg-white/10 px-2.5 py-1 text-[11px] font-bold text-white cursor-pointer"
+                          >
+                            Edit Zone
+                          </button>
+                        )}
+                      </div>
                     </div>
-                    <p className="text-xs text-slate-300">
-                      {z.area_name} ({z.pincode}) • Radius: <strong>{z.radius_km} km</strong> • Base: ₹{z.base_fee_inr} + ₹{z.per_km_fee_inr}/km
-                    </p>
-                    <p className="text-[11px] text-slate-400">
-                      Free above ₹{z.free_above_inr} • Own Rider: {z.own_rider_name} • Fallback: {z.fallback_provider}
-                    </p>
+                    {editingZone?.id === z.id ? (
+                      <div className="grid gap-2 sm:grid-cols-2 pt-1">
+                        <label className="text-[11px] text-slate-400">
+                          Radius (km)
+                          <input type="number" min={1} max={50} value={editingZone.radius_km} onChange={(e) => setEditingZone({ ...editingZone, radius_km: Number(e.target.value) })} className="mt-0.5 w-full min-h-[38px] rounded-lg bg-[#0A1929] px-2 font-mono text-xs text-white ring-1 ring-white/15" />
+                        </label>
+                        <label className="text-[11px] text-slate-400">
+                          Base Fee (₹)
+                          <input type="number" min={0} value={editingZone.base_fee_inr} onChange={(e) => setEditingZone({ ...editingZone, base_fee_inr: Number(e.target.value) })} className="mt-0.5 w-full min-h-[38px] rounded-lg bg-[#0A1929] px-2 font-mono text-xs text-white ring-1 ring-white/15" />
+                        </label>
+                        <label className="text-[11px] text-slate-400">
+                          Per-km Fee (₹)
+                          <input type="number" min={0} value={editingZone.per_km_fee_inr} onChange={(e) => setEditingZone({ ...editingZone, per_km_fee_inr: Number(e.target.value) })} className="mt-0.5 w-full min-h-[38px] rounded-lg bg-[#0A1929] px-2 font-mono text-xs text-white ring-1 ring-white/15" />
+                        </label>
+                        <label className="text-[11px] text-slate-400">
+                          Free Above (₹)
+                          <input type="number" min={0} value={editingZone.free_above_inr} onChange={(e) => setEditingZone({ ...editingZone, free_above_inr: Number(e.target.value) })} className="mt-0.5 w-full min-h-[38px] rounded-lg bg-[#0A1929] px-2 font-mono text-xs text-white ring-1 ring-white/15" />
+                        </label>
+                        <label className="text-[11px] text-slate-400">
+                          Own Rider Name
+                          <input value={editingZone.own_rider_name || ""} onChange={(e) => setEditingZone({ ...editingZone, own_rider_name: e.target.value })} className="mt-0.5 w-full min-h-[38px] rounded-lg bg-[#0A1929] px-2 text-xs text-white ring-1 ring-white/15" />
+                        </label>
+                        <label className="text-[11px] text-slate-400">
+                          3PL Fallback
+                          <select value={editingZone.fallback_provider} onChange={(e) => setEditingZone({ ...editingZone, fallback_provider: e.target.value })} className="mt-0.5 w-full min-h-[38px] rounded-lg bg-[#0A1929] px-2 text-xs font-bold text-white ring-1 ring-white/15">
+                            <option value="PORTER_2W">PORTER_2W</option>
+                            <option value="RAPIDO_PARCEL">RAPIDO_PARCEL</option>
+                            <option value="SHIPROCKET_QUICK">SHIPROCKET_QUICK</option>
+                            <option value="OWN_RIDER">OWN_RIDER</option>
+                          </select>
+                        </label>
+                        <div className="sm:col-span-2 flex gap-2 pt-1">
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const res = await fetch("/api/admin/delivery", {
+                                method: "POST",
+                                headers: { "Content-Type": "application/json" },
+                                body: JSON.stringify({
+                                  action: "update_zone",
+                                  zoneId: editingZone.id,
+                                  radiusKm: editingZone.radius_km,
+                                  baseFeeInr: editingZone.base_fee_inr,
+                                  perKmFeeInr: editingZone.per_km_fee_inr,
+                                  freeAboveInr: editingZone.free_above_inr,
+                                  ownRiderName: editingZone.own_rider_name,
+                                  fallbackProvider: editingZone.fallback_provider,
+                                }),
+                              });
+                              if (res.ok) {
+                                toast.success("Delivery zone updated & synced to storefront!");
+                                setEditingZone(null);
+                                await load();
+                              } else {
+                                const err = (await res.json()) as { error?: string };
+                                toast.error(err.error || "Could not save zone.");
+                              }
+                            }}
+                            className="min-h-[38px] rounded-lg bg-emerald-600 px-4 text-xs font-extrabold text-white cursor-pointer"
+                          >
+                            Save Zone
+                          </button>
+                          <button type="button" onClick={() => setEditingZone(null)} className="min-h-[38px] rounded-lg bg-white/10 px-3 text-xs font-bold text-white cursor-pointer">
+                            Cancel
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <>
+                        <p className="text-xs text-slate-300">
+                          {z.area_name || "Area unset"} ({z.pincode || "—"}) • Radius: <strong>{z.radius_km} km</strong> • Base: ₹{z.base_fee_inr} + ₹{z.per_km_fee_inr}/km
+                        </p>
+                        <p className="text-[11px] text-slate-400">
+                          Free above ₹{z.free_above_inr} • Own Rider: {z.own_rider_name || "Unassigned"} • Fallback: {z.fallback_provider}
+                        </p>
+                      </>
+                    )}
                   </div>
                 ))}
               </div>

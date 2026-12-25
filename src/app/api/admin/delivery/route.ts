@@ -1,11 +1,14 @@
 import { NextResponse } from "next/server";
 import { ensureAdminSchema, getAdminSql } from "@/lib/admin-db";
 import { requireAdmin, writeAuditLog } from "@/lib/admin-auth";
+import { syncMarketplaceIntoAdminOps } from "@/lib/admin-sync";
+import { mutateMarketplace } from "@/lib/marketplace";
 
 export async function GET(request: Request) {
   const auth = await requireAdmin(request, "delivery", "view");
   if (!auth.ok) return auth.response;
   await ensureAdminSchema();
+  await syncMarketplaceIntoAdminOps().catch(() => {});
   const sql = getAdminSql();
 
   const [zones, activeDeliveries] = await Promise.all([
@@ -38,6 +41,7 @@ export async function POST(request: Request) {
   };
 
   if (body.action === "update_zone" && body.zoneId) {
+    const zRows = await sql`SELECT shop_id, is_demo FROM admin_delivery_zones WHERE id = ${body.zoneId} LIMIT 1`;
     await sql`
       UPDATE admin_delivery_zones
       SET radius_km = ${Number(body.radiusKm || 6)},
@@ -49,6 +53,23 @@ export async function POST(request: Request) {
           fallback_provider = COALESCE(${body.fallbackProvider ?? null}, fallback_provider)
       WHERE id = ${body.zoneId}
     `;
+    if (zRows[0]?.shop_id && !zRows[0].is_demo) {
+      const sid = String(zRows[0].shop_id);
+      await mutateMarketplace((latest) => ({
+        ...latest,
+        shops: latest.shops.map((s) =>
+          s.id !== sid
+            ? s
+            : {
+                ...s,
+                maxDeliveryRadiusKm: Number(body.radiusKm || s.maxDeliveryRadiusKm),
+                deliveryBaseFee: Number(body.baseFeeInr ?? s.deliveryBaseFee),
+                deliveryPerKmFee: Number(body.perKmFeeInr ?? s.deliveryPerKmFee),
+                freeDeliveryMinBill: Number(body.freeAboveInr ?? s.freeDeliveryMinBill),
+              }
+        ),
+      })).catch(() => {});
+    }
     await writeAuditLog({
       actorUserId: auth.user.id,
       actorEmail: auth.user.email,

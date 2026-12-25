@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { ensureAdminSchema, getAdminSql } from "@/lib/admin-db";
 import { requireAdmin, writeAuditLog } from "@/lib/admin-auth";
+import { syncMarketplaceIntoAdminOps } from "@/lib/admin-sync";
 import { hasPerm, maskPhoneNumber, maskStreetAddress } from "@/lib/admin-types";
 
 function formatCustomer(c: Record<string, unknown>, reveal: boolean) {
@@ -21,6 +22,7 @@ export async function GET(request: Request) {
   const auth = await requireAdmin(request, "customers", "view");
   if (!auth.ok) return auth.response;
   await ensureAdminSchema();
+  await syncMarketplaceIntoAdminOps().catch(() => {});
   const sql = getAdminSql();
   const url = new URL(request.url);
   const search = (url.searchParams.get("search") || "").trim().toLowerCase();
@@ -91,6 +93,7 @@ export async function POST(request: Request) {
   const auth = await requireAdmin(request, "customers", "update");
   if (!auth.ok) return auth.response;
   await ensureAdminSchema();
+  await syncMarketplaceIntoAdminOps().catch(() => {});
   const sql = getAdminSql();
   const rows = await sql`SELECT * FROM admin_customers WHERE id = ${customerId} LIMIT 1`;
   if (rows.length === 0) return NextResponse.json({ error: "Customer not found." }, { status: 404 });

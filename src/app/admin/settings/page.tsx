@@ -32,6 +32,7 @@ export default function AdminSettingsPage() {
   const [newPass, setNewPass] = useState("");
   const [newRole, setNewRole] = useState<AdminRole>("ops_manager");
   const [editingCommission, setEditingCommission] = useState<string | null>(null);
+  const [editingPlatformFee, setEditingPlatformFee] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const res = await fetch("/api/admin/settings", { cache: "no-store" });
@@ -128,14 +129,55 @@ export default function AdminSettingsPage() {
                 Global Commission: <strong className="text-cyan-300 font-mono">{fees.globalCommissionPct ?? 8}%</strong> •
                 Customer Platform Fee: <strong className="text-cyan-300 font-mono">₹{fees.customerPlatformFeeInr ?? 6}</strong>
               </p>
-              {!user.readOnlySupport && editingCommission === null && (
-                <button
-                  type="button"
-                  onClick={() => setEditingCommission(String(fees.globalCommissionPct ?? 8))}
-                  className="min-h-[44px] rounded-xl bg-white/10 px-4 text-xs font-bold text-white cursor-pointer"
-                >
-                  Edit Commission %
-                </button>
+              {!user.readOnlySupport && editingCommission === null && editingPlatformFee === null && (
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setEditingCommission(String(fees.globalCommissionPct ?? 8))}
+                    className="min-h-[44px] rounded-xl bg-white/10 px-4 text-xs font-bold text-white cursor-pointer"
+                  >
+                    Edit Commission %
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditingPlatformFee(String(fees.customerPlatformFeeInr ?? 6))}
+                    className="min-h-[44px] rounded-xl bg-white/10 px-4 text-xs font-bold text-white cursor-pointer"
+                  >
+                    Edit Platform Fee (₹)
+                  </button>
+                </div>
+              )}
+              {!user.readOnlySupport && editingPlatformFee !== null && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="number"
+                    min={0}
+                    max={200}
+                    value={editingPlatformFee}
+                    onChange={(e) => setEditingPlatformFee(e.target.value)}
+                    className="w-28 min-h-[44px] rounded-xl bg-[#061526] px-3 text-base sm:text-sm font-mono text-white ring-1 ring-cyan-400/40"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const val = Number(editingPlatformFee);
+                      if (Number.isFinite(val) && val >= 0 && val <= 200) {
+                        void saveSetting("platform_fees", { ...fees, customerPlatformFeeInr: val });
+                      }
+                      setEditingPlatformFee(null);
+                    }}
+                    className="min-h-[44px] rounded-xl bg-cyan-600 px-4 text-xs font-extrabold text-white cursor-pointer"
+                  >
+                    Save
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditingPlatformFee(null)}
+                    className="min-h-[44px] rounded-xl bg-white/10 px-3 text-xs font-bold text-white cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                </div>
               )}
               {!user.readOnlySupport && editingCommission !== null && (
                 <div className="flex flex-wrap items-center gap-2">
@@ -245,9 +287,65 @@ export default function AdminSettingsPage() {
                       <tr key={a.id}>
                         <td className="py-2.5 pr-4 font-bold text-white">{a.full_name}</td>
                         <td className="py-2.5 pr-4 font-mono">{a.email}</td>
-                        <td className="py-2.5 pr-4 text-cyan-200 font-bold">{ADMIN_ROLE_LABELS[a.role]}</td>
+                        <td className="py-2.5 pr-4">
+                          <select
+                            aria-label={`Role for ${a.email}`}
+                            value={a.role}
+                            disabled={a.id === user.id}
+                            onChange={async (e) => {
+                              const nextRole = e.target.value as AdminRole;
+                              const res = await fetch("/api/admin/settings", {
+                                method: "POST",
+                                headers: { "Content-Type": "application/json" },
+                                body: JSON.stringify({ action: "update_admin_role", userId: a.id, role: nextRole }),
+                              });
+                              if (res.ok) {
+                                toast.success("Role updated & audited.");
+                                await load();
+                              } else {
+                                const err = (await res.json()) as { error?: string };
+                                toast.error(err.error || "Could not update role.");
+                              }
+                            }}
+                            className="min-h-[34px] rounded-lg bg-[#061526] px-2 text-xs font-bold text-cyan-200 ring-1 ring-white/15 disabled:opacity-60"
+                          >
+                            {ADMIN_ROLES.map((r) => (
+                              <option key={r} value={r}>{ADMIN_ROLE_LABELS[r]}</option>
+                            ))}
+                          </select>
+                        </td>
                         <td className="py-2.5 pr-4">{a.totp_enabled ? "AAL2 Ready" : "Setup Pending"}</td>
-                        <td className="py-2.5">{a.active ? "Active" : "Deactivated"}</td>
+                        <td className="py-2.5">
+                          <div className="flex items-center gap-2">
+                            <span className={a.active ? "text-emerald-300 font-bold" : "text-rose-300 font-bold"}>
+                              {a.active ? "Active" : "Deactivated"}
+                            </span>
+                            {a.id !== user.id && (
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  const res = await fetch("/api/admin/settings", {
+                                    method: "POST",
+                                    headers: { "Content-Type": "application/json" },
+                                    body: JSON.stringify({ action: "toggle_admin_active", userId: a.id, active: !a.active }),
+                                  });
+                                  if (res.ok) {
+                                    toast.success(a.active ? "Admin deactivated & sessions revoked." : "Admin reactivated.");
+                                    await load();
+                                  } else {
+                                    const err = (await res.json()) as { error?: string };
+                                    toast.error(err.error || "Action blocked.");
+                                  }
+                                }}
+                                className={`rounded-lg px-2.5 py-1 text-[10px] font-bold cursor-pointer ${
+                                  a.active ? "bg-rose-600/30 text-rose-200" : "bg-emerald-600/30 text-emerald-200"
+                                }`}
+                              >
+                                {a.active ? "Deactivate" : "Activate"}
+                              </button>
+                            )}
+                          </div>
+                        </td>
                       </tr>
                     ))}
                   </tbody>

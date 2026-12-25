@@ -12,7 +12,9 @@ import {
   CartesianGrid,
   Tooltip,
 } from "recharts";
-import { FlaskConical } from "lucide-react";
+import Link from "next/link";
+import { FlaskConical, RefreshCw } from "lucide-react";
+import { toast } from "sonner";
 
 interface OverviewData {
   kpis: {
@@ -26,7 +28,10 @@ interface OverviewData {
     openComplaints: number;
     failedPayments: number;
     openAlerts: number;
+    activeSubscriptions?: number;
+    subscriptionMrr?: number;
   };
+  syncStats?: { shopsSynced: number; ordersSynced: number; customersSynced: number } | null;
   trend: Array<{ day: string; orders: number; gmv: number }>;
 }
 
@@ -100,6 +105,16 @@ export default function AdminOverviewPage() {
               <div className="flex flex-wrap items-center gap-2.5">
                 <button
                   type="button"
+                  onClick={async () => {
+                    await load();
+                    toast.success("Synced live storefront shops, orders & customers!");
+                  }}
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-cyan-500/15 px-3 text-xs font-bold text-cyan-200 ring-1 ring-cyan-400/35 hover:bg-cyan-500/25 cursor-pointer"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" /> Sync Live Data
+                </button>
+                <button
+                  type="button"
                   onClick={() => setIncludeDemo((v) => !v)}
                   className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3 text-xs font-bold ring-1 cursor-pointer ${
                     includeDemo
@@ -113,23 +128,25 @@ export default function AdminOverviewPage() {
               </div>
             </div>
 
-            {/* KPI Cards */}
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+            {/* KPI Cards (Clickable Quick Navigation) */}
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
               {[
-                { label: "Today's Orders", value: k ? k.todayOrders.toLocaleString("en-IN") : "—" },
-                { label: "GMV", value: k ? `₹${k.gmv.toLocaleString("en-IN")}` : "—" },
-                { label: "Platform Revenue", value: k ? `₹${k.platformRevenue.toLocaleString("en-IN")}` : "—" },
-                { label: "Active Shops", value: k ? String(k.activeShops) : "—" },
-                { label: "Active Customers", value: k ? k.activeCustomers.toLocaleString("en-IN") : "—" },
-                { label: "New Sign-ups", value: k ? String(k.newSignups) : "—" },
-                { label: "Pending Approvals", value: k ? String(k.pendingApprovals) : "—", accent: "text-amber-300" },
-                { label: "Open Complaints", value: k ? String(k.openComplaints) : "—", accent: "text-rose-300" },
-                { label: "Failed Payments", value: k ? String(k.failedPayments) : "—", accent: "text-rose-300" },
-                { label: "Open Alerts", value: k ? String(k.openAlerts) : "—", accent: "text-orange-300" },
+                { label: "Today's Orders", value: k ? k.todayOrders.toLocaleString("en-IN") : "—", href: "/admin/orders" },
+                { label: "GMV", value: k ? `₹${k.gmv.toLocaleString("en-IN")}` : "—", href: "/admin/analytics" },
+                { label: "Platform Revenue", value: k ? `₹${k.platformRevenue.toLocaleString("en-IN")}` : "—", href: "/admin/finance" },
+                { label: "Active Subs / MRR", value: k ? `${k.activeSubscriptions ?? 0} • ₹${(k.subscriptionMrr ?? 0).toLocaleString("en-IN")}` : "—", href: "/admin/finance", accent: "text-cyan-300" },
+                { label: "Active Shops", value: k ? String(k.activeShops) : "—", href: "/admin/shops" },
+                { label: "Pending Approvals", value: k ? String(k.pendingApprovals) : "—", href: "/admin/shops", accent: "text-amber-300" },
+                { label: "Active Customers", value: k ? k.activeCustomers.toLocaleString("en-IN") : "—", href: "/admin/customers" },
+                { label: "New Sign-ups", value: k ? String(k.newSignups) : "—", href: "/admin/customers" },
+                { label: "Open Complaints", value: k ? String(k.openComplaints) : "—", href: "/admin/support", accent: "text-rose-300" },
+                { label: "Failed Payments", value: k ? String(k.failedPayments) : "—", href: "/admin/orders", accent: "text-rose-300" },
+                { label: "Open Alerts", value: k ? String(k.openAlerts) : "—", href: "/admin/alerts", accent: "text-orange-300" },
               ].map((card) => (
-                <div
+                <Link
                   key={card.label}
-                  className="rounded-2xl bg-[#0A1929] p-4 ring-1 ring-white/10 space-y-1.5"
+                  href={card.href}
+                  className="rounded-2xl bg-[#0A1929] p-4 ring-1 ring-white/10 hover:ring-cyan-400/40 transition-colors space-y-1.5 block"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-semibold text-slate-400">{card.label}</span>
@@ -138,7 +155,7 @@ export default function AdminOverviewPage() {
                   <p className={`font-mono text-2xl font-extrabold ${card.accent || "text-white"}`}>
                     {loading ? "…" : card.value}
                   </p>
-                </div>
+                </Link>
               ))}
             </div>
 

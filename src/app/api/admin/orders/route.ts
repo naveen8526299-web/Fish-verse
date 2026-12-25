@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { ensureAdminSchema, getAdminSql } from "@/lib/admin-db";
 import { requireAdmin, writeAuditLog } from "@/lib/admin-auth";
+import { syncMarketplaceIntoAdminOps } from "@/lib/admin-sync";
 import { hasPerm, maskPhoneNumber, maskStreetAddress } from "@/lib/admin-types";
 import { isOrderLateIst } from "@/lib/time-slots";
 
@@ -39,6 +40,7 @@ export async function GET(request: Request) {
   if (!auth.ok) return auth.response;
 
   await ensureAdminSchema();
+  await syncMarketplaceIntoAdminOps().catch(() => {});
   const sql = getAdminSql();
   const url = new URL(request.url);
   const id = url.searchParams.get("id");
@@ -125,6 +127,7 @@ export async function POST(request: Request) {
   const auth = await requireAdmin(request, "orders", "update");
   if (!auth.ok) return auth.response;
   await ensureAdminSchema();
+  await syncMarketplaceIntoAdminOps().catch(() => {});
   const sql = getAdminSql();
 
   const orderId = String(body.orderId || "").trim();

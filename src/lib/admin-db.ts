@@ -268,9 +268,15 @@ export async function ensureAdminSchema(): Promise<void> {
         trial_days INT NOT NULL DEFAULT 7,
         features JSONB NOT NULL DEFAULT '[]'::jsonb,
         active BOOLEAN NOT NULL DEFAULT TRUE,
+        commission_pct DOUBLE PRECISION NOT NULL DEFAULT 8,
+        max_products INT NOT NULL DEFAULT 50,
+        badge_label TEXT,
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       )
     `;
+    await sql`ALTER TABLE admin_plans ADD COLUMN IF NOT EXISTS commission_pct DOUBLE PRECISION NOT NULL DEFAULT 8`;
+    await sql`ALTER TABLE admin_plans ADD COLUMN IF NOT EXISTS max_products INT NOT NULL DEFAULT 50`;
+    await sql`ALTER TABLE admin_plans ADD COLUMN IF NOT EXISTS badge_label TEXT`;
 
     await sql`
       CREATE TABLE IF NOT EXISTS admin_subscriptions (
@@ -282,10 +288,31 @@ export async function ensureAdminSchema(): Promise<void> {
         status TEXT NOT NULL CHECK (status IN ('active','trialing','past_due','cancelled')),
         amount_inr DOUBLE PRECISION NOT NULL,
         renewal_date TIMESTAMPTZ,
+        payment_ref TEXT,
+        notes TEXT,
+        billing_cycle TEXT NOT NULL DEFAULT 'monthly',
         is_demo BOOLEAN NOT NULL DEFAULT FALSE,
-        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       )
     `;
+    await sql`ALTER TABLE admin_subscriptions ADD COLUMN IF NOT EXISTS payment_ref TEXT`;
+    await sql`ALTER TABLE admin_subscriptions ADD COLUMN IF NOT EXISTS notes TEXT`;
+    await sql`ALTER TABLE admin_subscriptions ADD COLUMN IF NOT EXISTS billing_cycle TEXT NOT NULL DEFAULT 'monthly'`;
+    await sql`ALTER TABLE admin_subscriptions ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()`;
+
+    // Seed Swiggy-style partner subscription plans idempotently if empty
+    const planCountRows = await sql`SELECT COUNT(*)::int AS cnt FROM admin_plans`;
+    if (Number(planCountRows[0]?.cnt || 0) === 0) {
+      await sql`
+        INSERT INTO admin_plans (id, name, price_inr, billing_cycle, trial_days, commission_pct, max_products, badge_label, features, active)
+        VALUES
+          ('plan-starter', 'Starter', 0, 'monthly', 30, 12, 25, 'Free Start', '["Up to 25 fish items","WhatsApp & PDF billing","Walk-in POS billing","Standard support"]'::jsonb, TRUE),
+          ('plan-growth', 'Growth', 999, 'monthly', 14, 8, 100, 'Most Popular', '["Up to 100 fish items","Delivery + Self-Pickup slots","Tomorrow Pre-Order Tokens","Offer Poster Studio & Analytics","Priority WhatsApp Alerts"]'::jsonb, TRUE),
+          ('plan-pro', 'Pro Unlimited', 1999, 'monthly', 7, 5, 9999, 'Lowest Commission', '["Unlimited fish items","Lowest 5% platform commission","Featured top storefront ranking","3PL Bike Dispatch (Porter/Rapido)","Multi-staff & Rider accounts","Dedicated account support"]'::jsonb, TRUE)
+        ON CONFLICT (id) DO NOTHING
+      `;
+    }
 
     await sql`
       CREATE TABLE IF NOT EXISTS payment_webhook_events (
