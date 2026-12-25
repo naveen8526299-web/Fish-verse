@@ -143,7 +143,35 @@ export async function GET(request: Request) {
 
   const liveShops = state.shops.filter((s) => s.status === "active" && !s.isDemo);
   const liveShopIds = new Set(liveShops.map((s) => s.id));
-  const pagedShops = liveShops.slice(shopStart, shopPage * limit);
+  const rawPagedShops = liveShops.slice(shopStart, shopPage * limit);
+
+  // Best-effort subscription expiry lookup so expired shops show "Temporarily unavailable"
+  const expiredShopIds = new Set<string>();
+  try {
+    const { getAdminSql } = await import("@/lib/admin-db");
+    const { deriveSubStatus } = await import("@/lib/partner-ops-db");
+    const sql = getAdminSql();
+    const subRows = await sql`
+      SELECT id, is_lifetime_access, sub_status, current_period_end, grace_days
+      FROM admin_ops_shops
+      WHERE is_demo = FALSE
+    `;
+    for (const r of subRows) {
+      const eff = deriveSubStatus({
+        is_lifetime_access: Boolean(r.is_lifetime_access),
+        sub_status: String(r.sub_status || "trial"),
+        current_period_end: r.current_period_end ? String(r.current_period_end) : null,
+        grace_days: Number(r.grace_days ?? 2),
+      });
+      if (eff === "expired") expiredShopIds.add(String(r.id));
+    }
+  } catch {
+    // Gracefully skip if Neon ops table isn't initialized yet
+  }
+  const pagedShops = rawPagedShops.map((s) =>
+    expiredShopIds.has(s.id) ? { ...s, subscriptionExpired: true } : s
+  );
+
   const filterShopId = searchParams.get("shopId")?.trim();
   const liveProducts = state.products.filter((p) => liveShopIds.has(p.shopId));
   const sourceProducts = filterShopId
@@ -191,10 +219,10 @@ export async function GET(request: Request) {
       updatedAt: state.updatedAt,
       shops: pagedShops,
       products: pagedProducts,
-      shopsTotal: state.shops.length,
+      shopsTotal: liveShops.length,
       productsTotal: sourceProducts.length,
       pageLimit: limit,
-      shopsHasMore: shopPage * limit < state.shops.length,
+      shopsHasMore: shopPage * limit < liveShops.length,
       productsHasMore: productPage * limit < sourceProducts.length,
       offers: state.offers,
       reviews: state.reviews,
@@ -1469,7 +1497,6 @@ export async function PATCH(request: Request) {
         }
       }
 
-      let nextBookings = state.deliveryBookings;
       let nextEvents = state.deliveryEvents;
       let autoBookedBooking: DeliveryBooking | undefined;
 
@@ -1493,7 +1520,6 @@ export async function PATCH(request: Request) {
             settings,
           });
           autoBookedBooking = result.booking;
-          nextBookings = [result.booking, ...state.deliveryBookings].slice(0, 120);
           nextEvents = [result.event, ...state.deliveryEvents].slice(0, 200);
         }
       }

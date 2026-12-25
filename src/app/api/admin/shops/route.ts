@@ -55,7 +55,7 @@ export async function GET(request: Request) {
 
   const search = (url.searchParams.get("search") || "").trim().toLowerCase();
   const status = url.searchParams.get("status") || "all";
-  const includeDemo = url.searchParams.get("includeDemo") !== "false";
+  const includeDemo = url.searchParams.get("includeDemo") === "true";
   const sortBy = url.searchParams.get("sortBy") || "created_at";
   const sortDir = url.searchParams.get("sortDir") === "asc" ? "ASC" : "DESC";
   const page = Math.max(1, Number(url.searchParams.get("page") || 1));

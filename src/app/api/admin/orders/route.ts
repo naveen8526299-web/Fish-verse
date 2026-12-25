@@ -57,7 +57,7 @@ export async function GET(request: Request) {
   const paymentStatus = url.searchParams.get("paymentStatus") || "all";
   const area = url.searchParams.get("area") || "all";
   const flaggedOnly = url.searchParams.get("flaggedOnly") === "true";
-  const includeDemo = url.searchParams.get("includeDemo") !== "false";
+  const includeDemo = url.searchParams.get("includeDemo") === "true";
   const page = Math.max(1, Number(url.searchParams.get("page") || 1));
   const limit = Math.max(1, Math.min(100, Number(url.searchParams.get("limit") || 20)));
   const offset = (page - 1) * limit;

@@ -35,7 +35,6 @@ import {
   RotateCcw,
   Languages,
   Download,
-  QrCode,
   LocateFixed,
   UserCheck,
   LogOut,
@@ -333,8 +332,17 @@ export function MarketplaceApp({
   const toggleLanguage = () => {
     const next: AppLang = lang === "en" ? "ta" : "en";
     setLang(next);
+    if (typeof document !== "undefined") {
+      document.documentElement.lang = next;
+    }
     void persistCustomerPrefs({ lang: next });
   };
+
+  useEffect(() => {
+    if (typeof document !== "undefined") {
+      document.documentElement.lang = lang;
+    }
+  }, [lang]);
 
   const t = UI_TEXT[lang];
 
@@ -569,6 +577,14 @@ export function MarketplaceApp({
     if (!product.inStock) return;
     const prodShop = shops.find((s) => s.id === product.shopId);
     if (prodShop) {
+      if (prodShop.subscriptionExpired) {
+        toast.error(
+          lang === "ta"
+            ? `${prodShop.name} தற்காலிகமாக கிடைக்கவில்லை. வேறு கடையைத் தேர்ந்தெடுக்கவும்.`
+            : `${prodShop.name} is temporarily unavailable. Please choose another shop.`
+        );
+        return;
+      }
       const avail = computeShopAvailability(prodShop, new Date(nowMs));
       const canPreorderClosed =
         prodShop.allowTomorrowPreorder !== false && prodShop.allowPreorderWhenClosed !== false;
@@ -1257,7 +1273,8 @@ export function MarketplaceApp({
                 {filteredShops.map(({ shop, avail, coordsAvailable, distanceKm, etaMins, outOfZone, shopOffer }, idx) => {
                   const canDeliver = shop.deliveryEnabled !== false;
                   const isLcpShop = idx < 4;
-                  const isShopClosed = !avail.isOpen;
+                  const isShopExpired = Boolean(shop.subscriptionExpired);
+                  const isShopClosed = isShopExpired || !avail.isOpen;
                   return (
                     <div
                       key={shop.id}
@@ -1287,14 +1304,22 @@ export function MarketplaceApp({
                             <div className="absolute inset-0 flex flex-col items-center justify-center p-3 text-center gap-1.5">
                               <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-600 px-3.5 py-1 text-xs font-extrabold tracking-wide text-white shadow-lg">
                                 <span className="h-2 w-2 rounded-full bg-white" />
-                                {shop.allowTomorrowPreorder !== false && shop.allowPreorderWhenClosed !== false
+                                {isShopExpired
+                                  ? lang === "ta"
+                                    ? "தற்காலிகமாக கிடைக்கவில்லை"
+                                    : "TEMPORARILY UNAVAILABLE"
+                                  : shop.allowTomorrowPreorder !== false && shop.allowPreorderWhenClosed !== false
                                   ? "CLOSED NOW · PRE-BOOK TOMORROW"
                                   : "CLOSED"}
                               </span>
                               <span className="rounded-full bg-[#031628]/90 px-3 py-0.5 text-[11px] font-bold text-white shadow">
-                                {avail.reopensInLabel || avail.nextOpenLabel}
+                                {isShopExpired
+                                  ? lang === "ta"
+                                    ? "ஆர்டர்கள் நிறுத்தப்பட்டுள்ளன"
+                                    : "Orders paused for renewal"
+                                  : avail.reopensInLabel || avail.nextOpenLabel}
                               </span>
-                              {avail.reason && (
+                              {!isShopExpired && avail.reason && (
                                 <span className="rounded-full bg-white/90 px-2.5 py-0.5 text-[10px] font-bold text-rose-800">
                                   {avail.reason}
                                 </span>

@@ -227,6 +227,7 @@ export interface MarketplaceShop {
   isVerified?: boolean;
   isSample?: boolean;
   isDemo?: boolean;
+  subscriptionExpired?: boolean;
   status?: "pending" | "active" | "suspended" | "rejected";
   rushModeUntil?: string;
   hourlySlotCap: number;

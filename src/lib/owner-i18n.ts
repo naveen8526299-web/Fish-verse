@@ -39,6 +39,12 @@ export interface OwnerStrings {
   quickWalkInBtn: string;
   rushPauseOn: string;
   rushPauseOff: string;
+  helpCallBtn: string;
+  backBtn: string;
+  loginSubtitle: string;
+  tabPassword: string;
+  tabOtp: string;
+  tabSignup: string;
 }
 
 export const OWNER_TEXT: Record<AppLang, OwnerStrings> = {
@@ -81,6 +87,12 @@ export const OWNER_TEXT: Record<AppLang, OwnerStrings> = {
     quickWalkInBtn: "+ New Walk-In Bill",
     rushPauseOn: "Resume Orders",
     rushPauseOff: "Pause Shop 30m",
+    helpCallBtn: "Help / Call",
+    backBtn: "Back",
+    loginSubtitle: "Shop Manager & Orders",
+    tabPassword: "Password",
+    tabOtp: "Email / SMS OTP",
+    tabSignup: "Register Shop",
   },
   ta: {
     portalTitle: "Fisso Partner",
@@ -94,7 +106,7 @@ export const OWNER_TEXT: Record<AppLang, OwnerStrings> = {
     todaysSales: "இன்றைய விற்பனை",
     activeOrders: "ஆர்டர்கள்",
     todayRateHeading: "இன்றைய விலை & இருப்பு",
-    todayRateHelp: "கிலோ விலையை மாற்றி Save அழுத்தவும் அல்லது உள்ளது / தீர்ந்தது தேர்ந்தெடுக்கவும்.",
+    todayRateHelp: "கிலோ விலையை மாற்றி சேமி அழுத்தவும் அல்லது உள்ளது / தீர்ந்தது தேர்ந்தெடுக்கவும்.",
     pricePerKg: "கிலோ விலை ₹",
     savePrice: "சேமி ₹",
     available: "உள்ளது",
@@ -121,5 +133,11 @@ export const OWNER_TEXT: Record<AppLang, OwnerStrings> = {
     quickWalkInBtn: "+ கடை நேர் பில்",
     rushPauseOn: "ஆர்டர்களைத் தொடர்",
     rushPauseOff: "30 நிமிடம் நிறுத்து",
+    helpCallBtn: "உதவி / அழைப்பு",
+    backBtn: "பின் செல்க",
+    loginSubtitle: "கடை மேலாளர் & ஆர்டர்கள்",
+    tabPassword: "கடவுச்சொல்",
+    tabOtp: "OTP உள்நுழைவு",
+    tabSignup: "புதிய கடை பதிவு",
   },
 };

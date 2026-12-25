@@ -12,7 +12,7 @@ export async function GET(request: Request) {
   const sql = getAdminSql();
   const url = new URL(request.url);
   const range = url.searchParams.get("range") || "7d";
-  const includeDemo = url.searchParams.get("includeDemo") !== "false";
+  const includeDemo = url.searchParams.get("includeDemo") === "true";
 
   let days = 7;
   if (range === "today") days = 1;

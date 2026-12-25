@@ -11,9 +11,12 @@ export async function GET(request: Request) {
   await syncMarketplaceIntoAdminOps().catch(() => {});
   const sql = getAdminSql();
 
+  const url = new URL(request.url);
+  const includeDemo = url.searchParams.get("includeDemo") === "true";
+
   const [zones, activeDeliveries] = await Promise.all([
-    sql`SELECT * FROM admin_delivery_zones ORDER BY shop_name ASC`,
-    sql`SELECT * FROM admin_active_deliveries ORDER BY updated_at DESC`,
+    sql`SELECT * FROM admin_delivery_zones WHERE (${includeDemo} OR is_demo = FALSE) ORDER BY shop_name ASC`,
+    sql`SELECT * FROM admin_active_deliveries WHERE (${includeDemo} OR is_demo = FALSE) ORDER BY updated_at DESC`,
   ]);
   return NextResponse.json({ zones, activeDeliveries });
 }

@@ -9,9 +9,9 @@ export async function GET(request: Request) {
   const sql = getAdminSql();
 
   const url = new URL(request.url);
-  const includeDemo = url.searchParams.get("includeDemo") !== "false";
+  const includeDemo = url.searchParams.get("includeDemo") === "true";
 
-  const [byArea, shopScorecard, cancellations, repeatStats, etaStats] = await Promise.all([
+  const [byArea, shopScorecard, cancellations, repeatStats, etaStats, categoryRows] = await Promise.all([
     sql`
       SELECT area, COUNT(*)::int AS orders, COALESCE(SUM(grand_total), 0)::float AS gmv
       FROM admin_ops_orders
@@ -46,6 +46,20 @@ export async function GET(request: Request) {
       FROM admin_ops_orders
       WHERE (${includeDemo} OR is_demo = FALSE) AND actual_delivery_mins IS NOT NULL
     `,
+    sql`
+      SELECT
+        COALESCE(item->>'waterType', item->>'category', 'Sea Fish') AS category,
+        COUNT(*)::int AS orders,
+        COALESCE(SUM(COALESCE((item->>'lineTotal')::float, (item->>'price')::float, 0)), 0)::float AS revenue
+      FROM admin_ops_orders o
+      CROSS JOIN LATERAL jsonb_array_elements(
+        CASE WHEN jsonb_typeof(o.items) = 'array' THEN o.items ELSE '[]'::jsonb END
+      ) AS item
+      WHERE (${includeDemo} OR o.is_demo = FALSE)
+        AND o.order_status != 'cancelled'
+      GROUP BY 1
+      ORDER BY revenue DESC
+    `,
   ]);
 
   const totalC = Number(repeatStats[0]?.total_customers || 0);
@@ -58,10 +72,10 @@ export async function GET(request: Request) {
     repeatCustomerRatePct: totalC > 0 ? Math.round((repeatC / totalC) * 100) : 0,
     avgActualDeliveryMins: Number(etaStats[0]?.avg_actual_mins || 0),
     avgPromisedEtaMins: Number(etaStats[0]?.avg_promised_mins || 35),
-    topFishSplit: [
-      { category: "Sea Fish", orders: 62, revenue: 54800 },
-      { category: "Dam Fish", orders: 38, revenue: 21400 },
-      { category: "Prawns & Crabs", orders: 24, revenue: 19600 },
-    ],
+    topFishSplit: categoryRows.map((r) => ({
+      category: String(r.category),
+      orders: Number(r.orders || 0),
+      revenue: Math.round(Number(r.revenue || 0)),
+    })),
   });
 }

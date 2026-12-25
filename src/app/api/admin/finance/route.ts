@@ -11,13 +11,16 @@ export async function GET(request: Request) {
   await syncMarketplaceIntoAdminOps().catch(() => {});
   const sql = getAdminSql();
 
+  const url = new URL(request.url);
+  const includeDemo = url.searchParams.get("includeDemo") === "true";
+
   const [plans, subscriptions, shops, webhooks, refunds, payouts] = await Promise.all([
     sql`SELECT * FROM admin_plans ORDER BY price_inr ASC`,
-    sql`SELECT * FROM admin_subscriptions ORDER BY updated_at DESC, created_at DESC`,
-    sql`SELECT id, name, area, city, status, subscription_status, is_demo FROM admin_ops_shops ORDER BY is_demo ASC, name ASC`,
+    sql`SELECT * FROM admin_subscriptions WHERE (${includeDemo} OR is_demo = FALSE) ORDER BY updated_at DESC, created_at DESC`,
+    sql`SELECT id, name, area, city, status, subscription_status, is_demo FROM admin_ops_shops WHERE (${includeDemo} OR is_demo = FALSE) ORDER BY is_demo ASC, name ASC`,
     sql`SELECT * FROM payment_webhook_events ORDER BY created_at DESC LIMIT 100`,
-    sql`SELECT * FROM admin_refund_requests ORDER BY created_at DESC`,
-    sql`SELECT * FROM admin_payouts ORDER BY created_at DESC`,
+    sql`SELECT * FROM admin_refund_requests WHERE (${includeDemo} OR is_demo = FALSE) ORDER BY created_at DESC`,
+    sql`SELECT * FROM admin_payouts WHERE (${includeDemo} OR is_demo = FALSE) ORDER BY created_at DESC`,
   ]);
 
   const activeSubs = subscriptions.filter((s) => s.status === "active" && !s.is_demo);

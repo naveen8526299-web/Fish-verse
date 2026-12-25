@@ -11,7 +11,6 @@ import {
   PlusSquare,
   QrCode,
   Share,
-  Smartphone,
   X,
 } from "lucide-react";
 import { LIVE_SITE_URL } from "@/lib/marketplace-types";

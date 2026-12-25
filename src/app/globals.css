@@ -30,8 +30,39 @@ body {
   background-color: #f8fafc;
   color: #0f2942;
   overflow-x: hidden;
+  font-size: 16px;
+  line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+/* Prevent Tamil vowel signs (ி, ீ, ு, ூ, ை) from clipping across cards/buttons */
+html[lang="ta"],
+:lang(ta) {
+  line-height: 1.62;
+}
+
+html[lang="ta"] button,
+html[lang="ta"] a,
+html[lang="ta"] input,
+html[lang="ta"] select,
+html[lang="ta"] textarea {
+  line-height: 1.5;
+}
+
+/* Senior-friendly crisp keyboard focus ring across all interactive controls */
+:focus-visible {
+  outline: 3px solid #0284c7;
+  outline-offset: 2px;
+}
+
+/* Avoid iOS Safari auto-zoom on form input focus */
+@media (max-width: 767px) {
+  input:not([type="checkbox"]):not([type="radio"]),
+  select,
+  textarea {
+    font-size: 16px;
+  }
 }
 
 h1, h2, h3, h4, .font-display {

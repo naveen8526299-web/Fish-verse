@@ -46,6 +46,7 @@ import {
   BellRing,
   Repeat,
   CalendarDays,
+  Phone,
 } from "lucide-react";
 import type {
   BulkInquiry,
@@ -149,14 +150,6 @@ type OrdersSubTab =
   | "leads";
 type ShopSubTab = "location" | "hours" | "slots" | "payments" | "team" | "offers" | "poster" | "messaging";
 type PosterTemplate = "ocean_blue" | "coral_flash" | "golden_feast";
-
-const PRESET_PHOTOS = [
-  { label: "Vanjaram / Seer Steaks", url: "/images/seer-fish.webp" },
-  { label: "Dam Rohu / Catla Curry Cut", url: "/images/dam-fish-rohu.webp" },
-  { label: "Boneless Fillets & Steaks", url: "/images/fish-fillets-cut.webp" },
-  { label: "Silver Pomfret & Crabs", url: "/images/pomfret-crab.webp" },
-  { label: "Tiger Prawns & Snapper", url: "/images/prawns-snapper.webp" },
-];
 
 const POSTER_THEMES: Record<
   PosterTemplate,
@@ -279,14 +272,6 @@ export function OwnerPortalClient() {
     order: MarketplaceOrder;
     method: "cash" | "upi_qr" | "razorpay";
   } | null>(null);
-
-  // Add New Fish Form (kept compatible)
-  const [newFishName, setNewFishName] = useState("");
-  const [newFishTamil, setNewFishTamil] = useState("");
-  const [newFishWater, setNewFishWater] = useState<WaterType>("DAM FISH");
-  const [newFishPrice, setNewFishPrice] = useState("450");
-  const [newFishStock, setNewFishStock] = useState("15000");
-  const [newFishImage, setNewFishImage] = useState(PRESET_PHOTOS[1].url);
 
   // Walk-in POS Quick Bill
   const [posProductId, setPosProductId] = useState("");
@@ -499,12 +484,21 @@ export function OwnerPortalClient() {
 
   const toggleLanguage = (nextLang: AppLang) => {
     setLang(nextLang);
+    if (typeof document !== "undefined") {
+      document.documentElement.lang = nextLang;
+    }
     try {
       window.localStorage.setItem("fisso-lang", nextLang);
     } catch {
       // Ignore
     }
   };
+
+  useEffect(() => {
+    if (typeof document !== "undefined") {
+      document.documentElement.lang = lang;
+    }
+  }, [lang]);
 
   const handleAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -598,6 +592,7 @@ export function OwnerPortalClient() {
 
   // AUTH GATE SCREEN
   if (!owner) {
+    const lt = OWNER_TEXT[lang];
     return (
       <div className="min-h-screen bg-[#0F2942] flex items-center justify-center p-4 py-8">
         <div
@@ -605,7 +600,7 @@ export function OwnerPortalClient() {
             authMode === "signup" ? "max-w-2xl" : "max-w-md"
           }`}
         >
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-3">
               <div className="relative h-12 w-12 overflow-hidden rounded-2xl bg-[#031628] ring-1 ring-emerald-400/55 shadow-md">
                 <Image src="/icons/partner-logo.webp" alt="Fisso Partner" fill sizes="48px" className="object-cover" />
@@ -614,16 +609,35 @@ export function OwnerPortalClient() {
                 <h1 className="font-display text-lg font-extrabold text-[#031628]">
                   Fisso Partner
                 </h1>
-                <p className="text-[11px] text-slate-500">Shop Manager &amp; Orders</p>
+                <p className="text-xs font-semibold text-slate-600">{lt.loginSubtitle}</p>
               </div>
             </div>
-            <Link
-              href="/"
-              className="inline-flex min-h-[44px] items-center gap-1 rounded-xl bg-slate-100 px-3 text-xs font-bold text-[#0F2942] ring-1 ring-slate-200 hover:bg-slate-200"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" /> Back
-            </Link>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => toggleLanguage(lang === "en" ? "ta" : "en")}
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#0F2942] px-3 text-sm font-extrabold text-white hover:bg-[#1a3b5c] cursor-pointer"
+                aria-label="Switch Tamil or English"
+              >
+                <Languages className="h-4 w-4 text-[#FC8019]" />
+                {lang === "en" ? "தமிழ்" : "English"}
+              </button>
+              <Link
+                href="/"
+                className="inline-flex min-h-[44px] items-center gap-1 rounded-xl bg-slate-100 px-3 text-sm font-bold text-[#0F2942] ring-1 ring-slate-200 hover:bg-slate-200"
+              >
+                <ArrowLeft className="h-4 w-4" /> {lt.backBtn}
+              </Link>
+            </div>
           </div>
+
+          <a
+            href="tel:+919363228912"
+            className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl bg-emerald-50 px-4 py-2.5 text-sm font-extrabold text-emerald-900 ring-1 ring-emerald-200 hover:bg-emerald-100"
+          >
+            <Phone className="h-4 w-4 text-emerald-700" />
+            <span>{lt.helpCallBtn}: +91 93632 28912</span>
+          </a>
 
           <div className="grid grid-cols-3 gap-1.5 rounded-2xl bg-slate-100 p-1">
             {(["login", "otp", "signup"] as const).map((m) => (
@@ -631,15 +645,15 @@ export function OwnerPortalClient() {
                 key={m}
                 type="button"
                 onClick={() => setAuthMode(m)}
-                className={`rounded-xl py-2.5 text-xs font-extrabold cursor-pointer ${
-                  authMode === m ? "bg-white text-[#0F2942] shadow-xs" : "text-slate-600"
+                className={`min-h-[44px] rounded-xl px-1 py-2 text-xs sm:text-sm font-extrabold cursor-pointer ${
+                  authMode === m ? "bg-white text-[#0F2942] shadow-xs" : "text-slate-700"
                 }`}
               >
                 {m === "login"
-                  ? "Password"
+                  ? lt.tabPassword
                   : m === "otp"
-                  ? "Email / SMS OTP"
-                  : "Register Shop"}
+                  ? lt.tabOtp
+                  : lt.tabSignup}
               </button>
             ))}
           </div>
@@ -852,7 +866,6 @@ export function OwnerPortalClient() {
   const todaysOrders = myOrders.filter((o) => o.createdAt.slice(0, 10) === todayDateStr);
   const ringingOrders = newOrders.filter((o) => !silencedOrderIds.includes(o.id));
   const todaysSales = todaysOrders.reduce((s, o) => s + o.grandTotal, 0);
-  const topCatch = myProducts[0]?.name ?? "Fresh Catch";
 
   const updateShopAvailability = async (
     openMode: ShopOpenMode,
@@ -1217,33 +1230,6 @@ export function OwnerPortalClient() {
     }
   };
 
-  const handleAddFish = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!myShop || !newFishName.trim()) return;
-    const res = await fetch("/api/marketplace", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        action: "add_product",
-        shopId: myShop.id,
-        name: newFishName,
-        tamilName: newFishTamil || newFishName,
-        waterType: newFishWater,
-        pricePerKg: Number(newFishPrice) || 450,
-        stockGrams: Number(newFishStock) || 10000,
-        imageUrl: newFishImage,
-      }),
-    });
-    const data = await res.json();
-    if (res.ok) {
-      setProducts(data.products);
-      setNewFishName("");
-      setNewFishTamil("");
-      notifyStorefront();
-      toast.success(`${data.product.name} added live!`);
-    }
-  };
-
   const handleCreateOffer = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!myShop) return;
@@ -1473,6 +1459,15 @@ export function OwnerPortalClient() {
               {isRushActive ? <PlayCircle className="h-5 w-5" /> : <PauseCircle className="h-5 w-5" />}
               <span className="hidden sm:inline">{isRushActive ? t.rushPauseOn : t.rushPauseOff}</span>
             </button>
+
+            <a
+              href="tel:+919363228912"
+              className="inline-flex min-h-[48px] items-center gap-1.5 rounded-2xl bg-emerald-50 px-3.5 py-2 text-base font-extrabold text-emerald-900 ring-1 ring-emerald-300 hover:bg-emerald-100"
+              aria-label="Call FissoFish Support Helpline"
+            >
+              <Phone className="h-5 w-5 text-emerald-700" />
+              <span className="hidden md:inline">{t.helpCallBtn}</span>
+            </a>
 
             <Link
               href={myShop ? `/s/${myShop.slug}` : "/"}

@@ -26,7 +26,7 @@ export async function GET(request: Request) {
   const sql = getAdminSql();
   const url = new URL(request.url);
   const search = (url.searchParams.get("search") || "").trim().toLowerCase();
-  const includeDemo = url.searchParams.get("includeDemo") !== "false";
+  const includeDemo = url.searchParams.get("includeDemo") === "true";
   const deleteOnly = url.searchParams.get("deleteOnly") === "true";
   const page = Math.max(1, Number(url.searchParams.get("page") || 1));
   const limit = Math.max(1, Math.min(100, Number(url.searchParams.get("limit") || 20)));
