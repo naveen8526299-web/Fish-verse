@@ -6,6 +6,7 @@ import { AdminShell } from "@/components/admin/AdminShell";
 import { AdminDataTable } from "@/components/admin/AdminDataTable";
 import { DemoTag, StatusPill } from "@/components/admin/AdminBadges";
 import { AdminLeafletMap } from "@/components/admin/AdminLeafletMap";
+import { ShopOpsDirectory } from "@/components/admin/ShopOpsDirectory";
 import { downloadCsv, hasPerm } from "@/lib/admin-types";
 import { hasValidCoords } from "@/lib/marketplace-types";
 import { Map, Table2, Star, ExternalLink } from "lucide-react";
@@ -36,7 +37,7 @@ export default function AdminShopsPage() {
   const [includeDemo, setIncludeDemo] = useState(true);
   const [sortBy, setSortBy] = useState("created_at");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
-  const [viewMode, setViewMode] = useState<"table" | "map">("table");
+  const [viewMode, setViewMode] = useState<"ops" | "table" | "map">("ops");
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
@@ -86,6 +87,15 @@ export default function AdminShopsPage() {
             <div className="flex items-center gap-2">
               <button
                 type="button"
+                onClick={() => setViewMode("ops")}
+                className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-bold cursor-pointer ${
+                  viewMode === "ops" ? "bg-cyan-500 text-[#061526]" : "bg-white/5 text-slate-200"
+                }`}
+              >
+                Live Ops &amp; Plans
+              </button>
+              <button
+                type="button"
                 onClick={() => setViewMode("table")}
                 className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-bold cursor-pointer ${
                   viewMode === "table" ? "bg-cyan-500 text-[#061526]" : "bg-white/5 text-slate-200"
@@ -114,7 +124,9 @@ export default function AdminShopsPage() {
             </label>
           </div>
 
-          {viewMode === "map" ? (
+          {viewMode === "ops" ? (
+            <ShopOpsDirectory />
+          ) : viewMode === "map" ? (
             <div className="rounded-2xl bg-[#0A1929] p-4 ring-1 ring-white/10 space-y-2">
               <p className="text-xs text-slate-400">
                 Viewport centered on Coimbatore • {items.filter((s) => hasValidCoords(s.lat, s.lng)).length} shops with verified pins

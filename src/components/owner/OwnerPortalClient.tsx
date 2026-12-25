@@ -86,6 +86,8 @@ import { OwnerAddItemModal } from "./OwnerAddItemModal";
 import { OtpAuthWidget } from "@/components/auth/OtpAuthWidget";
 import { ForgotPasswordWidget } from "@/components/auth/ForgotPasswordWidget";
 import { ShopLocationPicker, type ShopLocationValue } from "@/components/shared/ShopLocationPicker";
+import { NotificationBell } from "@/components/shared/NotificationBell";
+import { PartnerSubscriptionAndOfferBanners } from "./PartnerOpsPanels";
 import { hasValidCoords } from "@/lib/marketplace-types";
 import {
   OwnerPaymentSettingsTab,
@@ -1438,6 +1440,7 @@ export function OwnerPortalClient() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <NotificationBell role="shop_owner" theme="light" />
             {/* Swiggy Partner–Style Prominent Shop OPEN / CLOSED Switch */}
             <ShopStatusHeaderSwitch
               shop={myShop}
@@ -1571,6 +1574,11 @@ export function OwnerPortalClient() {
         )}
 
         {/* Desktop 5-Tab Bar (One Task Per Screen) */}
+        <PartnerSubscriptionAndOfferBanners
+          itemCount={myProducts.length}
+          onAddFishClick={() => setAddModalOpen(true)}
+        />
+
         <nav aria-label="Owner Primary Navigation" className="hidden lg:grid grid-cols-5 gap-3">
           {(
             [

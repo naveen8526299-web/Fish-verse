@@ -26,7 +26,10 @@ import {
   Menu,
   X,
   AlertTriangle,
+  MessageSquare,
+  Wallet,
 } from "lucide-react";
+import { NotificationBell } from "@/components/shared/NotificationBell";
 import {
   ADMIN_ROLE_LABELS,
   hasPerm,
@@ -47,9 +50,12 @@ const NAV_ITEMS: Array<{
   { href: "/admin/customers", label: "Customers", resource: "customers", icon: Users },
   { href: "/admin/catalogue", label: "Catalogue", resource: "catalogue", icon: Fish },
   { href: "/admin/finance", label: "Finance & Plans", resource: "finance", icon: CreditCard },
+  { href: "/admin/payments", label: "Renewals & UTR", resource: "finance", icon: Wallet },
   { href: "/admin/delivery", label: "Delivery", resource: "delivery", icon: Bike },
   { href: "/admin/support", label: "Support", resource: "support", icon: LifeBuoy },
-  { href: "/admin/offers", label: "Offers & Coupons", resource: "offers", icon: Tag },
+  { href: "/admin/complaints", label: "Complaints", resource: "support", icon: AlertTriangle },
+  { href: "/admin/offers", label: "Offers & Banners", resource: "offers", icon: Tag },
+  { href: "/admin/messages", label: "Shop Messages", resource: "content", icon: MessageSquare },
   { href: "/admin/content", label: "Content & Comms", resource: "content", icon: Megaphone },
   { href: "/admin/reviews", label: "Reviews", resource: "reviews", icon: Star },
   { href: "/admin/analytics", label: "Analytics", resource: "analytics", icon: BarChart3 },
@@ -356,6 +362,7 @@ export function AdminShell({
                 </span>
               </button>
             )}
+            <NotificationBell role="super_admin" theme="dark" />
             <Link
               href="/admin/alerts"
               aria-label={`Alerts (${openAlerts} open)`}

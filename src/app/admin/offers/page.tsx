@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { DemoTag } from "@/components/admin/AdminBadges";
 import { hasPerm } from "@/lib/admin-types";
-import { Plus, Trash2 } from "lucide-react";
+import { Plus, Sparkles, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 interface CouponRow {
@@ -22,24 +22,99 @@ interface CouponRow {
   is_demo: boolean;
 }
 
+interface PartnerOfferRow {
+  id: string;
+  title: string;
+  message: string;
+  badge_text: string;
+  original_price: number | null;
+  offer_price: number | null;
+  discount_label: string | null;
+  cta_label: string;
+  banner_theme: "gold" | "emerald" | "ocean" | "urgent";
+  target_scope: string;
+  valid_until: string;
+  is_active: boolean;
+  is_dismissible: boolean;
+}
+
+const PREVIEW_THEMES: Record<string, string> = {
+  gold: "from-amber-500 via-yellow-500 to-orange-500 text-[#031628]",
+  emerald: "from-emerald-600 via-teal-600 to-emerald-700 text-white",
+  ocean: "from-[#031628] via-[#0F2942] to-cyan-700 text-white",
+  urgent: "from-rose-600 via-red-600 to-orange-600 text-white",
+};
+
 export default function AdminOffersPage() {
+  const [section, setSection] = useState<"banners" | "coupons">("banners");
   const [coupons, setCoupons] = useState<CouponRow[]>([]);
+  const [partnerOffers, setPartnerOffers] = useState<PartnerOfferRow[]>([]);
   const [code, setCode] = useState("");
   const [type, setType] = useState<"flat" | "percent">("flat");
   const [value, setValue] = useState(100);
   const [minOrder, setMinOrder] = useState(499);
 
+  // Partner Banner Form
+  const [bTitle, setBTitle] = useState("");
+  const [bMsg, setBMsg] = useState("");
+  const [bBadge, setBBadge] = useState("CHRISTMAS OFFER");
+  const [bOrig, setBOrig] = useState("1999");
+  const [bOffer, setBOffer] = useState("500");
+  const [bTheme, setBTheme] = useState<"gold" | "emerald" | "ocean" | "urgent">("gold");
+  const [bScope, setBScope] = useState<"all" | "expired_only" | "trial_only" | "no_items_only">("all");
+  const [bDays, setBDays] = useState("7");
+  const [bCta, setBCta] = useState("Claim Offer");
+
   const load = useCallback(async () => {
-    const res = await fetch("/api/admin/offers", { cache: "no-store" });
-    if (res.ok) {
-      const d = await res.json();
+    const [cRes, pRes] = await Promise.all([
+      fetch("/api/admin/offers", { cache: "no-store" }),
+      fetch("/api/admin/partner-offers", { cache: "no-store" }),
+    ]);
+    if (cRes.ok) {
+      const d = await cRes.json();
       setCoupons(d.coupons || []);
+    }
+    if (pRes.ok) {
+      const d = await pRes.json();
+      setPartnerOffers(d.offers || []);
     }
   }, []);
 
   useEffect(() => {
     void load();
   }, [load]);
+
+  const createBanner = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const validUntil = new Date(Date.now() + Math.max(1, Number(bDays || 7)) * 86_400_000).toISOString();
+    const res = await fetch("/api/admin/partner-offers", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "create",
+        title: bTitle,
+        message: bMsg,
+        badgeText: bBadge,
+        originalPrice: bOrig ? Number(bOrig) : null,
+        offerPrice: bOffer ? Number(bOffer) : null,
+        discountLabel: bOrig && bOffer ? `Save ₹${Math.max(0, Number(bOrig) - Number(bOffer))}` : null,
+        ctaLabel: bCta,
+        bannerTheme: bTheme,
+        targetScope: bScope,
+        validUntil,
+        notifyNow: true,
+      }),
+    });
+    if (res.ok) {
+      setBTitle("");
+      setBMsg("");
+      toast.success("Partner offer banner published & popup alert sent!");
+      await load();
+    } else {
+      const err = (await res.json()) as { error?: string };
+      toast.error(err.error || "Could not create banner.");
+    }
+  };
 
   const createCoupon = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -61,8 +136,8 @@ export default function AdminOffersPage() {
   return (
     <AdminShell
       resource="offers"
-      title="Offers & Platform Coupons"
-      subtitle="Atomic DB-checked coupon redemption preventing race-condition double usage"
+      title="Offers, Banners & Platform Coupons"
+      subtitle="Push subscription & renewal offer banners directly to shop owners + manage customer coupons"
     >
       {({ user }) => {
         const canCreate = hasPerm(user.permissions, "offers", "create") && !user.readOnlySupport;
@@ -71,74 +146,176 @@ export default function AdminOffersPage() {
 
         return (
           <div className="space-y-6">
-            {canCreate && (
-              <form onSubmit={createCoupon} className="flex flex-wrap items-end gap-3 rounded-2xl bg-[#0A1929] p-4 ring-1 ring-white/10">
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-400 mb-1">Coupon Code</label>
-                  <input required value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="KOVAI50" className="min-h-[42px] rounded-xl bg-[#061526] px-3 font-mono text-sm text-white ring-1 ring-white/15" />
+            <div className="flex gap-2">
+              <button type="button" onClick={() => setSection("banners")} className={`min-h-[40px] rounded-xl px-4 text-xs font-bold uppercase cursor-pointer ${section === "banners" ? "bg-cyan-500 text-[#061526]" : "bg-white/5 text-slate-300"}`}>
+                Shop Owner Offer Banners ({partnerOffers.length})
+              </button>
+              <button type="button" onClick={() => setSection("coupons")} className={`min-h-[40px] rounded-xl px-4 text-xs font-bold uppercase cursor-pointer ${section === "coupons" ? "bg-cyan-500 text-[#061526]" : "bg-white/5 text-slate-300"}`}>
+                Customer Coupons ({coupons.length})
+              </button>
+            </div>
+
+            {section === "banners" && (
+              <div className="space-y-5">
+                {canCreate && (
+                  <form onSubmit={createBanner} className="rounded-2xl bg-[#0A1929] p-5 ring-1 ring-amber-400/30 space-y-4">
+                    <h2 className="text-base font-extrabold text-white">Create Shop Owner Offer Banner</h2>
+                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                      <input required value={bTitle} onChange={(e) => setBTitle(e.target.value)} placeholder="Banner Title (e.g. ₹500 One-Time Offer!)" className="min-h-[42px] rounded-xl bg-[#061526] px-3 text-xs font-bold text-white ring-1 ring-white/15" />
+                      <input value={bBadge} onChange={(e) => setBBadge(e.target.value)} placeholder="Badge Text" className="min-h-[42px] rounded-xl bg-[#061526] px-3 text-xs font-bold text-white ring-1 ring-white/15" />
+                      <select value={bScope} onChange={(e) => setBScope(e.target.value as typeof bScope)} className="min-h-[42px] rounded-xl bg-[#061526] px-3 text-xs font-bold text-white ring-1 ring-white/15">
+                        <option value="all">Target: All Shops</option>
+                        <option value="expired_only">Target: Expired / Grace Only</option>
+                        <option value="trial_only">Target: Trial / Expiring Only</option>
+                        <option value="no_items_only">Target: No Items Added</option>
+                      </select>
+                      <input type="number" min={0} value={bOrig} onChange={(e) => setBOrig(e.target.value)} placeholder="Original ₹" className="min-h-[42px] rounded-xl bg-[#061526] px-3 font-mono text-xs text-white ring-1 ring-white/15" />
+                      <input type="number" min={0} value={bOffer} onChange={(e) => setBOffer(e.target.value)} placeholder="Offer ₹" className="min-h-[42px] rounded-xl bg-[#061526] px-3 font-mono text-xs text-white ring-1 ring-white/15" />
+                      <input type="number" min={1} value={bDays} onChange={(e) => setBDays(e.target.value)} placeholder="Valid Days" className="min-h-[42px] rounded-xl bg-[#061526] px-3 font-mono text-xs text-white ring-1 ring-white/15" />
+                    </div>
+                    <textarea required rows={2} value={bMsg} onChange={(e) => setBMsg(e.target.value)} placeholder="Short offer message for shop owners..." className="w-full rounded-xl bg-[#061526] p-3 text-xs text-white ring-1 ring-white/15" />
+                    <div className="flex flex-wrap items-center gap-3">
+                      <select value={bTheme} onChange={(e) => setBTheme(e.target.value as typeof bTheme)} className="min-h-[40px] rounded-xl bg-[#061526] px-3 text-xs font-bold text-white ring-1 ring-white/15">
+                        <option value="gold">Theme: Gold</option>
+                        <option value="emerald">Theme: Emerald</option>
+                        <option value="ocean">Theme: Ocean</option>
+                        <option value="urgent">Theme: Urgent Red</option>
+                      </select>
+                      <input value={bCta} onChange={(e) => setBCta(e.target.value)} placeholder="Button Text" className="min-h-[40px] rounded-xl bg-[#061526] px-3 text-xs text-white ring-1 ring-white/15" />
+                      <button type="submit" className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-amber-400 px-5 text-xs font-extrabold text-[#031628] cursor-pointer">
+                        <Plus className="h-4 w-4" /> Publish &amp; Alert Shops
+                      </button>
+                    </div>
+
+                    {/* Live Mobile Banner Preview */}
+                    <div className={`rounded-2xl bg-gradient-to-r p-4 ${PREVIEW_THEMES[bTheme]}`}>
+                      <span className="inline-flex items-center gap-1 rounded-full bg-black/20 px-2.5 py-0.5 text-[10px] font-extrabold uppercase">
+                        <Sparkles className="h-3 w-3" /> {bBadge || "SPECIAL OFFER"}
+                      </span>
+                      <p className="mt-1 text-sm font-extrabold">{bTitle || "Your Banner Title Preview"}</p>
+                      <p className="text-xs opacity-90">{bMsg || "Your offer message will appear here on Partner Dashboard."}</p>
+                    </div>
+                  </form>
+                )}
+
+                <div className="grid gap-4 md:grid-cols-2">
+                  {partnerOffers.map((o) => (
+                    <div key={o.id} className="rounded-2xl bg-[#0A1929] p-4 ring-1 ring-white/10 space-y-2.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <span className="rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] font-bold uppercase text-amber-200">{o.badge_text}</span>
+                          <p className="mt-1 font-bold text-white">{o.title}</p>
+                        </div>
+                        <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-bold uppercase text-cyan-200">{o.target_scope}</span>
+                      </div>
+                      <p className="text-xs text-slate-300">{o.message}</p>
+                      <p className="text-[11px] font-mono text-slate-400">
+                        {o.offer_price !== null ? `₹${o.offer_price}` : ""} • Valid until {new Date(o.valid_until).toLocaleDateString("en-IN")}
+                      </p>
+                      <div className="flex gap-2">
+                        {canUpdate && (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await fetch("/api/admin/partner-offers", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "toggle", id: o.id, isActive: !o.is_active }) });
+                              await load();
+                            }}
+                            className={`rounded-lg px-3 py-1 text-xs font-bold cursor-pointer ${o.is_active ? "bg-emerald-600/20 text-emerald-200" : "bg-slate-600/40 text-slate-300"}`}
+                          >
+                            {o.is_active ? "Active" : "Paused"}
+                          </button>
+                        )}
+                        {canDelete && (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await fetch("/api/admin/partner-offers", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "delete", id: o.id }) });
+                              await load();
+                            }}
+                            className="inline-flex items-center gap-1 rounded-lg bg-rose-600/20 px-3 py-1 text-xs font-bold text-rose-200 cursor-pointer"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" /> Delete
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
                 </div>
-                <select aria-label="Discount type" value={type} onChange={(e) => setType(e.target.value as "flat" | "percent")} className="min-h-[42px] rounded-xl bg-[#061526] px-3 text-xs font-bold text-white ring-1 ring-white/15">
-                  <option value="flat">Flat ₹</option>
-                  <option value="percent">Percent %</option>
-                </select>
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-400 mb-1">Value</label>
-                  <input type="number" min={1} value={value} onChange={(e) => setValue(Number(e.target.value))} className="w-24 min-h-[42px] rounded-xl bg-[#061526] px-3 font-mono text-sm text-white ring-1 ring-white/15" />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-400 mb-1">Min Order (₹)</label>
-                  <input type="number" min={0} value={minOrder} onChange={(e) => setMinOrder(Number(e.target.value))} className="w-28 min-h-[42px] rounded-xl bg-[#061526] px-3 font-mono text-sm text-white ring-1 ring-white/15" />
-                </div>
-                <button type="submit" className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-cyan-500 px-4 text-xs font-extrabold text-[#061526] cursor-pointer">
-                  <Plus className="h-4 w-4" /> Create Coupon
-                </button>
-              </form>
+              </div>
             )}
 
-            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-              {coupons.map((c) => (
-                <div key={c.id} className="rounded-2xl bg-[#0A1929] p-5 ring-1 ring-white/10 space-y-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-lg font-extrabold text-cyan-200">{c.code}</span>
-                    <DemoTag isDemo={c.is_demo} />
-                  </div>
-                  <p className="text-sm font-bold text-white">
-                    {c.discount_type === "percent" ? `${c.discount_value}% OFF` : `Flat ₹${c.discount_value} OFF`}
-                    {c.max_discount_inr ? ` (cap ₹${c.max_discount_inr})` : ""}
-                  </p>
-                  <p className="text-xs text-slate-400">
-                    Min bill ₹{c.min_order_inr} • Used {c.usage_count} / {c.usage_limit_total} • Limit {c.per_customer_limit}/phone
-                  </p>
-                  <div className="flex gap-2 pt-2">
-                    {canUpdate && (
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          await fetch("/api/admin/offers", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "toggle", id: c.id, active: !c.active }) });
-                          await load();
-                        }}
-                        className={`min-h-[36px] rounded-lg px-3 text-xs font-bold cursor-pointer ${c.active ? "bg-emerald-600/20 text-emerald-200" : "bg-slate-600/40 text-slate-300"}`}
-                      >
-                        {c.active ? "Active" : "Paused"}
-                      </button>
-                    )}
-                    {canDelete && (
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          await fetch("/api/admin/offers", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "delete", id: c.id }) });
-                          await load();
-                        }}
-                        aria-label={`Delete ${c.code}`}
-                        className="inline-flex min-h-[36px] items-center gap-1 rounded-lg bg-rose-600/20 px-3 text-xs font-bold text-rose-200 cursor-pointer"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" /> Delete
-                      </button>
-                    )}
-                  </div>
+            {section === "coupons" && (
+              <div className="space-y-6">
+                {canCreate && (
+                  <form onSubmit={createCoupon} className="flex flex-wrap items-end gap-3 rounded-2xl bg-[#0A1929] p-4 ring-1 ring-white/10">
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-400 mb-1">Coupon Code</label>
+                      <input required value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="KOVAI50" className="min-h-[42px] rounded-xl bg-[#061526] px-3 font-mono text-sm text-white ring-1 ring-white/15" />
+                    </div>
+                    <select aria-label="Discount type" value={type} onChange={(e) => setType(e.target.value as "flat" | "percent")} className="min-h-[42px] rounded-xl bg-[#061526] px-3 text-xs font-bold text-white ring-1 ring-white/15">
+                      <option value="flat">Flat ₹</option>
+                      <option value="percent">Percent %</option>
+                    </select>
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-400 mb-1">Value</label>
+                      <input type="number" min={1} value={value} onChange={(e) => setValue(Number(e.target.value))} className="w-24 min-h-[42px] rounded-xl bg-[#061526] px-3 font-mono text-sm text-white ring-1 ring-white/15" />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-400 mb-1">Min Order (₹)</label>
+                      <input type="number" min={0} value={minOrder} onChange={(e) => setMinOrder(Number(e.target.value))} className="w-28 min-h-[42px] rounded-xl bg-[#061526] px-3 font-mono text-sm text-white ring-1 ring-white/15" />
+                    </div>
+                    <button type="submit" className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-cyan-500 px-4 text-xs font-extrabold text-[#061526] cursor-pointer">
+                      <Plus className="h-4 w-4" /> Create Coupon
+                    </button>
+                  </form>
+                )}
+
+                <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                  {coupons.map((c) => (
+                    <div key={c.id} className="rounded-2xl bg-[#0A1929] p-5 ring-1 ring-white/10 space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono text-lg font-extrabold text-cyan-200">{c.code}</span>
+                        <DemoTag isDemo={c.is_demo} />
+                      </div>
+                      <p className="text-sm font-bold text-white">
+                        {c.discount_type === "percent" ? `${c.discount_value}% OFF` : `Flat ₹${c.discount_value} OFF`}
+                        {c.max_discount_inr ? ` (cap ₹${c.max_discount_inr})` : ""}
+                      </p>
+                      <p className="text-xs text-slate-400">
+                        Min bill ₹{c.min_order_inr} • Used {c.usage_count} / {c.usage_limit_total} • Limit {c.per_customer_limit}/phone
+                      </p>
+                      <div className="flex gap-2 pt-2">
+                        {canUpdate && (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await fetch("/api/admin/offers", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "toggle", id: c.id, active: !c.active }) });
+                              await load();
+                            }}
+                            className={`min-h-[36px] rounded-lg px-3 text-xs font-bold cursor-pointer ${c.active ? "bg-emerald-600/20 text-emerald-200" : "bg-slate-600/40 text-slate-300"}`}
+                          >
+                            {c.active ? "Active" : "Paused"}
+                          </button>
+                        )}
+                        {canDelete && (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await fetch("/api/admin/offers", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "delete", id: c.id }) });
+                              await load();
+                            }}
+                            aria-label={`Delete ${c.code}`}
+                            className="inline-flex min-h-[36px] items-center gap-1 rounded-lg bg-rose-600/20 px-3 text-xs font-bold text-rose-200 cursor-pointer"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" /> Delete
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
                 </div>
-              ))}
-            </div>
+              </div>
+            )}
           </div>
         );
       }}

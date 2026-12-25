@@ -1,0 +1,278 @@
+import crypto from "node:crypto";
+import { ensureAdminSchema, getAdminSql } from "@/lib/admin-db";
+
+let partnerOpsInitialized = false;
+
+/**
+ * Ensures all Subscription Tracking, Partner Offers, Direct/Broadcast Messaging,
+ * Complaints, Quality Ratings, and Real-Time Notification tables exist in Neon Postgres.
+ * Safe and idempotent to call across serverless cold starts.
+ */
+export async function ensurePartnerOpsSchema(): Promise<void> {
+  if (partnerOpsInitialized) return;
+  await ensureAdminSchema();
+  const sql = getAdminSql();
+
+  // 1. Extend admin_ops_shops with full subscription tracking & credits
+  await sql`ALTER TABLE admin_ops_shops ADD COLUMN IF NOT EXISTS plan_type TEXT NOT NULL DEFAULT 'free_trial'`;
+  await sql`ALTER TABLE admin_ops_shops ADD COLUMN IF NOT EXISTS sub_status TEXT NOT NULL DEFAULT 'trial'`;
+  await sql`ALTER TABLE admin_ops_shops ADD COLUMN IF NOT EXISTS trial_started_at TIMESTAMPTZ DEFAULT NOW()`;
+  await sql`ALTER TABLE admin_ops_shops ADD COLUMN IF NOT EXISTS trial_ends_at TIMESTAMPTZ DEFAULT (NOW() + INTERVAL '14 days')`;
+  await sql`ALTER TABLE admin_ops_shops ADD COLUMN IF NOT EXISTS current_period_start TIMESTAMPTZ DEFAULT NOW()`;
+  await sql`ALTER TABLE admin_ops_shops ADD COLUMN IF NOT EXISTS current_period_end TIMESTAMPTZ DEFAULT (NOW() + INTERVAL '14 days')`;
+  await sql`ALTER TABLE admin_ops_shops ADD COLUMN IF NOT EXISTS next_payment_amount DOUBLE PRECISION NOT NULL DEFAULT 499`;
+  await sql`ALTER TABLE admin_ops_shops ADD COLUMN IF NOT EXISTS deposit_amount_paid DOUBLE PRECISION NOT NULL DEFAULT 0`;
+  await sql`ALTER TABLE admin_ops_shops ADD COLUMN IF NOT EXISTS grace_days INT NOT NULL DEFAULT 2`;
+  await sql`ALTER TABLE admin_ops_shops ADD COLUMN IF NOT EXISTS last_payment_at TIMESTAMPTZ`;
+  await sql`ALTER TABLE admin_ops_shops ADD COLUMN IF NOT EXISTS is_lifetime_access BOOLEAN NOT NULL DEFAULT FALSE`;
+  await sql`ALTER TABLE admin_ops_shops ADD COLUMN IF NOT EXISTS notification_credits INT NOT NULL DEFAULT 100`;
+  await sql`ALTER TABLE admin_ops_shops ADD COLUMN IF NOT EXISTS admin_private_notes TEXT`;
+  await sql`ALTER TABLE admin_ops_shops ADD COLUMN IF NOT EXISTS last_price_update_at TIMESTAMPTZ`;
+
+  // 2. Subscription payments (UTR renewal proofs + offline payments)
+  await sql`
+    CREATE TABLE IF NOT EXISTS subscription_payments (
+      id TEXT PRIMARY KEY,
+      shop_id TEXT NOT NULL,
+      shop_name TEXT NOT NULL DEFAULT '',
+      plan_type TEXT NOT NULL DEFAULT 'monthly',
+      amount DOUBLE PRECISION NOT NULL DEFAULT 0,
+      period_days INT NOT NULL DEFAULT 30,
+      utr_number TEXT NOT NULL,
+      screenshot_url TEXT,
+      status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','rejected')),
+      admin_note TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      verified_at TIMESTAMPTZ,
+      verified_by TEXT
+    )
+  `;
+  await sql`CREATE INDEX IF NOT EXISTS idx_sub_pay_shop ON subscription_payments (shop_id, created_at DESC)`;
+  await sql`CREATE INDEX IF NOT EXISTS idx_sub_pay_status ON subscription_payments (status, created_at DESC)`;
+
+  // 3. Partner Offers & Promotional Banners pushed by Super Admin
+  await sql`
+    CREATE TABLE IF NOT EXISTS partner_offers (
+      id TEXT PRIMARY KEY,
+      title TEXT NOT NULL,
+      message TEXT NOT NULL,
+      badge_text TEXT DEFAULT 'SPECIAL OFFER',
+      original_price DOUBLE PRECISION,
+      offer_price DOUBLE PRECISION,
+      discount_label TEXT,
+      cta_label TEXT DEFAULT 'Claim Offer',
+      cta_url TEXT,
+      banner_theme TEXT NOT NULL DEFAULT 'gold' CHECK (banner_theme IN ('gold','emerald','ocean','urgent')),
+      target_scope TEXT NOT NULL DEFAULT 'all'
+        CHECK (target_scope IN ('all','expired_only','trial_only','no_items_only','selected_shops')),
+      target_shop_ids JSONB NOT NULL DEFAULT '[]'::jsonb,
+      valid_from TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      valid_until TIMESTAMPTZ NOT NULL DEFAULT (NOW() + INTERVAL '7 days'),
+      is_active BOOLEAN NOT NULL DEFAULT TRUE,
+      is_dismissible BOOLEAN NOT NULL DEFAULT TRUE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+
+  // 4. Direct & Broadcast Messages + Read Tracking
+  await sql`
+    CREATE TABLE IF NOT EXISTS admin_messages (
+      id TEXT PRIMARY KEY,
+      sender_id TEXT,
+      sender_email TEXT,
+      target_scope TEXT NOT NULL DEFAULT 'all' CHECK (target_scope IN ('all','selected_shops')),
+      target_shop_ids JSONB NOT NULL DEFAULT '[]'::jsonb,
+      title TEXT NOT NULL,
+      body TEXT NOT NULL,
+      category TEXT NOT NULL DEFAULT 'announcement'
+        CHECK (category IN ('announcement','offer','subscription','items_reminder','complaint')),
+      priority TEXT NOT NULL DEFAULT 'normal' CHECK (priority IN ('normal','urgent')),
+      cta_url TEXT,
+      sent_count INT NOT NULL DEFAULT 0,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+
+  await sql`
+    CREATE TABLE IF NOT EXISTS admin_message_reads (
+      message_id TEXT NOT NULL,
+      shop_id TEXT NOT NULL,
+      read_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      PRIMARY KEY (message_id, shop_id)
+    )
+  `;
+
+  // 5. Shop Complaints
+  await sql`
+    CREATE TABLE IF NOT EXISTS shop_complaints (
+      id TEXT PRIMARY KEY,
+      shop_id TEXT NOT NULL,
+      shop_name TEXT NOT NULL DEFAULT '',
+      order_id TEXT,
+      customer_name TEXT NOT NULL,
+      customer_phone TEXT,
+      category TEXT NOT NULL DEFAULT 'other'
+        CHECK (category IN ('quality','weight','delay','payment','behaviour','app_issue','other')),
+      description TEXT NOT NULL,
+      photo_url TEXT,
+      status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','in_progress','resolved','closed')),
+      resolution_note TEXT,
+      admin_internal_note TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      resolved_at TIMESTAMPTZ
+    )
+  `;
+  await sql`CREATE INDEX IF NOT EXISTS idx_shop_complaints_shop ON shop_complaints (shop_id, status, created_at DESC)`;
+
+  // 6. Shop Reviews (separate real customer reviews vs FissoFish Quality Check)
+  await sql`
+    CREATE TABLE IF NOT EXISTS shop_reviews (
+      id TEXT PRIMARY KEY,
+      shop_id TEXT NOT NULL,
+      order_id TEXT,
+      reviewer_type TEXT NOT NULL DEFAULT 'customer'
+        CHECK (reviewer_type IN ('customer','admin_quality_check')),
+      reviewer_name TEXT NOT NULL,
+      rating INT NOT NULL CHECK (rating BETWEEN 1 AND 5),
+      comment TEXT,
+      is_public BOOLEAN NOT NULL DEFAULT TRUE,
+      admin_reply TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+  await sql`CREATE INDEX IF NOT EXISTS idx_shop_reviews_shop ON shop_reviews (shop_id, is_public, created_at DESC)`;
+
+  // 7. Real-Time App Notifications
+  await sql`
+    CREATE TABLE IF NOT EXISTS app_notifications (
+      id TEXT PRIMARY KEY,
+      recipient_role TEXT NOT NULL CHECK (recipient_role IN ('shop_owner','super_admin')),
+      shop_id TEXT,
+      title TEXT NOT NULL,
+      body TEXT NOT NULL,
+      type TEXT NOT NULL DEFAULT 'message'
+        CHECK (type IN ('subscription','offer','message','complaint','new_order','payment','no_items')),
+      priority TEXT NOT NULL DEFAULT 'normal' CHECK (priority IN ('normal','urgent')),
+      action_url TEXT,
+      is_read BOOLEAN NOT NULL DEFAULT FALSE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+  await sql`CREATE INDEX IF NOT EXISTS idx_app_notifs_role ON app_notifications (recipient_role, shop_id, is_read, created_at DESC)`;
+
+  partnerOpsInitialized = true;
+}
+
+export async function pushAppNotification(params: {
+  recipientRole: "shop_owner" | "super_admin";
+  shopId?: string | null;
+  title: string;
+  body: string;
+  type: "subscription" | "offer" | "message" | "complaint" | "new_order" | "payment" | "no_items";
+  priority?: "normal" | "urgent";
+  actionUrl?: string | null;
+}): Promise<string> {
+  await ensurePartnerOpsSchema();
+  const sql = getAdminSql();
+  const id = `ntf_${crypto.randomUUID()}`;
+  await sql`
+    INSERT INTO app_notifications (
+      id, recipient_role, shop_id, title, body, type, priority, action_url, is_read
+    ) VALUES (
+      ${id}, ${params.recipientRole}, ${params.shopId || null},
+      ${params.title.slice(0, 140)}, ${params.body.slice(0, 800)},
+      ${params.type}, ${params.priority || "normal"}, ${params.actionUrl || null}, FALSE
+    )
+  `;
+  return id;
+}
+
+export function computeDaysRemaining(periodEnd?: string | Date | null, isLifetime?: boolean): number | null {
+  if (isLifetime) return null;
+  if (!periodEnd) return 0;
+  const endMs = new Date(periodEnd).getTime();
+  if (!Number.isFinite(endMs)) return 0;
+  return Math.ceil((endMs - Date.now()) / 86_400_000);
+}
+
+export function deriveSubStatus(row: {
+  is_lifetime_access?: boolean;
+  sub_status?: string;
+  current_period_end?: string | Date | null;
+  grace_days?: number;
+}): "lifetime" | "paused" | "trial" | "active" | "expiring_soon" | "grace_period" | "expired" {
+  if (row.is_lifetime_access || row.sub_status === "lifetime") return "lifetime";
+  if (row.sub_status === "paused") return "paused";
+  const days = computeDaysRemaining(row.current_period_end, false);
+  const grace = Number(row.grace_days ?? 2);
+  if (days === null) return "lifetime";
+  if (days < -grace) return "expired";
+  if (days < 0) return "grace_period";
+  if (days <= 3) return "expiring_soon";
+  if (row.sub_status === "trial") return "trial";
+  return "active";
+}
+
+/**
+ * Deduplicated daily check: marks expiring/expired shops and creates at most
+ * 1 alert per shop per day for subscription reminders and 0-item reminders.
+ */
+export async function checkExpiringSubscriptionsAndNudges(): Promise<{
+  checked: number;
+  alertsCreated: number;
+}> {
+  await ensurePartnerOpsSchema();
+  const sql = getAdminSql();
+  const shops = await sql`
+    SELECT id, name, current_period_end, next_payment_amount, sub_status,
+           grace_days, is_lifetime_access, total_orders
+    FROM admin_ops_shops
+    WHERE is_demo = FALSE
+  `;
+
+  let alertsCreated = 0;
+  for (const s of shops) {
+    if (s.is_lifetime_access) continue;
+    const derived = deriveSubStatus({
+      is_lifetime_access: Boolean(s.is_lifetime_access),
+      sub_status: String(s.sub_status || "trial"),
+      current_period_end: s.current_period_end ? String(s.current_period_end) : null,
+      grace_days: Number(s.grace_days ?? 2),
+    });
+    const days = computeDaysRemaining(s.current_period_end ? String(s.current_period_end) : null, false) ?? 0;
+
+    if (derived !== s.sub_status && s.sub_status !== "paused") {
+      await sql`UPDATE admin_ops_shops SET sub_status = ${derived}, updated_at = NOW() WHERE id = ${String(s.id)}`;
+    }
+
+    if (derived === "expired" || derived === "grace_period" || derived === "expiring_soon") {
+      const existing = await sql`
+        SELECT id FROM app_notifications
+        WHERE shop_id = ${String(s.id)} AND type = 'subscription'
+          AND created_at::date = NOW()::date
+        LIMIT 1
+      `;
+      if (existing.length === 0) {
+        const title =
+          derived === "expired"
+            ? "Subscription Expired — Renew Now"
+            : derived === "grace_period"
+            ? "Grace Period Ending Soon!"
+            : `Plan Expiring in ${Math.max(0, days)} day(s)`;
+        const body = `Next payment: ₹${Number(s.next_payment_amount || 499)}. Open Partner Portal to renew or claim active offers.`;
+        await pushAppNotification({
+          recipientRole: "shop_owner",
+          shopId: String(s.id),
+          title,
+          body,
+          type: "subscription",
+          priority: "urgent",
+          actionUrl: "/partner",
+        });
+        alertsCreated += 1;
+      }
+    }
+  }
+
+  return { checked: shops.length, alertsCreated };
+}
