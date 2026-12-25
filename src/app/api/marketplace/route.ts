@@ -62,6 +62,7 @@ import {
 } from "@/lib/time-slots";
 import { raiseSecurityAlert } from "@/lib/admin-auth";
 import { getLegalComplianceSettings } from "@/lib/legal-db";
+import { computePackLineTotal, sanitizeCustomPacks } from "@/lib/cart-utils";
 import { DEFAULT_PLATFORM_ESCALATION_PHONE, normalizeIndianMobile } from "@/lib/phone";
 import {
   attachCustomerSessionCookie,
@@ -404,7 +405,10 @@ export async function POST(request: Request) {
           product.id,
           appliedBucket
         );
-        const lineTotal = Math.round((unitPrice * weightGrams) / 1000);
+        const lineTotal =
+          appliedBucket === "base"
+            ? computePackLineTotal(product, weightGrams, unitPrice)
+            : Math.round((unitPrice * weightGrams) / 1000);
         subtotal += lineTotal;
         verifiedItems.push({
           productId: product.id,
@@ -1862,6 +1866,37 @@ export async function PATCH(request: Request) {
 
       const pricePerKg = Math.max(50, Math.round(Number(body.pricePerKg || 450)));
       const stockGrams = Math.max(0, Math.round(Number(body.stockGrams || 10000)));
+      const pricingMode: "per_kg" | "custom_packs" =
+        body.pricingMode === "custom_packs" ? "custom_packs" : "per_kg";
+      const allow250g = body.allow250g !== false;
+      const allow500g = body.allow500g !== false;
+      const allow1kg = body.allow1kg !== false;
+      const price1kg =
+        typeof body.price1kg === "number" && body.price1kg >= 50
+          ? Math.round(body.price1kg)
+          : pricePerKg;
+      const price500g =
+        typeof body.price500g === "number" && body.price500g > 0
+          ? Math.round(body.price500g)
+          : Math.round(price1kg / 2);
+      const price250g =
+        typeof body.price250g === "number" && body.price250g > 0
+          ? Math.round(body.price250g)
+          : Math.round(price1kg / 4);
+      const displayUnit: "250g" | "500g" | "1kg" =
+        body.displayUnit === "250g" || body.displayUnit === "500g" ? body.displayUnit : "1kg";
+      const customPacks = sanitizeCustomPacks(body.customPacks);
+      const packFields = {
+        pricingMode,
+        allow250g,
+        allow500g,
+        allow1kg,
+        price250g,
+        price500g,
+        price1kg,
+        displayUnit,
+        customPacks,
+      };
       const libId = typeof body.libraryItemId === "string" ? body.libraryItemId.trim() : "";
       const libItem = libId ? state.fishLibrary.find((f) => f.id === libId) : undefined;
 
@@ -1873,7 +1908,8 @@ export async function PATCH(request: Request) {
           tamilName: libItem.tamilName,
           waterType: libItem.waterType,
           categoryTags: [...libItem.categoryTags],
-          pricePerKg,
+          pricePerKg: price1kg,
+          ...packFields,
           stockGrams,
           inStock: stockGrams > 0,
           caughtToday: true,
@@ -1942,7 +1978,8 @@ export async function PATCH(request: Request) {
         tamilName: tamilName || name,
         waterType,
         categoryTags: [baseTag, ...cutOptions],
-        pricePerKg,
+        pricePerKg: price1kg,
+        ...packFields,
         stockGrams,
         inStock: stockGrams > 0,
         caughtToday: true,
@@ -2018,9 +2055,34 @@ export async function PATCH(request: Request) {
                 ? body.imageUrl.trim()
                 : p.imageUrl,
             pricePerKg:
-              typeof body.pricePerKg === "number" && body.pricePerKg >= 50
+              typeof body.price1kg === "number" && body.price1kg >= 50
+                ? Math.round(body.price1kg)
+                : typeof body.pricePerKg === "number" && body.pricePerKg >= 50
                 ? Math.round(body.pricePerKg)
                 : p.pricePerKg,
+            ...(body.pricingMode === "per_kg" || body.pricingMode === "custom_packs"
+              ? { pricingMode: body.pricingMode }
+              : {}),
+            ...(typeof body.allow250g === "boolean" ? { allow250g: body.allow250g } : {}),
+            ...(typeof body.allow500g === "boolean" ? { allow500g: body.allow500g } : {}),
+            ...(typeof body.allow1kg === "boolean" ? { allow1kg: body.allow1kg } : {}),
+            ...(typeof body.price250g === "number" && body.price250g > 0
+              ? { price250g: Math.round(body.price250g) }
+              : {}),
+            ...(typeof body.price500g === "number" && body.price500g > 0
+              ? { price500g: Math.round(body.price500g) }
+              : {}),
+            ...(typeof body.price1kg === "number" && body.price1kg >= 50
+              ? { price1kg: Math.round(body.price1kg) }
+              : {}),
+            ...(body.displayUnit === "250g" ||
+            body.displayUnit === "500g" ||
+            body.displayUnit === "1kg"
+              ? { displayUnit: body.displayUnit }
+              : {}),
+            ...(Array.isArray(body.customPacks)
+              ? { customPacks: sanitizeCustomPacks(body.customPacks) }
+              : {}),
             stockGrams:
               typeof body.stockGrams === "number" && body.stockGrams >= 0
                 ? Math.round(body.stockGrams)

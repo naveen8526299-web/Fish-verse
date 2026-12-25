@@ -39,6 +39,7 @@ import {
   toWaMeDigits,
 } from "@/lib/marketplace-types";
 import type { SelectedLocation } from "./LocationPickerModal";
+import { computePackLineTotal } from "@/lib/cart-utils";
 import { type AppLang, UI_TEXT } from "@/lib/i18n";
 import { PolicyReaderModal } from "@/components/legal/PolicyReaderModal";
 import { PlatformHelplineInline } from "@/components/legal/PlatformHelpline";
@@ -879,9 +880,7 @@ export function CartAndCheckoutDrawer({
                   {/* Line Items with Gross & Net Yield Clarity */}
                   <div className="rounded-2xl bg-white p-4 ring-1 ring-slate-200/80 space-y-3">
                     {cart.map((item) => {
-                      const lineTotal = Math.round(
-                        (item.product.pricePerKg * item.weightGrams) / 1000
-                      );
+                      const lineTotal = computePackLineTotal(item.product, item.weightGrams);
                       const { netGrams, yieldPercent } = estimateNetYield(
                         item.cutStyle,
                         item.weightGrams

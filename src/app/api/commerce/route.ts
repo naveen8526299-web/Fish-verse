@@ -10,6 +10,7 @@ import { getAdminSession } from "@/lib/admin-auth";
 import { readMarketplace, mutateMarketplace } from "@/lib/marketplace";
 import { getAuthenticatedOwner } from "@/lib/owner-auth";
 import { extractIndian10Digits } from "@/lib/marketplace-types";
+import { sanitizeCustomPacks } from "@/lib/cart-utils";
 
 export async function GET(request: Request) {
   try {
@@ -214,13 +215,15 @@ export async function POST(request: Request) {
         stockStatus = availGrams <= 0 ? "sold_out" : availGrams <= threshold ? "limited" : "available";
       }
 
+      const customPacks = sanitizeCustomPacks(body.customPacks);
+
       await sql`
         INSERT INTO product_commerce_settings (
           product_id, shop_id, pricing_mode, allow_250g, allow_500g, allow_1kg,
           price_250g, price_500g, price_1kg, display_unit, cost_price_per_kg,
           cleaning_fee_per_kg, cleaned_yield_pct, stock_status, stock_tracking_mode,
           available_stock_grams, low_stock_threshold_grams, tomorrow_preorder_limit_grams,
-          catalog_info_id, price_updated_at, stock_updated_at
+          catalog_info_id, custom_packs_json, price_updated_at, stock_updated_at
         ) VALUES (
           ${productId}, ${effectiveShopId}, ${pricingMode},
           ${body.allow250g !== false}, ${body.allow500g !== false}, ${body.allow1kg !== false},
@@ -228,7 +231,8 @@ export async function POST(request: Request) {
           ${cleaningFee}, ${yieldPct}, ${stockStatus}, ${stockMode},
           ${availGrams}, ${threshold},
           ${body.tomorrowPreorderLimitGrams ? Math.max(0, Math.round(Number(body.tomorrowPreorderLimitGrams))) : null},
-          ${body.catalogInfoId ? String(body.catalogInfoId) : null}, NOW(), NOW()
+          ${body.catalogInfoId ? String(body.catalogInfoId) : null},
+          ${JSON.stringify(customPacks)}::jsonb, NOW(), NOW()
         )
         ON CONFLICT (product_id) DO UPDATE SET
           pricing_mode = EXCLUDED.pricing_mode,
@@ -248,11 +252,12 @@ export async function POST(request: Request) {
           low_stock_threshold_grams = EXCLUDED.low_stock_threshold_grams,
           tomorrow_preorder_limit_grams = EXCLUDED.tomorrow_preorder_limit_grams,
           catalog_info_id = COALESCE(EXCLUDED.catalog_info_id, product_commerce_settings.catalog_info_id),
+          custom_packs_json = EXCLUDED.custom_packs_json,
           price_updated_at = NOW(),
           stock_updated_at = NOW()
       `;
 
-      // Keep storefront marketplace product synced
+      // Keep storefront marketplace product synced with full customizable pack prices
       await mutateMarketplace((latest) => ({
         ...latest,
         products: latest.products.map((p) =>
@@ -261,13 +266,34 @@ export async function POST(request: Request) {
             : {
                 ...p,
                 pricePerKg: price1kg,
+                pricingMode,
+                allow250g: body.allow250g !== false,
+                allow500g: body.allow500g !== false,
+                allow1kg: body.allow1kg !== false,
+                price250g,
+                price500g,
+                price1kg,
+                displayUnit,
+                customPacks,
                 inStock: stockStatus !== "sold_out",
                 ...(availGrams !== null ? { stockGrams: availGrams } : {}),
               }
         ),
       })).catch(() => {});
 
-      return NextResponse.json({ ok: true, stockStatus, price250g, price500g, price1kg });
+      return NextResponse.json({
+        ok: true,
+        stockStatus,
+        pricingMode,
+        allow250g: body.allow250g !== false,
+        allow500g: body.allow500g !== false,
+        allow1kg: body.allow1kg !== false,
+        price250g,
+        price500g,
+        price1kg,
+        displayUnit,
+        customPacks,
+      });
     }
 
     if (action === "adjust_stock") {

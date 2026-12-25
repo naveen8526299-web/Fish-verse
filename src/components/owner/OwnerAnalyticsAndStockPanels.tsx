@@ -17,9 +17,14 @@ import {
   TrendingUp,
   AlertTriangle,
 } from "lucide-react";
-import type { MarketplaceProduct, MarketplaceShop } from "@/lib/marketplace-types";
+import type { CustomPackPrice, MarketplaceProduct, MarketplaceShop } from "@/lib/marketplace-types";
 import type { AppLang } from "@/lib/i18n";
 import { downloadCsv } from "@/lib/admin-types";
+import {
+  buildInitialPackDraft,
+  PackPriceEditorFields,
+  type PackPriceDraft,
+} from "./PackPriceEditorFields";
 
 interface AnalyticsResp {
   range: string;
@@ -270,6 +275,7 @@ interface ProductMetaRow {
   stock_tracking_mode: "status_only" | "weight_based";
   available_stock_grams: number | null;
   low_stock_threshold_grams: number;
+  custom_packs_json?: CustomPackPrice[];
 }
 
 export function OwnerLiveStockAndRateCardPanel({
@@ -286,19 +292,11 @@ export function OwnerLiveStockAndRateCardPanel({
   const [metaMap, setMetaMap] = useState<Record<string, ProductMetaRow>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [draft, setDraft] = useState({
-    pricingMode: "per_kg" as "per_kg" | "custom_packs",
-    price1kg: "480",
-    price500g: "240",
-    price250g: "120",
-    displayUnit: "1kg" as "250g" | "500g" | "1kg",
-    costPricePerKg: "",
-    cleaningFeePerKg: "0",
-    allow250g: true,
-    allow500g: true,
-    allow1kg: true,
-    stockTrackingMode: "weight_based" as "status_only" | "weight_based",
-  });
+  const [packDraft, setPackDraft] = useState<PackPriceDraft>(() =>
+    buildInitialPackDraft({ pricePerKg: 480 })
+  );
+  const [costPricePerKg, setCostPricePerKg] = useState("");
+  const [cleaningFeePerKg, setCleaningFeePerKg] = useState("0");
 
   const loadMeta = useCallback(async () => {
     const res = await fetch(`/api/commerce?mode=product_meta&shopId=${encodeURIComponent(shop.id)}`, {
@@ -379,26 +377,35 @@ export function OwnerLiveStockAndRateCardPanel({
 
   const openPackEditor = (p: MarketplaceProduct) => {
     const m = metaMap[p.id];
-    const p1 = m?.price_1kg ?? p.pricePerKg;
     setEditingId(p.id);
-    setDraft({
-      pricingMode: m?.pricing_mode || "per_kg",
-      price1kg: String(p1),
-      price500g: String(m?.price_500g ?? Math.round(p1 / 2)),
-      price250g: String(m?.price_250g ?? Math.round(p1 / 4)),
-      displayUnit: m?.display_unit || "1kg",
-      costPricePerKg: m?.cost_price_per_kg !== null && m?.cost_price_per_kg !== undefined ? String(m.cost_price_per_kg) : "",
-      cleaningFeePerKg: String(m?.cleaning_fee_per_kg || 0),
-      allow250g: m?.allow_250g !== false,
-      allow500g: m?.allow_500g !== false,
-      allow1kg: m?.allow_1kg !== false,
-      stockTrackingMode: m?.stock_tracking_mode || "weight_based",
-    });
+    setPackDraft(
+      buildInitialPackDraft({
+        pricePerKg: p.pricePerKg,
+        pricingMode: m?.pricing_mode ?? p.pricingMode,
+        allow250g: m?.allow_250g ?? p.allow250g,
+        allow500g: m?.allow_500g ?? p.allow500g,
+        allow1kg: m?.allow_1kg ?? p.allow1kg,
+        price250g: m?.price_250g ?? p.price250g,
+        price500g: m?.price_500g ?? p.price500g,
+        price1kg: m?.price_1kg ?? p.price1kg,
+        displayUnit: m?.display_unit ?? p.displayUnit,
+        customPacks: Array.isArray(m?.custom_packs_json)
+          ? m.custom_packs_json
+          : p.customPacks,
+      })
+    );
+    setCostPricePerKg(
+      m?.cost_price_per_kg !== null && m?.cost_price_per_kg !== undefined
+        ? String(m.cost_price_per_kg)
+        : ""
+    );
+    setCleaningFeePerKg(String(m?.cleaning_fee_per_kg || 0));
   };
 
   const savePackEditor = async (p: MarketplaceProduct) => {
     setBusyId(p.id);
     try {
+      const p1 = Math.max(50, Math.round(Number(packDraft.price1kg || p.pricePerKg)));
       const res = await fetch("/api/commerce", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -406,12 +413,18 @@ export function OwnerLiveStockAndRateCardPanel({
           action: "save_product_meta",
           shopId: shop.id,
           productId: p.id,
-          ...draft,
-          price1kg: Number(draft.price1kg),
-          price500g: Number(draft.price500g),
-          price250g: Number(draft.price250g),
-          costPricePerKg: draft.costPricePerKg ? Number(draft.costPricePerKg) : null,
-          cleaningFeePerKg: Number(draft.cleaningFeePerKg || 0),
+          pricingMode: packDraft.pricingMode,
+          allow250g: packDraft.allow250g,
+          allow500g: packDraft.allow500g,
+          allow1kg: packDraft.allow1kg,
+          price1kg: p1,
+          price500g: Math.max(1, Math.round(Number(packDraft.price500g || p1 / 2))),
+          price250g: Math.max(1, Math.round(Number(packDraft.price250g || p1 / 4))),
+          displayUnit: packDraft.displayUnit,
+          customPacks: packDraft.customPacks,
+          costPricePerKg: costPricePerKg ? Number(costPricePerKg) : null,
+          cleaningFeePerKg: Number(cleaningFeePerKg || 0),
+          stockTrackingMode: "weight_based",
         }),
       });
       if (res.ok) {
@@ -464,12 +477,6 @@ export function OwnerLiveStockAndRateCardPanel({
           const grams = m?.available_stock_grams ?? p.stockGrams ?? 0;
           const busy = busyId === p.id;
           const isEditing = editingId === p.id;
-          const frontPrice =
-            draft.displayUnit === "250g"
-              ? draft.price250g
-              : draft.displayUnit === "500g"
-              ? draft.price500g
-              : draft.price1kg;
 
           return (
             <div key={p.id} className="rounded-3xl bg-white p-4 ring-2 ring-slate-200 space-y-3">
@@ -524,86 +531,39 @@ export function OwnerLiveStockAndRateCardPanel({
               </div>
 
               {isEditing && (
-                <div className="rounded-2xl bg-slate-50 p-3 ring-1 ring-slate-200 space-y-2.5 text-xs">
-                  <div className="grid grid-cols-3 gap-2">
+                <div className="space-y-3">
+                  <PackPriceEditorFields value={packDraft} onChange={setPackDraft} lang={lang} />
+                  <div className="grid grid-cols-2 gap-2 text-xs">
                     <label className="space-y-1">
-                      <span className="font-bold">250g ₹</span>
-                      <input
-                        type="number"
-                        inputMode="numeric"
-                        value={draft.price250g}
-                        onChange={(e) => setDraft({ ...draft, pricingMode: "custom_packs", price250g: e.target.value })}
-                        className="w-full min-h-[42px] rounded-lg bg-white px-2 font-mono font-bold ring-1 ring-slate-300"
-                      />
-                    </label>
-                    <label className="space-y-1">
-                      <span className="font-bold">500g ₹</span>
-                      <input
-                        type="number"
-                        inputMode="numeric"
-                        value={draft.price500g}
-                        onChange={(e) => setDraft({ ...draft, pricingMode: "custom_packs", price500g: e.target.value })}
-                        className="w-full min-h-[42px] rounded-lg bg-white px-2 font-mono font-bold ring-1 ring-slate-300"
-                      />
-                    </label>
-                    <label className="space-y-1">
-                      <span className="font-bold">1kg ₹</span>
-                      <input
-                        type="number"
-                        inputMode="numeric"
-                        value={draft.price1kg}
-                        onChange={(e) => {
-                          const v = Number(e.target.value || 0);
-                          setDraft({
-                            ...draft,
-                            price1kg: e.target.value,
-                            ...(draft.pricingMode === "per_kg"
-                              ? { price500g: String(Math.round(v / 2)), price250g: String(Math.round(v / 4)) }
-                              : {}),
-                          });
-                        }}
-                        className="w-full min-h-[42px] rounded-lg bg-white px-2 font-mono font-bold ring-1 ring-slate-300"
-                      />
-                    </label>
-                  </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <label className="space-y-1">
-                      <span className="font-bold">Front Card Unit</span>
-                      <select
-                        value={draft.displayUnit}
-                        onChange={(e) => setDraft({ ...draft, displayUnit: e.target.value as "250g" | "500g" | "1kg" })}
-                        className="w-full min-h-[42px] rounded-lg bg-white px-2 font-bold ring-1 ring-slate-300"
-                      >
-                        <option value="250g">250 g</option>
-                        <option value="500g">500 g</option>
-                        <option value="1kg">1 kg</option>
-                      </select>
-                    </label>
-                    <label className="space-y-1">
-                      <span className="font-bold">Buy Cost ₹/kg (Private)</span>
+                      <span className="font-bold text-[#0F2942]">Buy Cost ₹/kg (Private)</span>
                       <input
                         type="number"
                         inputMode="numeric"
                         placeholder="Optional"
-                        value={draft.costPricePerKg}
-                        onChange={(e) => setDraft({ ...draft, costPricePerKg: e.target.value })}
-                        className="w-full min-h-[42px] rounded-lg bg-white px-2 font-mono font-bold ring-1 ring-slate-300"
+                        value={costPricePerKg}
+                        onChange={(e) => setCostPricePerKg(e.target.value)}
+                        className="w-full min-h-[42px] rounded-xl bg-slate-50 px-3 font-mono font-bold ring-1 ring-slate-300"
                       />
                     </label>
-                  </div>
-                  <div className="rounded-xl bg-[#031628] px-3 py-2 text-white flex items-center justify-between">
-                    <span className="font-bold text-slate-300">Customer Card Preview:</span>
-                    <span className="font-mono font-extrabold text-cyan-300">
-                      ₹{frontPrice} / {draft.displayUnit}
-                    </span>
+                    <label className="space-y-1">
+                      <span className="font-bold text-[#0F2942]">Cleaning Fee ₹/kg</span>
+                      <input
+                        type="number"
+                        inputMode="numeric"
+                        placeholder="0"
+                        value={cleaningFeePerKg}
+                        onChange={(e) => setCleaningFeePerKg(e.target.value)}
+                        className="w-full min-h-[42px] rounded-xl bg-slate-50 px-3 font-mono font-bold ring-1 ring-slate-300"
+                      />
+                    </label>
                   </div>
                   <button
                     type="button"
                     disabled={busy}
                     onClick={() => void savePackEditor(p)}
-                    className="w-full min-h-[44px] rounded-xl bg-[#0F2942] text-sm font-extrabold text-white cursor-pointer"
+                    className="w-full min-h-[46px] rounded-xl bg-[#0F2942] text-sm font-extrabold text-white cursor-pointer"
                   >
-                    Save Custom Weights &amp; Cost
+                    {lang === "ta" ? "விலை & எடைகளை சேமி" : "Save Custom Weights & Cost"}
                   </button>
                 </div>
               )}

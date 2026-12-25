@@ -274,6 +274,13 @@ export interface FishLibraryItem {
   createdAt: string;
 }
 
+export interface CustomPackPrice {
+  grams: number;
+  label: string;
+  price: number;
+  enabled: boolean;
+}
+
 export interface MarketplaceProduct {
   id: string;
   shopId: string;
@@ -284,6 +291,15 @@ export interface MarketplaceProduct {
   catchOrigin?: string;
   caughtTimeNote?: string;
   pricePerKg: number;
+  pricingMode?: "per_kg" | "custom_packs";
+  allow250g?: boolean;
+  allow500g?: boolean;
+  allow1kg?: boolean;
+  price250g?: number | null;
+  price500g?: number | null;
+  price1kg?: number | null;
+  displayUnit?: "250g" | "500g" | "1kg";
+  customPacks?: CustomPackPrice[];
   morningPricePerKg?: number | null;
   eveningPricePerKg?: number | null;
   tomorrowPricePerKg?: number | null;

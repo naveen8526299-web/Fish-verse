@@ -68,7 +68,13 @@ import {
   UI_TEXT,
 } from "@/lib/i18n";
 import type { SelectedLocation } from "./LocationPickerModal";
-import { type CartEntry, computeOfferDiscount } from "@/lib/cart-utils";
+import {
+  type CartEntry,
+  computeOfferDiscount,
+  computePackLineTotal,
+  getProductDisplayPrice,
+  getProductEnabledPacks,
+} from "@/lib/cart-utils";
 import { usePwaInstall } from "@/lib/use-pwa-install";
 
 const LocationPickerModal = dynamic(
@@ -699,7 +705,7 @@ export function MarketplaceApp({
 
   const cartShop = cart.length > 0 ? shops.find((s) => s.id === cart[0].product.shopId) : undefined;
   const cartSubtotal = cart.reduce(
-    (s, c) => s + Math.round((c.product.pricePerKg * c.weightGrams) / 1000),
+    (s, c) => s + computePackLineTotal(c.product, c.weightGrams),
     0
   );
   const activeOfferObj = offers.find(
@@ -1696,15 +1702,35 @@ export function MarketplaceApp({
                       </p>
                     </div>
 
-                    <div className="flex items-center gap-2 text-xs">
-                      <span className="inline-flex items-center gap-0.5 font-bold text-[#15803D]">
-                        <Star className="h-3.5 w-3.5 fill-[#15803D]" /> {product.rating}
-                      </span>
-                      <span className="text-slate-600">({product.ratingCount})</span>
-                      <span className="font-mono text-sm font-extrabold text-[#0F2942] ml-1">
-                        ₹{product.pricePerKg} / kg
-                      </span>
-                    </div>
+                    {(() => {
+                      const front = getProductDisplayPrice(product);
+                      const enabledPacks = getProductEnabledPacks(product);
+                      return (
+                        <div className="space-y-1.5">
+                          <div className="flex flex-wrap items-center gap-2 text-xs">
+                            <span className="inline-flex items-center gap-0.5 font-bold text-[#15803D]">
+                              <Star className="h-3.5 w-3.5 fill-[#15803D]" /> {product.rating}
+                            </span>
+                            <span className="text-slate-600">({product.ratingCount})</span>
+                            <span className="font-mono text-sm font-extrabold text-[#0F2942] ml-1">
+                              ₹{front.price} / {lang === "ta" ? front.unitTa : front.unitEn}
+                            </span>
+                          </div>
+                          {enabledPacks.length > 1 && (
+                            <div className="flex flex-wrap gap-1.5">
+                              {enabledPacks.map((pk) => (
+                                <span
+                                  key={pk.grams}
+                                  className="rounded-lg bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-bold text-[#0F2942]"
+                                >
+                                  {pk.label}: ₹{pk.price}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
                     {(product.morningPricePerKg || product.eveningPricePerKg || product.tomorrowPricePerKg) && (
                       <p className="text-[11px] font-bold text-sky-800 bg-sky-50 px-2 py-0.5 rounded-md inline-block">
                         {product.morningPricePerKg != null ? `Morning ₹${product.morningPricePerKg}` : ""}
@@ -1788,15 +1814,14 @@ export function MarketplaceApp({
                           Choose Pack Weight:
                         </p>
                         <div className="flex flex-wrap gap-1.5">
-                          {[250, 500, 1000, 2000].map((g) => (
+                          {getProductEnabledPacks(product).map((pk) => (
                             <button
-                              key={g}
+                              key={pk.grams}
                               type="button"
-                              onClick={() => addOrSetCartItem(product, g)}
-                              className="rounded-xl bg-white px-2.5 py-1.5 text-[11px] font-bold text-[#0F2942] ring-1 ring-slate-200 hover:bg-[#FC8019] hover:text-white cursor-pointer"
+                              onClick={() => addOrSetCartItem(product, pk.grams)}
+                              className="min-h-[42px] rounded-xl bg-white px-3 py-1.5 text-xs font-extrabold text-[#0F2942] ring-1 ring-slate-200 hover:bg-[#FC8019] hover:text-white cursor-pointer"
                             >
-                              {g >= 1000 ? `${g / 1000}kg` : `${g}g`} (₹
-                              {Math.round((product.pricePerKg * g) / 1000)})
+                              {pk.label} (₹{pk.price})
                             </button>
                           ))}
                         </div>
@@ -1920,7 +1945,7 @@ export function MarketplaceApp({
 
                     {inCart && (
                       <p className="mt-1 font-mono text-[11px] font-bold text-[#0F2942]">
-                        Est. ₹{Math.round((product.pricePerKg * inCart.weightGrams) / 1000)}
+                        Est. ₹{computePackLineTotal(product, inCart.weightGrams)}
                       </p>
                     )}
                   </div>

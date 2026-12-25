@@ -486,9 +486,11 @@ export async function ensureCommerceV3Schema(): Promise<void> {
       tomorrow_preorder_limit_grams INT,
       catalog_info_id TEXT,
       price_updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-      stock_updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      stock_updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      custom_packs_json JSONB NOT NULL DEFAULT '[]'::jsonb
     )
   `;
+  await sql`ALTER TABLE product_commerce_settings ADD COLUMN IF NOT EXISTS custom_packs_json JSONB NOT NULL DEFAULT '[]'::jsonb`;
   await sql`CREATE INDEX IF NOT EXISTS idx_prod_comm_shop ON product_commerce_settings (shop_id)`;
 
   await sql`

@@ -20,6 +20,11 @@ import type {
 import type { AppLang } from "@/lib/i18n";
 import { OWNER_TEXT } from "@/lib/owner-i18n";
 import { compressPhotoToWebp800, uploadCompressedPhoto } from "@/lib/image-compress";
+import {
+  buildInitialPackDraft,
+  PackPriceEditorFields,
+  type PackPriceDraft,
+} from "./PackPriceEditorFields";
 
 type ModalMode = "choose" | "library_list" | "library_price" | "custom_form" | "edit";
 
@@ -49,6 +54,9 @@ export function OwnerAddItemModal({
   const [tamilName, setTamilName] = useState("");
   const [waterType, setWaterType] = useState<WaterType>("SEA FISH");
   const [pricePerKg, setPricePerKg] = useState("480");
+  const [packDraft, setPackDraft] = useState<PackPriceDraft>(() =>
+    buildInitialPackDraft({ pricePerKg: 480 })
+  );
   const [stockKg, setStockKg] = useState("10");
   const [description, setDescription] = useState("");
   const [cutText, setCutText] = useState("Curry Cut, Fry Slices, Whole Cleaned");
@@ -72,6 +80,7 @@ export function OwnerAddItemModal({
       setTamilName(editingProduct.tamilName);
       setWaterType(editingProduct.waterType);
       setPricePerKg(String(editingProduct.pricePerKg));
+      setPackDraft(buildInitialPackDraft(editingProduct));
       setStockKg(String(Math.max(1, Math.round(editingProduct.stockGrams / 1000))));
       setDescription(editingProduct.description);
       setCutText(editingProduct.cutOptions.join(", "));
@@ -85,6 +94,7 @@ export function OwnerAddItemModal({
       setTamilName("");
       setWaterType("SEA FISH");
       setPricePerKg("480");
+      setPackDraft(buildInitialPackDraft({ pricePerKg: 480 }));
       setStockKg("10");
       setDescription("");
       setCutText("Curry Cut, Fry Slices, Whole Cleaned");
@@ -130,10 +140,10 @@ export function OwnerAddItemModal({
   const handleAddFromLibrary = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!pickedLib) return;
-    const price = Number(pricePerKg);
+    const price = Number(packDraft.price1kg || pricePerKg);
     const kg = Number(stockKg);
     if (!Number.isFinite(price) || price < 50) {
-      setErrorMsg("Enter a valid price per kg (at least ₹50).");
+      setErrorMsg("Enter a valid 1 kg price (at least ₹50).");
       return;
     }
     if (!Number.isFinite(kg) || kg < 0) {
@@ -143,6 +153,17 @@ export function OwnerAddItemModal({
     setSaving(true);
     setErrorMsg(null);
     try {
+      const packPayload = {
+        pricingMode: packDraft.pricingMode,
+        allow250g: packDraft.allow250g,
+        allow500g: packDraft.allow500g,
+        allow1kg: packDraft.allow1kg,
+        price1kg: Math.round(price),
+        price500g: Math.max(1, Math.round(Number(packDraft.price500g || price / 2))),
+        price250g: Math.max(1, Math.round(Number(packDraft.price250g || price / 4))),
+        displayUnit: packDraft.displayUnit,
+        customPacks: packDraft.customPacks,
+      };
       const res = await fetch("/api/marketplace", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -151,6 +172,7 @@ export function OwnerAddItemModal({
           shopId,
           libraryItemId: pickedLib.id,
           pricePerKg: Math.round(price),
+          ...packPayload,
           stockGrams: Math.round(kg * 1000),
         }),
       });
@@ -158,6 +180,19 @@ export function OwnerAddItemModal({
       if (!res.ok) {
         setErrorMsg(data.error || "Could not add fish. Check price and try again.");
         return;
+      }
+      if (data.product?.id) {
+        void fetch("/api/commerce", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "save_product_meta",
+            shopId,
+            productId: data.product.id,
+            ...packPayload,
+            availableStockGrams: Math.round(kg * 1000),
+          }),
+        }).catch(() => {});
       }
       onSaved(data.products, data.fishLibrary);
       toast.success(`${pickedLib.name} added to your shop!`);
@@ -175,10 +210,10 @@ export function OwnerAddItemModal({
       setErrorMsg("Enter the fish name in English (at least 2 letters).");
       return;
     }
-    const price = Number(pricePerKg);
+    const price = Number(packDraft.price1kg || pricePerKg);
     const kg = Number(stockKg);
     if (!Number.isFinite(price) || price < 50) {
-      setErrorMsg("Enter a valid price per kg (at least ₹50).");
+      setErrorMsg("Enter a valid 1 kg price (at least ₹50).");
       return;
     }
     if (!Number.isFinite(kg) || kg < 0) {
@@ -195,6 +230,17 @@ export function OwnerAddItemModal({
     setErrorMsg(null);
     try {
       const isEdit = Boolean(editingProduct);
+      const packPayload = {
+        pricingMode: packDraft.pricingMode,
+        allow250g: packDraft.allow250g,
+        allow500g: packDraft.allow500g,
+        allow1kg: packDraft.allow1kg,
+        price1kg: Math.round(price),
+        price500g: Math.max(1, Math.round(Number(packDraft.price500g || price / 2))),
+        price250g: Math.max(1, Math.round(Number(packDraft.price250g || price / 4))),
+        displayUnit: packDraft.displayUnit,
+        customPacks: packDraft.customPacks,
+      };
       const res = await fetch("/api/marketplace", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -206,6 +252,7 @@ export function OwnerAddItemModal({
           tamilName: tamilName.trim() || name.trim(),
           waterType,
           pricePerKg: Math.round(price),
+          ...packPayload,
           stockGrams: Math.round(kg * 1000),
           description: description.trim() || "Fresh catch cleaned and custom-cut to order.",
           cutOptions: cutOptions.length > 0 ? cutOptions : ["Curry Cut", "Fry Slices"],
@@ -216,6 +263,20 @@ export function OwnerAddItemModal({
       if (!res.ok) {
         setErrorMsg(data.error || "Could not save fish details. Check fields and try again.");
         return;
+      }
+      const savedId = isEdit ? editingProduct?.id : data.product?.id;
+      if (savedId) {
+        void fetch("/api/commerce", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "save_product_meta",
+            shopId,
+            productId: savedId,
+            ...packPayload,
+            availableStockGrams: Math.round(kg * 1000),
+          }),
+        }).catch(() => {});
       }
       onSaved(data.products, data.fishLibrary);
       toast.success(
@@ -347,8 +408,10 @@ export function OwnerAddItemModal({
                     key={lib.id}
                     type="button"
                     onClick={() => {
+                      const sPrice = lib.suggestedPricePerKg || 450;
                       setPickedLib(lib);
-                      setPricePerKg(String(lib.suggestedPricePerKg || 450));
+                      setPricePerKg(String(sPrice));
+                      setPackDraft(buildInitialPackDraft({ pricePerKg: sPrice }));
                       setStockKg("10");
                       setMode("library_price");
                     }}
@@ -395,20 +458,7 @@ export function OwnerAddItemModal({
                 </div>
               </div>
 
-              <div>
-                <label className="block text-base font-extrabold text-[#0F2942] mb-1.5">
-                  Price per kg (₹) *
-                </label>
-                <input
-                  type="number"
-                  inputMode="numeric"
-                  min={50}
-                  required
-                  value={pricePerKg}
-                  onChange={(e) => setPricePerKg(e.target.value)}
-                  className="w-full min-h-[56px] rounded-2xl bg-slate-50 px-4 py-3 font-mono text-2xl font-extrabold text-[#0F2942] ring-2 ring-slate-300 focus:ring-[#15803D]"
-                />
-              </div>
+              <PackPriceEditorFields value={packDraft} onChange={setPackDraft} lang={lang} />
 
               <div>
                 <label className="block text-base font-extrabold text-[#0F2942] mb-1.5">
@@ -492,36 +542,22 @@ export function OwnerAddItemModal({
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-base font-extrabold text-[#0F2942] mb-1">
-                    Price ₹/kg *
-                  </label>
-                  <input
-                    type="number"
-                    inputMode="numeric"
-                    min={50}
-                    required
-                    value={pricePerKg}
-                    onChange={(e) => setPricePerKg(e.target.value)}
-                    className="w-full min-h-[52px] rounded-2xl bg-slate-50 px-4 py-3 font-mono text-xl font-extrabold text-[#0F2942] ring-1 ring-slate-300"
-                  />
-                </div>
-                <div>
-                  <label className="block text-base font-extrabold text-[#0F2942] mb-1">
-                    Stock (kg) *
-                  </label>
-                  <input
-                    type="number"
-                    inputMode="decimal"
-                    min={0}
-                    step={0.5}
-                    required
-                    value={stockKg}
-                    onChange={(e) => setStockKg(e.target.value)}
-                    className="w-full min-h-[52px] rounded-2xl bg-slate-50 px-4 py-3 font-mono text-xl font-extrabold text-[#0F2942] ring-1 ring-slate-300"
-                  />
-                </div>
+              <PackPriceEditorFields value={packDraft} onChange={setPackDraft} lang={lang} />
+
+              <div>
+                <label className="block text-base font-extrabold text-[#0F2942] mb-1">
+                  Stock (kg) *
+                </label>
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  min={0}
+                  step={0.5}
+                  required
+                  value={stockKg}
+                  onChange={(e) => setStockKg(e.target.value)}
+                  className="w-full min-h-[52px] rounded-2xl bg-slate-50 px-4 py-3 font-mono text-xl font-extrabold text-[#0F2942] ring-1 ring-slate-300"
+                />
               </div>
 
               <div>
