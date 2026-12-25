@@ -1,11 +1,9 @@
 // Supabase Edge Function: admin-ops-action
 // Executes audited mutations: shop approve/reject/suspend, order cancel/refund, customer block, PII reveal.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { getCorsHeaders } from "../_shared/cors.ts";
 
-const cors = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-};
+const cors = getCorsHeaders();
 
 function decodeJwtAal(token: string): string | null {
   try {

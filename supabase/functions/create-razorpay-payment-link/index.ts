@@ -74,7 +74,7 @@ Deno.serve(async (req: Request) => {
           ...(contact ? { contact } : {}),
         },
         notify: { sms: Boolean(contact), email: false },
-        callback_url: `https://fishverse-aqua-marketplace.vercel.app/?invoice=${encodeURIComponent(
+        callback_url: `https://fissofish.in/?invoice=${encodeURIComponent(
           order.invoice_number
         )}`,
         callback_method: "get",

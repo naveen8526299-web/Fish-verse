@@ -3,18 +3,20 @@
 // @ts-nocheck
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { getCorsHeaders } from "./cors.ts";
 
-export const CORS_HEADERS: Record<string, string> = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers":
-    "authorization, x-client-info, apikey, content-type, x-razorpay-signature",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
+export const CORS_HEADERS: Record<string, string> = getCorsHeaders(
+  undefined,
+  "x-razorpay-signature"
+);
 
-export function jsonResponse(body: unknown, status = 200): Response {
+export function jsonResponse(body: unknown, status = 200, req?: Request): Response {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
+    headers: {
+      ...getCorsHeaders(req, "x-razorpay-signature"),
+      "Content-Type": "application/json",
+    },
   });
 }
 

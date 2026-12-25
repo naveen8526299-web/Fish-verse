@@ -88,14 +88,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const baseName =
-      path
-        .basename(file.name, path.extname(file.name))
-        .toLowerCase()
-        .replace(/[^a-z0-9_-]+/g, "-")
-        .slice(0, 32) || "upload";
-
-    const filename = `${Date.now()}-${baseName}.${ext}`;
+    const filename = `${crypto.randomUUID()}.${ext}`;
     const buffer = Buffer.from(await file.arrayBuffer());
     const sha256 = crypto.createHash("sha256").update(buffer).digest("hex");
 

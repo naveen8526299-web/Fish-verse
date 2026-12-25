@@ -1,11 +1,9 @@
 // Supabase Edge Function: admin-manage-users
 // Strictly super_admin-only + AAL2 MFA verified. Writes immutable admin_audit_logs.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { getCorsHeaders } from "../_shared/cors.ts";
 
-const cors = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-};
+const cors = getCorsHeaders();
 
 function decodeJwtAal(token: string): string | null {
   try {

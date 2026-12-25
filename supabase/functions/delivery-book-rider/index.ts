@@ -45,7 +45,7 @@ Deno.serve(async (req: Request) => {
         pickup_otp: pickupOtp,
         drop_otp: dropOtp,
         external_booking_id: externalId,
-        live_tracking_url: `https://fishverse-aqua-marketplace.vercel.app/track/${order.invoice_number}`,
+        live_tracking_url: `https://fissofish.in/track/${order.invoice_number}`,
         sealed_parcel_photo_url: sealed_parcel_photo_url ?? order.sealed_parcel_photo_url ?? null,
       })
       .select()

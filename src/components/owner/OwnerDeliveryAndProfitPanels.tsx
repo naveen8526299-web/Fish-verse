@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { escapeHtml } from "@/lib/sanitize";
 import {
   Bike,
   CheckCircle2,
@@ -49,12 +50,12 @@ export function printCuttingStationSlip(
     .map(
       (i) => `
       <div style="border-bottom:1px dashed #334155;padding:10px 0;">
-        <div style="font-size:18px;font-weight:900;">${i.name} (${i.waterType})</div>
+        <div style="font-size:18px;font-weight:900;">${escapeHtml(i.name)} (${escapeHtml(i.waterType)})</div>
         <div style="font-size:15px;font-weight:700;margin-top:4px;">
-          GROSS: ${(i.weightGrams / 1000).toFixed(2)} kg | EST. NET: ~${i.estimatedNetGrams}g
+          GROSS: ${(Number(i.weightGrams || 0) / 1000).toFixed(2)} kg | EST. NET: ~${escapeHtml(i.estimatedNetGrams)}g
         </div>
         <div style="font-size:16px;font-weight:800;margin-top:4px;background:#0F2942;color:#fff;display:inline-block;padding:3px 8px;border-radius:6px;">
-          CUT: ${i.cutStyle}${i.cleaningNote ? ` • ${i.cleaningNote}` : ""}
+          CUT: ${escapeHtml(i.cutStyle)}${i.cleaningNote ? ` • ${escapeHtml(i.cleaningNote)}` : ""}
         </div>
       </div>`
     )
@@ -62,16 +63,16 @@ export function printCuttingStationSlip(
   popup.document.write(`
     <!doctype html>
     <html>
-      <head><title>Cutting Slip - ${order.invoiceNumber}</title></head>
+      <head><title>Cutting Slip - ${escapeHtml(order.invoiceNumber)}</title></head>
       <body style="font-family:monospace;padding:16px;max-width:360px;margin:auto;color:#0F172A;">
         <div style="text-align:center;border-bottom:2px solid #000;padding-bottom:8px;">
-          <div style="font-size:14px;font-weight:700;">${shop?.name || "Fisso"} — CUTTING STATION SLIP</div>
-          <div style="font-size:22px;font-weight:900;">${order.invoiceNumber}</div>
-          <div style="font-size:13px;">${order.customerName} • ${order.deliverySlot}</div>
+          <div style="font-size:14px;font-weight:700;">${escapeHtml(shop?.name || "Fisso")} — CUTTING STATION SLIP</div>
+          <div style="font-size:22px;font-weight:900;">${escapeHtml(order.invoiceNumber)}</div>
+          <div style="font-size:13px;">${escapeHtml(order.customerName)} • ${escapeHtml(order.deliverySlot)}</div>
         </div>
         ${rows}
         <div style="margin-top:12px;font-size:13px;font-weight:700;">
-          Instructions: ${order.customerInstructions || "Standard 0–4°C ice-pack + double leak-proof pouch"}
+          Instructions: ${escapeHtml(order.customerInstructions || "Standard 0–4°C ice-pack + double leak-proof pouch")}
         </div>
         <div style="margin-top:14px;text-align:center;">
           <button onclick="window.print()" style="padding:10px 18px;font-weight:800;font-size:14px;">PRINT SLIP</button>

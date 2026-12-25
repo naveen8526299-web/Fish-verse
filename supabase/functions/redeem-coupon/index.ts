@@ -1,11 +1,9 @@
 // Supabase Edge Function: redeem-coupon
 // Calls atomic PostgreSQL RPC redeem_coupon_atomic to prevent race-condition double usage.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { getCorsHeaders } from "../_shared/cors.ts";
 
-const cors = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-};
+const cors = getCorsHeaders();
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });

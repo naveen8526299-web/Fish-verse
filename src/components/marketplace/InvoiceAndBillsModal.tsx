@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { escapeHtml, sanitizeHttpsUrl } from "@/lib/sanitize";
 import {
   Printer,
   Download,
@@ -226,31 +227,32 @@ export function printOrDownloadBill(order: MarketplaceOrder, shop?: MarketplaceS
       (item) => `
       <tr>
         <td style="padding:10px 8px;border-bottom:1px solid #e2e8f0;">
-          <strong>${item.name}</strong><br/>
-          <span style="font-size:11px;color:#0f766e;">${item.waterType} • ${item.cutStyle}${
-        item.cleaningNote ? ` (${item.cleaningNote})` : ""
+          <strong>${escapeHtml(item.name)}</strong><br/>
+          <span style="font-size:11px;color:#0f766e;">${escapeHtml(item.waterType)} • ${escapeHtml(item.cutStyle)}${
+        item.cleaningNote ? ` (${escapeHtml(item.cleaningNote)})` : ""
       }</span>
         </td>
         <td style="padding:10px 8px;border-bottom:1px solid #e2e8f0;text-align:right;">
-          ${(item.weightGrams / 1000).toFixed(2)} kg gross<br/>
-          <span style="font-size:10px;color:#64748b;">~${item.estimatedNetGrams}g net</span>
+          ${(Number(item.weightGrams || 0) / 1000).toFixed(2)} kg gross<br/>
+          <span style="font-size:10px;color:#64748b;">~${escapeHtml(item.estimatedNetGrams)}g net</span>
         </td>
-        <td style="padding:10px 8px;border-bottom:1px solid #e2e8f0;text-align:right;">₹${
+        <td style="padding:10px 8px;border-bottom:1px solid #e2e8f0;text-align:right;">₹${escapeHtml(
           item.ratePerKg
-        }</td>
-        <td style="padding:10px 8px;border-bottom:1px solid #e2e8f0;text-align:right;font-weight:700;">₹${
+        )}</td>
+        <td style="padding:10px 8px;border-bottom:1px solid #e2e8f0;text-align:right;font-weight:700;">₹${escapeHtml(
           item.lineTotal
-        }</td>
+        )}</td>
       </tr>`
     )
     .join("");
 
-  const balanceDue = Math.max(0, order.grandTotal - (order.amountPaid || 0));
+  const balanceDue = Math.max(0, Number(order.grandTotal || 0) - Number(order.amountPaid || 0));
+  const safeMapsUrl = sanitizeHttpsUrl(order.customerMapsUrl);
 
   win.document.write(`<!doctype html>
   <html>
     <head>
-      <title>Invoice ${order.invoiceNumber} — ${order.shopName}</title>
+      <title>Invoice ${escapeHtml(order.invoiceNumber)} — ${escapeHtml(order.shopName)}</title>
       <style>
         body { font-family: -apple-system, BlinkMacSystemFont, sans-serif; color: #0F2942; padding: 32px; max-width: 760px; margin: 0 auto; }
         .top { display:flex; justify-content:space-between; border-bottom:2px solid #0F2942; padding-bottom:16px; }
@@ -269,50 +271,50 @@ export function printOrDownloadBill(order: MarketplaceOrder, shop?: MarketplaceS
     <body>
       <div class="top">
         <div>
-          <h1 style="margin:0;font-size:22px;">${order.shopName}</h1>
-          <p style="margin:4px 0;font-size:12px;color:#475569;">${
-            shop?.address ?? "Chennai, Tamil Nadu"
-          }</p>
-          <p style="margin:2px 0;font-size:12px;color:#475569;">Phone: ${
-            shop?.phone ?? "+91 98400 00000"
-          } • FSSAI: ${shop?.fssaiNumber ?? "12426008001942"}${
-    shop?.gstNumber ? ` • GST: ${shop.gstNumber}` : ""
+          <h1 style="margin:0;font-size:22px;">${escapeHtml(order.shopName)}</h1>
+          <p style="margin:4px 0;font-size:12px;color:#475569;">${escapeHtml(
+            shop?.address ?? "Coimbatore, Tamil Nadu"
+          )}</p>
+          <p style="margin:2px 0;font-size:12px;color:#475569;">Phone: ${escapeHtml(
+            shop?.phone ?? ""
+          )}${shop?.fssaiNumber ? ` • FSSAI: ${escapeHtml(shop.fssaiNumber)}` : ""}${
+    shop?.gstNumber ? ` • GST: ${escapeHtml(shop.gstNumber)}` : ""
   }</p>
         </div>
         <div style="text-align:right;">
           <div style="font-size:18px;font-weight:800;">TAX INVOICE</div>
-          <div style="font-size:12px;margin:4px 0;">${order.invoiceNumber} (${order.orderType})</div>
-          <div style="font-size:11px;color:#64748b;">${new Date(order.createdAt).toLocaleString(
-            "en-IN"
+          <div style="font-size:12px;margin:4px 0;">${escapeHtml(order.invoiceNumber)} (${escapeHtml(order.orderType)})</div>
+          <div style="font-size:11px;color:#64748b;">${escapeHtml(
+            new Date(order.createdAt).toLocaleString("en-IN")
           )}</div>
-          <div style="margin-top:6px;"><span class="badge">${order.paymentStatus}</span></div>
+          <div style="margin-top:6px;"><span class="badge">${escapeHtml(order.paymentStatus)}</span></div>
         </div>
       </div>
 
       <div class="grid">
         <div class="box">
-          <strong>Billed To:</strong> ${order.customerName}<br/>
-          <strong>Mobile:</strong> ${order.customerPhone}<br/>
-          <strong>Address:</strong> ${order.deliveryAddress}<br/>
-          ${order.customerLandmark ? `<strong>Landmark:</strong> ${order.customerLandmark}<br/>` : ""}
-          ${order.customerMapsUrl ? `<strong>Map Pin:</strong> ${order.customerMapsUrl}<br/>` : ""}
-          <strong>Slot &amp; ETA:</strong> ${order.deliverySlot} (${
-    order.isWalkIn ? "Walk-In" : `${order.detectedEtaMins} mins • ${order.distanceKm} km`
+          <strong>Billed To:</strong> ${escapeHtml(order.customerName)}<br/>
+          <strong>Mobile:</strong> ${escapeHtml(order.customerPhone)}<br/>
+          <strong>Address:</strong> ${escapeHtml(order.deliveryAddress)}<br/>
+          ${order.customerLandmark ? `<strong>Landmark:</strong> ${escapeHtml(order.customerLandmark)}<br/>` : ""}
+          ${safeMapsUrl ? `<strong>Map Pin:</strong> ${escapeHtml(safeMapsUrl)}<br/>` : ""}
+          <strong>Slot &amp; ETA:</strong> ${escapeHtml(order.deliverySlot)} (${
+    order.isWalkIn ? "Walk-In" : `${escapeHtml(order.detectedEtaMins)} mins • ${escapeHtml(order.distanceKm)} km`
   })
         </div>
         <div class="box">
-          <strong>Payment Method:</strong> ${order.paymentMethod}<br/>
-          <strong>Status:</strong> ${order.paymentStatus}<br/>
-          <strong>Paid Amount:</strong> ₹${order.amountPaid || 0}<br/>
-          <strong>Balance Due:</strong> ₹${balanceDue}<br/>
-          ${order.utrNumber ? `<strong>UTR / Ref ID:</strong> ${order.utrNumber}<br/>` : ""}
-          ${order.razorpayPaymentId ? `<strong>Razorpay Payment ID:</strong> ${order.razorpayPaymentId}<br/>` : ""}
-          ${order.razorpayOrderId ? `<strong>Razorpay Order ID:</strong> ${order.razorpayOrderId}<br/>` : ""}
+          <strong>Payment Method:</strong> ${escapeHtml(order.paymentMethod)}<br/>
+          <strong>Status:</strong> ${escapeHtml(order.paymentStatus)}<br/>
+          <strong>Paid Amount:</strong> ₹${escapeHtml(order.amountPaid || 0)}<br/>
+          <strong>Balance Due:</strong> ₹${escapeHtml(balanceDue)}<br/>
+          ${order.utrNumber ? `<strong>UTR / Ref ID:</strong> ${escapeHtml(order.utrNumber)}<br/>` : ""}
+          ${order.razorpayPaymentId ? `<strong>Razorpay Payment ID:</strong> ${escapeHtml(order.razorpayPaymentId)}<br/>` : ""}
+          ${order.razorpayOrderId ? `<strong>Razorpay Order ID:</strong> ${escapeHtml(order.razorpayOrderId)}<br/>` : ""}
           ${
             order.verifiedAt
-              ? `<strong>Verified:</strong> ${new Date(order.verifiedAt).toLocaleString("en-IN")} (${
+              ? `<strong>Verified:</strong> ${escapeHtml(new Date(order.verifiedAt).toLocaleString("en-IN"))} (${escapeHtml(
                   order.verifiedBy || "Owner"
-                })`
+                )})`
               : ""
           }
         </div>
@@ -331,24 +333,24 @@ export function printOrDownloadBill(order: MarketplaceOrder, shop?: MarketplaceS
       </table>
 
       <div class="totals">
-        <div><span>Item Subtotal</span><span>₹${order.subtotal}</span></div>
+        <div><span>Item Subtotal</span><span>₹${escapeHtml(order.subtotal)}</span></div>
         ${
           order.discountAmount > 0
-            ? `<div style="color:#16a34a;"><span>Offer (${
+            ? `<div style="color:#16a34a;"><span>Offer (${escapeHtml(
                 order.appliedOfferCode || "DISCOUNT"
-              })</span><span>-₹${order.discountAmount}</span></div>`
+              )})</span><span>-₹${escapeHtml(order.discountAmount)}</span></div>`
             : ""
         }
-        <div><span>Delivery Fee</span><span>₹${order.deliveryFee}</span></div>
-        <div><span>GST (Fresh Seafood 0%)</span><span>₹${order.gstAmount}</span></div>
-        <div class="grand"><span>Grand Total</span><span>₹${order.grandTotal}</span></div>
+        <div><span>Delivery Fee</span><span>₹${escapeHtml(order.deliveryFee)}</span></div>
+        <div><span>GST (Fresh Seafood 0%)</span><span>₹${escapeHtml(order.gstAmount)}</span></div>
+        <div class="grand"><span>Grand Total</span><span>₹${escapeHtml(order.grandTotal)}</span></div>
       </div>
 
       <p style="margin-top:24px;font-size:11px;color:#0f2942;text-align:center;font-weight:700;">
-        Shop Care (${order.shopName}): ${order.shopCarePhoneSnapshot || shop?.customerCarePhone || shop?.phone || ""}
+        Shop Care (${escapeHtml(order.shopName)}): ${escapeHtml(order.shopCarePhoneSnapshot || shop?.customerCarePhone || shop?.phone || "")}
       </p>
       <p style="margin-top:6px;font-size:11px;color:#b91c1c;text-align:center;font-weight:700;">
-        Big Issue / Grievance Helpline (FissoFish): +91 ${order.platformEscalationPhoneSnapshot || "9363228912"} • fissofish.in/grievance
+        Big Issue / Grievance Helpline (FissoFish): +91 ${escapeHtml(order.platformEscalationPhoneSnapshot || "9363228912")} • fissofish.in/grievance
       </p>
       <p style="margin-top:8px;font-size:10px;color:#64748b;text-align:center;">
         Powered by FissoFish (VABNEX Innovations) • fissofish.in

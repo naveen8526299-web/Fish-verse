@@ -49,7 +49,7 @@ export async function uploadToSupabaseBucket(params: {
   try {
     const { error } = await client.storage.from(params.bucket).upload(params.objectPath, params.buffer, {
       contentType: params.contentType,
-      upsert: true,
+      upsert: false,
     });
     if (error) return null;
 
@@ -60,7 +60,7 @@ export async function uploadToSupabaseBucket(params: {
 
     const { data: signedData } = await client.storage
       .from(params.bucket)
-      .createSignedUrl(params.objectPath, 60 * 60 * 24 * 30);
+      .createSignedUrl(params.objectPath, 60 * 60);
     return signedData?.signedUrl ? { publicUrl: signedData.signedUrl } : null;
   } catch {
     return null;
