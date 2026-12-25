@@ -31,7 +31,9 @@ import type {
 } from "@/lib/marketplace-types";
 import {
   hasValidCoords,
+  ITEM_CATEGORY_META,
   toWaMeDigits,
+  type ItemCategory,
 } from "@/lib/marketplace-types";
 import type { AppLang } from "@/lib/i18n";
 import { OWNER_TEXT } from "@/lib/owner-i18n";
@@ -854,6 +856,52 @@ export function OwnerShopLocationTab({
             />
           </div>
         </div>
+      </div>
+
+      {/* Multi-Category Shop Specialties + Optional Halal Badge */}
+      <div className="rounded-2xl bg-[#F8FAFC] p-4 ring-1 ring-slate-200 space-y-3">
+        <p className="text-base font-extrabold text-[#0F2942]">
+          {lang === "ta" ? "நீங்கள் விற்பனை செய்யும் பிரிவுகள்" : "What Does Your Shop Sell?"}
+        </p>
+        <div className="flex flex-wrap gap-2.5">
+          {(["fish", "chicken", "mutton", "eggs_marinades"] as const).map((cat: ItemCategory) => {
+            const current = customDraft.shopCategories ?? shop?.shopCategories ?? ["fish"];
+            const checked = current.includes(cat);
+            const meta = ITEM_CATEGORY_META[cat];
+            return (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => {
+                  const next = checked
+                    ? current.filter((c) => c !== cat)
+                    : [...current, cat];
+                  setCustomDraft((d) => ({
+                    ...d,
+                    shopCategories: next.length > 0 ? next : ["fish"],
+                  }));
+                }}
+                className={`min-h-[46px] inline-flex items-center gap-1.5 rounded-2xl px-4 text-sm font-extrabold cursor-pointer ${
+                  checked
+                    ? "bg-[#0F2942] text-white"
+                    : "bg-white text-[#0F2942] ring-1 ring-slate-300"
+                }`}
+              >
+                <span>{meta.emoji}</span>
+                <span>{lang === "ta" ? meta.labelTa : meta.labelEn}</span>
+              </button>
+            );
+          })}
+        </div>
+        <label className="inline-flex items-center gap-2 text-sm font-bold text-[#0F2942] cursor-pointer">
+          <input
+            type="checkbox"
+            checked={Boolean(customDraft.halalCertified ?? shop?.halalCertified)}
+            onChange={(e) => setCustomDraft((d) => ({ ...d, halalCertified: e.target.checked }))}
+            className="h-4 w-4 accent-[#16A34A]"
+          />
+          {lang === "ta" ? "ஹலால் சான்றிதழ் / Halal Badge" : "Show Halal Certified badge on shop"}
+        </label>
       </div>
 
       <button

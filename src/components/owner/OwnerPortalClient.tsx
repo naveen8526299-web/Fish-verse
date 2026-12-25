@@ -69,9 +69,11 @@ import type {
 } from "@/lib/marketplace-types";
 import {
   extractIndian10Digits,
+  ITEM_CATEGORY_META,
   LIVE_SITE_URL,
   PROVIDER_DISPLAY,
   toWaMeDigits,
+  type ItemCategory,
 } from "@/lib/marketplace-types";
 import type { AppLang } from "@/lib/i18n";
 import { OWNER_TEXT } from "@/lib/owner-i18n";
@@ -261,6 +263,7 @@ export function OwnerPortalClient() {
   const [draftPrices, setDraftPrices] = useState<Record<string, string>>({});
   const [savingProductId, setSavingProductId] = useState<string | null>(null);
   const [itemSearch, setItemSearch] = useState("");
+  const [ownerCatFilter, setOwnerCatFilter] = useState<"all" | ItemCategory>("all");
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<MarketplaceProduct | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -1403,12 +1406,15 @@ export function OwnerPortalClient() {
       o.paymentStatus === "PENDING VERIFICATION"
   ).length;
   const filteredProducts = myProducts.filter((p) => {
+    const pCat: ItemCategory = p.itemCategory || "fish";
+    if (ownerCatFilter !== "all" && pCat !== ownerCatFilter) return false;
     const q = itemSearch.trim().toLowerCase();
     if (!q) return true;
     return (
       p.name.toLowerCase().includes(q) ||
       p.tamilName.toLowerCase().includes(q) ||
-      p.waterType.toLowerCase().includes(q)
+      p.waterType.toLowerCase().includes(q) ||
+      pCat.includes(q)
     );
   });
 
@@ -1665,6 +1671,26 @@ export function OwnerPortalClient() {
                 </button>
               </div>
 
+              <div className="flex flex-wrap gap-2">
+                {(["all", "fish", "chicken", "mutton", "eggs_marinades"] as const).map((cat) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setOwnerCatFilter(cat)}
+                    className={`min-h-[42px] rounded-full px-3.5 text-sm font-extrabold cursor-pointer ${
+                      ownerCatFilter === cat
+                        ? "bg-[#0F2942] text-white"
+                        : "bg-slate-100 text-[#0F2942]"
+                    }`}
+                  >
+                    {cat === "all"
+                      ? lang === "ta"
+                        ? "அனைத்தும்"
+                        : "All"
+                      : `${ITEM_CATEGORY_META[cat].emoji} ${lang === "ta" ? ITEM_CATEGORY_META[cat].labelTa : ITEM_CATEGORY_META[cat].labelEn.split(" ")[0]}`}
+                  </button>
+                ))}
+              </div>
               <div className="relative">
                 <Search className="absolute left-4 top-4 h-5 w-5 text-slate-500" />
                 <input

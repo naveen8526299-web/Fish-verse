@@ -12,7 +12,90 @@ import type {
 } from "./time-slots";
 
 export type WaterType = "DAM FISH" | "SEA FISH";
+export type ItemCategory = "fish" | "chicken" | "mutton" | "eggs_marinades";
+export type SkinOption = "skinless" | "with_skin" | "not_applicable";
 export type SpecialistType = "dam" | "sea" | "both";
+
+export const ITEM_CATEGORY_META: Record<
+  ItemCategory,
+  {
+    labelEn: string;
+    labelTa: string;
+    emoji: string;
+    defaultYieldPct: number;
+    defaultCuts: string[];
+    defaultUnit: "250g" | "500g" | "1kg";
+    badgeClass: string;
+  }
+> = {
+  fish: {
+    labelEn: "Fish & Seafood",
+    labelTa: "மீன்",
+    emoji: "🐟",
+    defaultYieldPct: 70,
+    defaultCuts: [
+      "Kulambu Cut (குழம்பு கட்)",
+      "Fry Slices (வறுவல்)",
+      "Biryani Cut (பிரியாணி)",
+      "Whole Cleaned (முழு மீன்)",
+      "Fillet",
+    ],
+    defaultUnit: "1kg",
+    badgeClass: "bg-sky-100 text-sky-900",
+  },
+  chicken: {
+    labelEn: "Chicken",
+    labelTa: "சிக்கன்",
+    emoji: "🍗",
+    defaultYieldPct: 95,
+    defaultCuts: [
+      "Curry Cut - Skinless (குழம்பு கட்)",
+      "Curry Cut - With Skin",
+      "Biryani Cut (பிரியாணி கட்)",
+      "Boneless Cubes (போன்லெஸ்)",
+      "Drumsticks / Leg Piece",
+      "Whole Cleaned",
+    ],
+    defaultUnit: "500g",
+    badgeClass: "bg-amber-100 text-amber-950",
+  },
+  mutton: {
+    labelEn: "Mutton",
+    labelTa: "மட்டன்",
+    emoji: "🥩",
+    defaultYieldPct: 96,
+    defaultCuts: [
+      "Curry Cut with Bone (குழம்பு கட்)",
+      "Boneless (போன்லெஸ்)",
+      "Keema / Mince (கொத்துக்கறி)",
+      "Biryani Cut",
+      "Soup Bones / Nalli (சூப் எலும்பு)",
+      "Chops",
+    ],
+    defaultUnit: "500g",
+    badgeClass: "bg-rose-100 text-rose-950",
+  },
+  eggs_marinades: {
+    labelEn: "Eggs & More",
+    labelTa: "முட்டை / மசாலா",
+    emoji: "🥚",
+    defaultYieldPct: 100,
+    defaultCuts: ["Standard Pack", "Ready to Fry", "Family Tray"],
+    defaultUnit: "500g",
+    badgeClass: "bg-emerald-100 text-emerald-950",
+  },
+};
+
+export function inferProductCategory(p: { itemCategory?: ItemCategory; waterType?: string }): ItemCategory {
+  if (p.itemCategory && p.itemCategory in ITEM_CATEGORY_META) return p.itemCategory;
+  return "fish";
+}
+
+export function getShopCategoriesList(s: { shopCategories?: ItemCategory[] }): ItemCategory[] {
+  return Array.isArray(s.shopCategories) && s.shopCategories.length > 0
+    ? s.shopCategories
+    : ["fish"];
+}
 export type DiscountType = "percent" | "flat" | "free_delivery";
 export type OrderStatus =
   | "Order Received"
@@ -228,6 +311,8 @@ export interface MarketplaceShop {
   isSample?: boolean;
   isDemo?: boolean;
   subscriptionExpired?: boolean;
+  shopCategories?: ItemCategory[];
+  halalCertified?: boolean;
   status?: "pending" | "active" | "suspended" | "rejected";
   rushModeUntil?: string;
   hourlySlotCap: number;
@@ -291,6 +376,10 @@ export interface MarketplaceProduct {
   catchOrigin?: string;
   caughtTimeNote?: string;
   pricePerKg: number;
+  itemCategory?: ItemCategory;
+  subType?: string | null;
+  skinOption?: SkinOption;
+  cleanedYieldPct?: number;
   pricingMode?: "per_kg" | "custom_packs";
   allow250g?: boolean;
   allow500g?: boolean;
@@ -336,6 +425,7 @@ export interface OrderLineItem {
   productId: string;
   name: string;
   waterType: WaterType;
+  itemCategory?: ItemCategory;
   cutStyle: string;
   cleaningNote?: string;
   weightGrams: number;

@@ -393,7 +393,15 @@ export async function POST(request: Request) {
           Math.min(50000, Math.round(Number(entry.weightGrams || 500)))
         );
         const cutStyle = String(entry.cutStyle || product.cutOptions[0] || "Curry Cut");
-        const { netGrams, yieldPercent } = estimateNetYield(cutStyle, weightGrams);
+        const { netGrams: fallbackNet, yieldPercent: fallbackYield } = estimateNetYield(cutStyle, weightGrams);
+        const yieldPercent =
+          typeof product.cleanedYieldPct === "number" && product.cleanedYieldPct > 0
+            ? product.cleanedYieldPct
+            : fallbackYield;
+        const netGrams =
+          typeof product.cleanedYieldPct === "number" && product.cleanedYieldPct > 0
+            ? Math.round((weightGrams * yieldPercent) / 100)
+            : fallbackNet;
         // Never trust frontend prices: recompute dynamically server-side for Morning/Evening/Tomorrow
         const { unitPrice, appliedBucket } = resolveProductUnitPrice(
           product,
@@ -414,6 +422,7 @@ export async function POST(request: Request) {
           productId: product.id,
           name: product.name,
           waterType: product.waterType,
+          itemCategory: product.itemCategory || "fish",
           cutStyle,
           cleaningNote:
             typeof entry.cleaningNote === "string" && entry.cleaningNote.trim()
@@ -1886,7 +1895,28 @@ export async function PATCH(request: Request) {
       const displayUnit: "250g" | "500g" | "1kg" =
         body.displayUnit === "250g" || body.displayUnit === "500g" ? body.displayUnit : "1kg";
       const customPacks = sanitizeCustomPacks(body.customPacks);
+      const itemCategory: "fish" | "chicken" | "mutton" | "eggs_marinades" =
+        body.itemCategory === "chicken" ||
+        body.itemCategory === "mutton" ||
+        body.itemCategory === "eggs_marinades"
+          ? body.itemCategory
+          : "fish";
+      const subType = typeof body.subType === "string" ? body.subType.trim() || null : null;
+      const skinOption: "skinless" | "with_skin" | "not_applicable" | undefined =
+        body.skinOption === "skinless" ||
+        body.skinOption === "with_skin" ||
+        body.skinOption === "not_applicable"
+          ? body.skinOption
+          : undefined;
+      const cleanedYieldPct =
+        typeof body.cleanedYieldPct === "number" && body.cleanedYieldPct >= 25 && body.cleanedYieldPct <= 100
+          ? Math.round(body.cleanedYieldPct)
+          : undefined;
       const packFields = {
+        itemCategory,
+        ...(subType ? { subType } : {}),
+        ...(skinOption ? { skinOption } : {}),
+        ...(cleanedYieldPct ? { cleanedYieldPct } : {}),
         pricingMode,
         allow250g,
         allow500g,
@@ -2082,6 +2112,22 @@ export async function PATCH(request: Request) {
               : {}),
             ...(Array.isArray(body.customPacks)
               ? { customPacks: sanitizeCustomPacks(body.customPacks) }
+              : {}),
+            ...(body.itemCategory === "fish" ||
+            body.itemCategory === "chicken" ||
+            body.itemCategory === "mutton" ||
+            body.itemCategory === "eggs_marinades"
+              ? { itemCategory: body.itemCategory }
+              : {}),
+            ...(body.skinOption === "skinless" ||
+            body.skinOption === "with_skin" ||
+            body.skinOption === "not_applicable"
+              ? { skinOption: body.skinOption }
+              : {}),
+            ...(typeof body.cleanedYieldPct === "number" &&
+            body.cleanedYieldPct >= 25 &&
+            body.cleanedYieldPct <= 100
+              ? { cleanedYieldPct: Math.round(body.cleanedYieldPct) }
               : {}),
             stockGrams:
               typeof body.stockGrams === "number" && body.stockGrams >= 0
@@ -2347,6 +2393,18 @@ export async function PATCH(request: Request) {
             customerCareHours: str("customerCareHours", s.customerCareHours || "6:30 AM – 8:30 PM IST"),
             hours: str("hours", s.hours),
             isOpen: typeof body.isOpen === "boolean" ? body.isOpen : s.isOpen,
+            ...(Array.isArray(body.shopCategories)
+              ? {
+                  shopCategories: (body.shopCategories as unknown[])
+                    .map(String)
+                    .filter((c): c is "fish" | "chicken" | "mutton" | "eggs_marinades" =>
+                      ["fish", "chicken", "mutton", "eggs_marinades"].includes(c)
+                    ),
+                }
+              : {}),
+            ...(typeof body.halalCertified === "boolean"
+              ? { halalCertified: body.halalCertified }
+              : {}),
             deliveryEnabled:
               typeof body.deliveryEnabled === "boolean"
                 ? body.deliveryEnabled

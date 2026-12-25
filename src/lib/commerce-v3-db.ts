@@ -79,7 +79,16 @@ export interface FishCatalogInfoSeed {
   name_en: string;
   name_ta: string;
   aliases: string[];
-  category: "sea_fish" | "dam_fish" | "prawns" | "crab" | "squid" | "dry_fish";
+  category:
+    | "sea_fish"
+    | "dam_fish"
+    | "prawns"
+    | "crab"
+    | "squid"
+    | "dry_fish"
+    | "chicken"
+    | "mutton"
+    | "eggs_marinades";
   nutrition_summary_en: string;
   nutrition_summary_ta: string;
   best_for_dishes: string[];
@@ -391,6 +400,234 @@ export const FISH_CATALOG_INFO_SEED: FishCatalogInfoSeed[] = [
     cleaning_info_en: "Descaled, gutted, and neatly portioned for gravy or pan fry.",
     cleaning_info_ta: "செதில் & குடல் நீக்கி குழம்பு அல்லது வறுவலுக்கு தயார்.",
   },
+  // --- CHICKEN ---
+  {
+    id: "meat_broiler_chicken",
+    name_en: "Broiler Chicken",
+    name_ta: "பிராய்லர் சிக்கன்",
+    aliases: ["chicken", "broiler", "kozhi", "kari", "சிக்கன்", "கோழி"],
+    category: "chicken",
+    nutrition_summary_en: "Lean everyday protein source ideal for curries, fries, and biryanis.",
+    nutrition_summary_ta: "தினசரி சமையலுக்கு ஏற்ற நல்ல புரதச்சத்து கொண்ட சிக்கன்.",
+    best_for_dishes: ["Kulambu", "Fry", "Biryani", "Gravy", "Kids Friendly"],
+    bone_level: "Medium",
+    recommended_cuts: ["Curry Cut - Skinless", "Curry Cut - With Skin", "Biryani Cut"],
+    typical_cleaned_yield_pct: 95,
+    cleaning_info_en: "Skinless or with-skin curry pieces, freshly washed and trimmed.",
+    cleaning_info_ta: "தோல் நீக்கிய அல்லது தோலுடன் சுத்தமாக வெட்டித் தரப்படும்.",
+  },
+  {
+    id: "meat_naatu_kozhi",
+    name_en: "Naatu Kozhi (Country Chicken)",
+    name_ta: "நாட்டுக்கோழி",
+    aliases: ["naatu kozhi", "country chicken", "nattu kozhi", "kozhi", "நாட்டுக்கோழி"],
+    category: "chicken",
+    nutrition_summary_en: "Firm-textured free-range protein beloved for Coimbatore kulambu & rasam.",
+    nutrition_summary_ta: "கோவை நாட்டுக்கோழி குழம்பு மற்றும் ரசத்திற்கு மிகச் சிறந்தது.",
+    best_for_dishes: ["Kulambu", "Soup", "Gravy", "Roast"],
+    bone_level: "Medium",
+    recommended_cuts: ["Curry Cut - With Skin", "Curry Cut - Skinless", "Whole Cleaned"],
+    typical_cleaned_yield_pct: 92,
+    cleaning_info_en: "Turmeric flame-singed & chopped into traditional gravy pieces.",
+    cleaning_info_ta: "மஞ்சள் தேய்த்துச் சுட்டு குழம்பு துண்டுகளாக வெட்டப்படும்.",
+  },
+  {
+    id: "meat_chicken_boneless",
+    name_en: "Chicken Boneless",
+    name_ta: "சிக்கன் போன்லெஸ்",
+    aliases: ["boneless chicken", "chicken cubes", "chicken breast", "சிக்கன் போன்லெஸ்"],
+    category: "chicken",
+    nutrition_summary_en: "High-protein, low-fat boneless cubes ready for tikka, fry & kids dishes.",
+    nutrition_summary_ta: "முள்/எலும்பு இல்லாத அதிக புரதச் சத்து கொண்ட சிக்கன்.",
+    best_for_dishes: ["Fry", "Gravy", "Roast", "Kids Friendly"],
+    bone_level: "Low",
+    recommended_cuts: ["Boneless Cubes", "Strips", "Mince"],
+    typical_cleaned_yield_pct: 100,
+    cleaning_info_en: "Trimmed pure breast or thigh cubes — zero waste.",
+    cleaning_info_ta: "எலும்பு & கொழுப்பு நீக்கிய சுத்தமான சதைத் துண்டுகள்.",
+  },
+  {
+    id: "meat_chicken_drumsticks",
+    name_en: "Chicken Drumsticks / Leg Piece",
+    name_ta: "லெக் பீஸ்",
+    aliases: ["drumsticks", "leg piece", "chicken leg", "lollipop", "லெக் பீஸ்"],
+    category: "chicken",
+    nutrition_summary_en: "Juicy dark-meat protein popular for tandoori, roast & biryani.",
+    nutrition_summary_ta: "ரோஸ்ட், தந்தூரி மற்றும் பிரியாணிக்கு விருப்பமான லெக் பீஸ்.",
+    best_for_dishes: ["Fry", "Roast", "Biryani", "Kids Friendly"],
+    bone_level: "Low",
+    recommended_cuts: ["Whole Drumsticks", "Slit for Masala"],
+    typical_cleaned_yield_pct: 95,
+    cleaning_info_en: "Skin removed on request, scored lightly for even marination.",
+    cleaning_info_ta: "தோல் நீக்கி மசாலா இறங்கக் கீறித் தரப்படும்.",
+  },
+  {
+    id: "meat_chicken_wings",
+    name_en: "Chicken Wings",
+    name_ta: "சிக்கன் விங்ஸ்",
+    aliases: ["chicken wings", "wings", "lollipop", "விங்ஸ்"],
+    category: "chicken",
+    nutrition_summary_en: "Tasty snack-cut protein pieces great for crispy fry & starters.",
+    nutrition_summary_ta: "மொறுமொறு வறுவல் மற்றும் ஸ்டார்ட்டர்களுக்கு ஏற்றது.",
+    best_for_dishes: ["Fry", "Roast", "Kids Friendly"],
+    bone_level: "Medium",
+    recommended_cuts: ["Full Wings", "Lollipop Cut"],
+    typical_cleaned_yield_pct: 95,
+    cleaning_info_en: "Wing tips trimmed cleanly and ready for coating.",
+    cleaning_info_ta: "சுத்தம் செய்து மசாலா தடவத் தயாராகத் தரப்படும்.",
+  },
+  {
+    id: "meat_chicken_liver",
+    name_en: "Chicken Liver / Gizzard",
+    name_ta: "சிக்கன் ஈரல்",
+    aliases: ["chicken liver", "gizzard", "eeral", "ஈரல்", "சிக்கன் ஈரல்"],
+    category: "chicken",
+    nutrition_summary_en: "Protein- and iron-rich cut commonly cooked as pepper fry.",
+    nutrition_summary_ta: "புரதமும் இரும்புச்சத்தும் நிறைந்த சிக்கன் ஈரல்.",
+    best_for_dishes: ["Fry", "Gravy"],
+    bone_level: "Low",
+    recommended_cuts: ["Cleaned Whole", "Medium Pieces"],
+    typical_cleaned_yield_pct: 98,
+    cleaning_info_en: "Membrane & bile removed cleanly, washed thoroughly.",
+    cleaning_info_ta: "பித்தப்பை நீக்கி நன்கு சுத்தம் செய்து தரப்படும்.",
+  },
+  // --- MUTTON ---
+  {
+    id: "meat_goat_mutton_curry",
+    name_en: "Goat Mutton Curry Cut",
+    name_ta: "ஆட்டுக்கறி குழம்பு கட்",
+    aliases: ["mutton", "goat", "aatu kari", "kari", "ஆட்டுக்கறி", "மட்டன்"],
+    category: "mutton",
+    nutrition_summary_en: "Classic Coimbatore Sunday protein rich in iron, zinc & B12.",
+    nutrition_summary_ta: "இரும்புச்சத்தும் புரதமும் கொண்ட கோவை ஞாயிறு ஆட்டுக்கறி.",
+    best_for_dishes: ["Kulambu", "Biryani", "Gravy", "Fry"],
+    bone_level: "Medium",
+    recommended_cuts: ["Curry Cut with Bone", "Biryani Cut", "Chops"],
+    typical_cleaned_yield_pct: 96,
+    cleaning_info_en: "Balanced shoulder & rib pieces trimmed of excess fat.",
+    cleaning_info_ta: "அதிக கொழுப்பு நீக்கி சம அளவு எலும்புடன் கூடிய துண்டுகள்.",
+  },
+  {
+    id: "meat_mutton_boneless",
+    name_en: "Mutton Boneless",
+    name_ta: "மட்டன் போன்லெஸ்",
+    aliases: ["mutton boneless", "goat boneless", "மட்டன் போன்லெஸ்"],
+    category: "mutton",
+    nutrition_summary_en: "Pure tender red-meat protein ideal for chukka, korma & fry.",
+    nutrition_summary_ta: "சுக்கா மற்றும் வறுவலுக்கு ஏற்ற எலும்பில்லாத ஆட்டுக்கறி.",
+    best_for_dishes: ["Fry", "Gravy", "Biryani", "Kids Friendly"],
+    bone_level: "Low",
+    recommended_cuts: ["Boneless Cubes", "Small Chukka Cut"],
+    typical_cleaned_yield_pct: 100,
+    cleaning_info_en: "Trimmed pure leg/shoulder cubes, zero bone shards.",
+    cleaning_info_ta: "எலும்பு இல்லாத சுத்தமான சதைத் துண்டுகள்.",
+  },
+  {
+    id: "meat_mutton_keema",
+    name_en: "Mutton Keema / Mince",
+    name_ta: "கொத்துக்கறி",
+    aliases: ["keema", "mince", "kothu kari", "கொத்துக்கறி", "கீமா"],
+    category: "mutton",
+    nutrition_summary_en: "Finely minced lean goat protein perfect for dosa, samosa & gravy.",
+    nutrition_summary_ta: "கறி தோசை மற்றும் குழம்புக்கு ஏற்ற மென்மையான கொத்துக்கறி.",
+    best_for_dishes: ["Gravy", "Fry", "Kids Friendly"],
+    bone_level: "Low",
+    recommended_cuts: ["Fine Mince", "Coarse Kothu Cut"],
+    typical_cleaned_yield_pct: 100,
+    cleaning_info_en: "Freshly minced to order after trimming sinew.",
+    cleaning_info_ta: "ஆர்டருக்குப் பிறகு புதிதாகக் கொத்தித் தரப்படும்.",
+  },
+  {
+    id: "meat_mutton_nalli",
+    name_en: "Mutton Soup Bones / Nalli",
+    name_ta: "சூப் எலும்பு / நல்லி",
+    aliases: ["nalli", "soup bones", "mutton bone", "மட்டன் எலும்பு", "நல்லி"],
+    category: "mutton",
+    nutrition_summary_en: "Flavorful marrow bones rich in minerals for traditional soups.",
+    nutrition_summary_ta: "ஆட்டுக்கால் & நல்லி சூப் வைக்கச் சிறந்த எலும்புகள்.",
+    best_for_dishes: ["Soup", "Kulambu", "Gravy"],
+    bone_level: "High",
+    recommended_cuts: ["Marrow Bones", "Soup Cut"],
+    typical_cleaned_yield_pct: 95,
+    cleaning_info_en: "Clean-sawed marrow pieces with meat on the bone.",
+    cleaning_info_ta: "சூப் செய்ய ஏற்றவாறு சுத்தமாக வெட்டப்பட்ட நல்லி எலும்புகள்.",
+  },
+  {
+    id: "meat_mutton_liver",
+    name_en: "Mutton Liver (Aatu Eeral)",
+    name_ta: "ஆட்டு ஈரல்",
+    aliases: ["mutton liver", "aatu eeral", "eeral", "ஆட்டு ஈரல்"],
+    category: "mutton",
+    nutrition_summary_en: "Nutrient-dense organ meat high in iron, protein & vitamin B12.",
+    nutrition_summary_ta: "அதிக இரும்புச்சத்தும் புரதமும் கொண்ட ஆட்டு ஈரல்.",
+    best_for_dishes: ["Fry", "Gravy"],
+    bone_level: "Low",
+    recommended_cuts: ["Small Fry Cubes", "Medium Slices"],
+    typical_cleaned_yield_pct: 98,
+    cleaning_info_en: "Fresh whole liver peeled and sliced neatly.",
+    cleaning_info_ta: "புதிய ஈரலைச் சுத்தம் செய்து துண்டுகளாக வெட்டித் தரப்படும்.",
+  },
+  {
+    id: "meat_mutton_trotters",
+    name_en: "Mutton Head / Trotters (Paya)",
+    name_ta: "தலைக்கறி / ஆட்டுக்கால்",
+    aliases: ["trotters", "paya", "aatu kaal", "thalai kari", "ஆட்டுக்கால்", "தலைக்கறி"],
+    category: "mutton",
+    nutrition_summary_en: "Traditional slow-cooked cut prized for rich broth and paya.",
+    nutrition_summary_ta: "பாரம்பரிய பாயா மற்றும் ஆட்டுக்கால் சூப்பிற்கு சிறந்தது.",
+    best_for_dishes: ["Soup", "Kulambu", "Gravy"],
+    bone_level: "High",
+    recommended_cuts: ["Cleaned & Torch-Singed", "Paya Cut"],
+    typical_cleaned_yield_pct: 92,
+    cleaning_info_en: "Deeply cleaned, scraped & cut for slow simmering.",
+    cleaning_info_ta: "நன்கு சுத்தம் செய்து சூப் செய்யத் தயாராக வெட்டப்படும்.",
+  },
+  // --- EGGS & MARINADES ---
+  {
+    id: "egg_white",
+    name_en: "White Eggs",
+    name_ta: "வெள்ளை முட்டை",
+    aliases: ["egg", "eggs", "white egg", "muttai", "முட்டை"],
+    category: "eggs_marinades",
+    nutrition_summary_en: "Everyday complete protein packed in convenient 6, 12, or 30 pc trays.",
+    nutrition_summary_ta: "தினசரி புரதச்சத்து நிறைந்த புதிய வெள்ளை முட்டை (6/12/30).",
+    best_for_dishes: ["Fry", "Gravy", "Kids Friendly"],
+    bone_level: "Low",
+    recommended_cuts: ["6 pcs", "12 pcs", "30 pcs"],
+    typical_cleaned_yield_pct: 100,
+    cleaning_info_en: "Fresh farm-packed eggs checked before dispatch.",
+    cleaning_info_ta: "பண்ணையிலிருந்து நேராக வந்த புதிய முட்டைகள்.",
+  },
+  {
+    id: "egg_country",
+    name_en: "Country Eggs (Naatu Kozhi Muttai)",
+    name_ta: "நாட்டுக்கோழி முட்டை",
+    aliases: ["country egg", "naatu kozhi muttai", "brown egg", "நாட்டுக்கோழி முட்டை"],
+    category: "eggs_marinades",
+    nutrition_summary_en: "Free-range style brown eggs prized for rich flavor & protein.",
+    nutrition_summary_ta: "சுவையும் சத்தும் மிகுந்த நாட்டுக்கோழி முட்டைகள்.",
+    best_for_dishes: ["Fry", "Gravy", "Kids Friendly"],
+    bone_level: "Low",
+    recommended_cuts: ["6 pcs", "12 pcs", "30 pcs"],
+    typical_cleaned_yield_pct: 100,
+    cleaning_info_en: "Hand-checked fresh brown country eggs in cushioned tray.",
+    cleaning_info_ta: "பாதுகாப்பான அட்டையில் தரப்படும் புதிய நாட்டுக்கோழி முட்டைகள்.",
+  },
+  {
+    id: "marinade_ready_fry",
+    name_en: "Ready-to-Fry Masala Pack",
+    name_ta: "மசாலா ரெடி பேக்",
+    aliases: ["marinade", "masala pack", "ready to fry", "மசாலா"],
+    category: "eggs_marinades",
+    nutrition_summary_en: "Pre-cleaned & homestyle masala-coated fish/chicken ready for pan fry.",
+    nutrition_summary_ta: "வீட்டு மசாலா தடவி வறுக்கத் தயாராக உள்ள மீன் / சிக்கன் பேக்.",
+    best_for_dishes: ["Fry", "Roast", "Kids Friendly"],
+    bone_level: "Low",
+    recommended_cuts: ["Ready to Fry", "250g Pack", "500g Pack"],
+    typical_cleaned_yield_pct: 100,
+    cleaning_info_en: "Chilled sealed pouch — just open and fry in 10 mins.",
+    cleaning_info_ta: "10 நிமிடத்தில் வறுத்துச் சாப்பிட ஏதுவான ரெடி பேக்.",
+  },
 ];
 
 export async function ensureCommerceV3Schema(): Promise<void> {
@@ -434,7 +671,7 @@ export async function ensureCommerceV3Schema(): Promise<void> {
       name_en TEXT NOT NULL,
       name_ta TEXT NOT NULL,
       aliases JSONB NOT NULL DEFAULT '[]'::jsonb,
-      category TEXT NOT NULL CHECK (category IN ('sea_fish','dam_fish','prawns','crab','squid','dry_fish')),
+      category TEXT NOT NULL CHECK (category IN ('sea_fish','dam_fish','prawns','crab','squid','dry_fish','chicken','mutton','eggs_marinades')),
       nutrition_summary_en TEXT NOT NULL,
       nutrition_summary_ta TEXT NOT NULL,
       best_for_dishes JSONB NOT NULL DEFAULT '[]'::jsonb,
@@ -444,6 +681,20 @@ export async function ensureCommerceV3Schema(): Promise<void> {
       cleaning_info_en TEXT NOT NULL,
       cleaning_info_ta TEXT NOT NULL
     )
+  `;
+  // Widen existing check constraint seamlessly if table was already created before multi-category update
+  await sql`
+    DO $$
+    DECLARE v_conname TEXT;
+    BEGIN
+      SELECT conname INTO v_conname FROM pg_constraint
+      WHERE conrelid = 'fish_catalog_info'::regclass AND contype = 'c' AND pg_get_constraintdef(oid) ILIKE '%category%';
+      IF v_conname IS NOT NULL THEN
+        EXECUTE format('ALTER TABLE fish_catalog_info DROP CONSTRAINT %I', v_conname);
+      END IF;
+      ALTER TABLE fish_catalog_info ADD CONSTRAINT fish_catalog_info_category_check
+        CHECK (category IN ('sea_fish','dam_fish','prawns','crab','squid','dry_fish','chicken','mutton','eggs_marinades'));
+    END $$;
   `;
 
   for (const f of FISH_CATALOG_INFO_SEED) {

@@ -12,10 +12,13 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
-import type {
-  FishLibraryItem,
-  MarketplaceProduct,
-  WaterType,
+import {
+  ITEM_CATEGORY_META,
+  type FishLibraryItem,
+  type ItemCategory,
+  type MarketplaceProduct,
+  type SkinOption,
+  type WaterType,
 } from "@/lib/marketplace-types";
 import type { AppLang } from "@/lib/i18n";
 import { OWNER_TEXT } from "@/lib/owner-i18n";
@@ -52,6 +55,8 @@ export function OwnerAddItemModal({
 
   const [name, setName] = useState("");
   const [tamilName, setTamilName] = useState("");
+  const [itemCategory, setItemCategory] = useState<ItemCategory>("fish");
+  const [skinOption, setSkinOption] = useState<SkinOption>("not_applicable");
   const [waterType, setWaterType] = useState<WaterType>("SEA FISH");
   const [pricePerKg, setPricePerKg] = useState("480");
   const [packDraft, setPackDraft] = useState<PackPriceDraft>(() =>
@@ -78,6 +83,8 @@ export function OwnerAddItemModal({
       setMode("edit");
       setName(editingProduct.name);
       setTamilName(editingProduct.tamilName);
+      setItemCategory(editingProduct.itemCategory || "fish");
+      setSkinOption(editingProduct.skinOption || "not_applicable");
       setWaterType(editingProduct.waterType);
       setPricePerKg(String(editingProduct.pricePerKg));
       setPackDraft(buildInitialPackDraft(editingProduct));
@@ -92,6 +99,8 @@ export function OwnerAddItemModal({
       setLibSearch("");
       setName("");
       setTamilName("");
+      setItemCategory("fish");
+      setSkinOption("not_applicable");
       setWaterType("SEA FISH");
       setPricePerKg("480");
       setPackDraft(buildInitialPackDraft({ pricePerKg: 480 }));
@@ -250,6 +259,9 @@ export function OwnerAddItemModal({
           ...(isEdit && editingProduct ? { productId: editingProduct.id } : {}),
           name: name.trim(),
           tamilName: tamilName.trim() || name.trim(),
+          itemCategory,
+          skinOption,
+          cleanedYieldPct: ITEM_CATEGORY_META[itemCategory].defaultYieldPct,
           waterType,
           pricePerKg: Math.round(price),
           ...packPayload,
@@ -496,8 +508,69 @@ export function OwnerAddItemModal({
               )}
 
               <div>
+                <label className="block text-base font-extrabold text-[#0F2942] mb-1.5">
+                  {lang === "ta" ? "பிரிவைத் தேர்ந்தெடுக்கவும் *" : "Item Category *"}
+                </label>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {(["fish", "chicken", "mutton", "eggs_marinades"] as const).map((cat) => {
+                    const meta = ITEM_CATEGORY_META[cat];
+                    return (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() => {
+                          setItemCategory(cat);
+                          setCutText(meta.defaultCuts.join(", "));
+                          if (cat === "chicken") setSkinOption("skinless");
+                          else setSkinOption("not_applicable");
+                          if (cat === "eggs_marinades") {
+                            setPackDraft((prev) => ({
+                              ...prev,
+                              pricingMode: "custom_packs",
+                              customPacks: [
+                                { grams: 360, label: "6 pcs", price: 45, enabled: true },
+                                { grams: 720, label: "12 pcs", price: 88, enabled: true },
+                                { grams: 1800, label: "30 pcs", price: 210, enabled: true },
+                              ],
+                            }));
+                          }
+                        }}
+                        className={`min-h-[50px] rounded-2xl px-2 py-2 text-xs font-extrabold flex items-center justify-center gap-1 cursor-pointer ${
+                          itemCategory === cat
+                            ? "bg-[#0F2942] text-white"
+                            : "bg-slate-100 text-[#0F2942] ring-1 ring-slate-300"
+                        }`}
+                      >
+                        <span>{meta.emoji}</span>
+                        <span>{lang === "ta" ? meta.labelTa : meta.labelEn.split(" ")[0]}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {itemCategory === "chicken" && (
+                <div className="flex flex-wrap gap-2">
+                  {(["skinless", "with_skin"] as const).map((sk) => (
+                    <button
+                      key={sk}
+                      type="button"
+                      onClick={() => setSkinOption(sk)}
+                      className={`min-h-[44px] rounded-xl px-4 text-sm font-bold cursor-pointer ${
+                        skinOption === sk
+                          ? "bg-amber-500 text-[#031628]"
+                          : "bg-slate-100 text-[#0F2942] ring-1 ring-slate-300"
+                      }`}
+                    >
+                      {sk === "skinless" ? "Skinless (தோல் நீக்கியது)" : "With Skin (தோலுடன்)"}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              <div>
                 <label className="block text-base font-extrabold text-[#0F2942] mb-1">
-                  Fish Name (English) *
+                  {itemCategory === "fish" ? "Fish Name (English) *" : "Item Name (English) *"}
                 </label>
                 <input
                   required
@@ -520,9 +593,10 @@ export function OwnerAddItemModal({
                 />
               </div>
 
+              {itemCategory === "fish" && (
               <div>
                 <label className="block text-base font-extrabold text-[#0F2942] mb-1">
-                  Category *
+                  Water Type *
                 </label>
                 <div className="grid grid-cols-2 gap-3">
                   {(["SEA FISH", "DAM FISH"] as const).map((cat) => (
@@ -541,6 +615,7 @@ export function OwnerAddItemModal({
                   ))}
                 </div>
               </div>
+              )}
 
               <PackPriceEditorFields value={packDraft} onChange={setPackDraft} lang={lang} />
 

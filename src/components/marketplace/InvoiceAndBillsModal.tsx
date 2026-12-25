@@ -4,6 +4,7 @@ import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { escapeHtml, sanitizeHttpsUrl } from "@/lib/sanitize";
+import { ITEM_CATEGORY_META } from "@/lib/marketplace-types";
 import {
   Printer,
   Download,
@@ -222,13 +223,17 @@ export function printOrDownloadBill(order: MarketplaceOrder, shop?: MarketplaceS
     return;
   }
 
+  const hasMixedCategories =
+    new Set(order.items.map((i) => i.itemCategory || "fish")).size > 1;
   const rowsHtml = order.items
     .map(
-      (item) => `
+      (item) => {
+        const catMeta = ITEM_CATEGORY_META[item.itemCategory || "fish"];
+        return `
       <tr>
         <td style="padding:10px 8px;border-bottom:1px solid #e2e8f0;">
-          <strong>${escapeHtml(item.name)}</strong><br/>
-          <span style="font-size:11px;color:#0f766e;">${escapeHtml(item.waterType)} • ${escapeHtml(item.cutStyle)}${
+          <strong>${catMeta.emoji} ${escapeHtml(item.name)}</strong><br/>
+          <span style="font-size:11px;color:#0f766e;">${escapeHtml(catMeta.labelEn)} • ${escapeHtml(item.cutStyle)}${
         item.cleaningNote ? ` (${escapeHtml(item.cleaningNote)})` : ""
       }</span>
         </td>
@@ -242,7 +247,8 @@ export function printOrDownloadBill(order: MarketplaceOrder, shop?: MarketplaceS
         <td style="padding:10px 8px;border-bottom:1px solid #e2e8f0;text-align:right;font-weight:700;">₹${escapeHtml(
           item.lineTotal
         )}</td>
-      </tr>`
+      </tr>`;
+      }
     )
     .join("");
 
@@ -323,7 +329,7 @@ export function printOrDownloadBill(order: MarketplaceOrder, shop?: MarketplaceS
       <table>
         <thead>
           <tr>
-            <th>Fish &amp; Cut Preference</th>
+            <th>Item &amp; Cut Preference</th>
             <th style="text-align:right;">Gross / Est. Net</th>
             <th style="text-align:right;">Rate/kg</th>
             <th style="text-align:right;">Total</th>
@@ -331,6 +337,11 @@ export function printOrDownloadBill(order: MarketplaceOrder, shop?: MarketplaceS
         </thead>
         <tbody>${rowsHtml}</tbody>
       </table>
+      ${
+        hasMixedCategories
+          ? `<p style="margin-top:10px;padding:8px 12px;background:#fef3c7;color:#78350f;border-radius:8px;font-size:11px;font-weight:700;">Packing Note: Pack Fish &amp; Seafood separately from Chicken / Mutton in sealed leak-proof bags.</p>`
+          : ""
+      }
 
       <div class="totals">
         <div><span>Item Subtotal</span><span>₹${escapeHtml(order.subtotal)}</span></div>

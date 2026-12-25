@@ -29,6 +29,8 @@ interface EnrichedShop {
   lng: number | null;
   status: string;
   is_open: boolean;
+  shop_categories?: string[];
+  halal_certified?: boolean;
   item_count: number;
   last_price_update: string | null;
   plan_type: string;
@@ -99,7 +101,11 @@ type FilterChip =
   | "expiring"
   | "expired"
   | "lifetime"
-  | "complaints";
+  | "complaints"
+  | "cat_fish"
+  | "cat_chicken"
+  | "cat_mutton"
+  | "cat_multi";
 
 export function ShopOpsDirectory() {
   const [shops, setShops] = useState<EnrichedShop[]>([]);
@@ -169,6 +175,11 @@ export function ShopOpsDirectory() {
     if (filter === "expired") return s.effective_sub_status === "expired" || s.effective_sub_status === "grace_period";
     if (filter === "lifetime") return s.effective_sub_status === "lifetime";
     if (filter === "complaints") return s.open_complaints > 0;
+    const cats = Array.isArray(s.shop_categories) && s.shop_categories.length > 0 ? s.shop_categories : ["fish"];
+    if (filter === "cat_fish") return cats.includes("fish");
+    if (filter === "cat_chicken") return cats.includes("chicken");
+    if (filter === "cat_mutton") return cats.includes("mutton");
+    if (filter === "cat_multi") return cats.length >= 2;
     return true;
   });
 
@@ -214,6 +225,10 @@ export function ShopOpsDirectory() {
               ["expired", "Expired"],
               ["lifetime", "Lifetime"],
               ["complaints", "Open Complaints"],
+              ["cat_fish", "🐟 Fish"],
+              ["cat_chicken", "🍗 Chicken"],
+              ["cat_mutton", "🥩 Mutton"],
+              ["cat_multi", "Multi-Category"],
             ] as Array<[FilterChip, string]>
           ).map(([id, label]) => (
             <button

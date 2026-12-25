@@ -108,10 +108,13 @@ export function FishGuideModal({
           {(
             [
               { k: "all", en: "All", ta: "அனைத்தும்" },
-              { k: "sea_fish", en: "Sea Fish", ta: "கடல் மீன்" },
-              { k: "dam_fish", en: "Dam Fish", ta: "அணை மீன்" },
+              { k: "sea_fish", en: "🐟 Sea Fish", ta: "🐟 கடல் மீன்" },
+              { k: "dam_fish", en: "🐟 Dam Fish", ta: "🐟 அணை மீன்" },
               { k: "prawns", en: "Prawns", ta: "இறால்" },
               { k: "crab", en: "Crab", ta: "நண்டு" },
+              { k: "chicken", en: "🍗 Chicken", ta: "🍗 சிக்கன்" },
+              { k: "mutton", en: "🥩 Mutton", ta: "🥩 மட்டன்" },
+              { k: "eggs_marinades", en: "🥚 Eggs & More", ta: "🥚 முட்டை" },
             ] as const
           ).map((c) => (
             <button

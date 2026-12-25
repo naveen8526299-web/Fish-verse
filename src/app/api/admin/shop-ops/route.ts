@@ -90,6 +90,8 @@ export async function GET(request: Request) {
     return {
       ...s,
       is_open: live ? Boolean(live.isOpen) : Boolean(s.is_online),
+      shop_categories: live?.shopCategories && live.shopCategories.length > 0 ? live.shopCategories : ["fish"],
+      halal_certified: Boolean(live?.halalCertified),
       item_count: itemCount,
       last_price_update: lastPriceUpdateByShop.get(sid) || s.last_price_update_at || null,
       effective_sub_status: effectiveSub,

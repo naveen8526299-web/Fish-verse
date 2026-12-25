@@ -60,7 +60,14 @@ import type {
   MarketplaceShop,
   PublicMarketplaceSnapshot,
 } from "@/lib/marketplace-types";
-import { calculateEtaAndFee, DEFAULT_LOCATION, estimateNetYield } from "@/lib/marketplace-types";
+import {
+  calculateEtaAndFee,
+  DEFAULT_LOCATION,
+  estimateNetYield,
+  getShopCategoriesList,
+  ITEM_CATEGORY_META,
+  type ItemCategory,
+} from "@/lib/marketplace-types";
 import { getOneTimeCurrentLocation } from "@/lib/browser-gps";
 import {
   type AppLang,
@@ -222,6 +229,7 @@ export function MarketplaceApp({
 
   const [search, setSearch] = useState("");
   const [activeCategory, setActiveCategory] = useState<string>("All");
+  const [storeCategory, setStoreCategory] = useState<"all" | ItemCategory>("all");
   const [fishGuideOpen, setFishGuideOpen] = useState(false);
   const [shopFilter, setShopFilter] = useState<(typeof SHOP_FILTERS)[number]>("All Shops");
   const [waterTab, setWaterTab] = useState<"ALL" | "DAM FISH" | "SEA FISH">("ALL");
@@ -648,6 +656,14 @@ export function MarketplaceApp({
       shopOffer: offers.find((o) => o.shopId === shop.id && o.active),
     }))
     .filter(({ shop, shopOffer }) => {
+      if (storeCategory !== "all") {
+        const shopCats = getShopCategoriesList(shop);
+        const hasShopCat = shopCats.includes(storeCategory);
+        const hasProdCat = products.some(
+          (p) => p.shopId === shop.id && (p.itemCategory || "fish") === storeCategory
+        );
+        if (!hasShopCat && !hasProdCat) return false;
+      }
       if (shopFilter === "Dam Fish Specialists" && shop.specialistType === "sea") return false;
       if (shopFilter === "Sea Fish Specialists" && shop.specialistType === "dam") return false;
       if (shopFilter === "Rating 4.5+" && shop.rating < 4.5) return false;
@@ -686,9 +702,10 @@ export function MarketplaceApp({
       return b.shop.rating - a.shop.rating;
     });
 
-  // Filter fish menu items (for active shop or global search/category view)
+  // Filter menu items (for active shop or global search/category view)
   const visibleProducts = products.filter((p) => {
     if (selectedShopId && p.shopId !== selectedShopId) return false;
+    if (storeCategory !== "all" && (p.itemCategory || "fish") !== storeCategory) return false;
     if (waterTab !== "ALL" && p.waterType !== waterTab) return false;
     if (activeCategory !== "All" && !p.categoryTags.includes(activeCategory)) return false;
     if (search.trim()) {
@@ -1088,6 +1105,37 @@ export function MarketplaceApp({
             </div>
           </div>
 
+          <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar" aria-label="Main Store Categories">
+            {(["all", "fish", "chicken", "mutton", "eggs_marinades"] as const).map((cat) => {
+              const selected = storeCategory === cat;
+              return (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setStoreCategory(cat)}
+                  className={`shrink-0 inline-flex min-h-[48px] items-center gap-1.5 rounded-2xl px-4 text-sm font-extrabold cursor-pointer transition ${
+                    selected
+                      ? "bg-[#0F2942] text-white shadow-sm"
+                      : "bg-white text-[#0F2942] ring-1 ring-slate-300 hover:bg-slate-50"
+                  }`}
+                >
+                  {cat === "all" ? (
+                    <span>{lang === "ta" ? "அனைத்தும்" : "All / அனைத்தும்"}</span>
+                  ) : (
+                    <>
+                      <span>{ITEM_CATEGORY_META[cat].emoji}</span>
+                      <span>
+                        {lang === "ta"
+                          ? ITEM_CATEGORY_META[cat].labelTa
+                          : `${ITEM_CATEGORY_META[cat].labelEn.split(" ")[0]} / ${ITEM_CATEGORY_META[cat].labelTa}`}
+                      </span>
+                    </>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
           <div className="flex gap-4 overflow-x-auto pb-2 no-scrollbar">
             {CATEGORY_TILES.map((cat) => {
               const selected = activeCategory === cat.label;
@@ -1361,6 +1409,16 @@ export function MarketplaceApp({
                                 <CheckCircle2 className="h-3 w-3" /> {t.verifiedBadge}
                               </span>
                             )}
+                            {shop.halalCertified && (
+                              <span className="rounded-full bg-emerald-950/90 px-2.5 py-0.5 text-[10px] font-extrabold text-emerald-300">
+                                HALAL ✓
+                              </span>
+                            )}
+                            <span className="rounded-full bg-white/95 px-2.5 py-0.5 text-[10px] font-extrabold text-[#0F2942]">
+                              {getShopCategoriesList(shop)
+                                .map((c) => ITEM_CATEGORY_META[c].emoji)
+                                .join(" ")}
+                            </span>
                           </div>
                           {!isShopClosed && (
                             <span
@@ -1764,7 +1822,11 @@ export function MarketplaceApp({
 
                     <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-teal-700 font-semibold">
                       <span>
-                        500g gross → ~{estimateNetYield(cutStyle, 500).netGrams}g net • {t.estimatedWeightNote}
+                        500g gross → ~
+                        {product.cleanedYieldPct && product.cleanedYieldPct > 0
+                          ? Math.round((500 * product.cleanedYieldPct) / 100)
+                          : estimateNetYield(cutStyle, 500).netGrams}
+                        g net • {t.estimatedWeightNote}
                       </span>
                       <div className="flex gap-1">
                         {["Include Head & Tail", "Skinless"].map((pref) => {
