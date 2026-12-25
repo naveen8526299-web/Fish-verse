@@ -1,8 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { BookOpen, Search, X, ChefHat, Info } from "lucide-react";
+import { BookOpen, Search, ChefHat, Info } from "lucide-react";
 import type { AppLang } from "@/lib/i18n";
+import { useHistoryOverlay } from "@/components/navigation/NavigationHistoryProvider";
+import { AppBackBar } from "@/components/navigation/AppBackBar";
 
 export interface FishInfoItem {
   id: string;
@@ -58,6 +60,8 @@ export function FishGuideModal({
     return () => window.clearTimeout(t);
   }, [open, load]);
 
+  useHistoryOverlay(open, onClose, "fish-guide-modal");
+
   if (!open) return null;
 
   return (
@@ -67,32 +71,23 @@ export function FishGuideModal({
       aria-label="Fish Guide"
       className="fixed inset-0 z-[75] flex items-end sm:items-center justify-center bg-[#031628]/70 p-0 sm:p-4"
     >
-      <div className="w-full sm:max-w-3xl max-h-[90vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-white p-5 sm:p-6 shadow-2xl space-y-4">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5">
-            <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#031628] text-cyan-300">
-              <BookOpen className="h-5 w-5" />
+      <div className="w-full sm:max-w-3xl max-h-[92vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-white shadow-2xl">
+        <AppBackBar
+          title={lang === "ta" ? "மீன் & இறைச்சி வழிகாட்டி" : "Fish & Meat Guide"}
+          subtitle={
+            lang === "ta"
+              ? "தமிழ், ஆங்கிலம் அல்லது Tanglish பெயரில் தேடுங்கள்"
+              : "Search Tamil, English or Tanglish names"
+          }
+          onBack={onClose}
+          lang={lang}
+          rightSlot={
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#031628] text-cyan-300">
+              <BookOpen className="h-4 w-4" />
             </span>
-            <div>
-              <h2 className="font-display text-lg sm:text-xl font-extrabold text-[#031628]">
-                {lang === "ta" ? "மீன் விவரம் & சமையல் வழிகாட்டி" : "Fish Guide / மீன் விவரம்"}
-              </h2>
-              <p className="text-xs text-slate-600">
-                {lang === "ta"
-                  ? "தமிழ், ஆங்கிலம் அல்லது Tanglish பெயரில் தேடுங்கள் (எ.கா: vanjaram, nandu, விரால்)."
-                  : "Search Tamil, English or Tanglish names (e.g. vanjaram, nandu, surmai)."}
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            aria-label="Close fish guide"
-            onClick={onClose}
-            className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl bg-slate-100 text-[#0F2942] cursor-pointer"
-          >
-            <X className="h-5 w-5" />
-          </button>
-        </div>
+          }
+        />
+        <div className="p-5 sm:p-6 space-y-4">
 
         <div className="relative">
           <Search className="absolute left-3.5 top-3.5 h-5 w-5 text-slate-500" />
@@ -196,6 +191,7 @@ export function FishGuideModal({
             ))}
           </div>
         )}
+        </div>
       </div>
     </div>
   );

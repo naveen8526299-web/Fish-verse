@@ -15,6 +15,8 @@ import {
 } from "lucide-react";
 import { downloadCsv } from "@/lib/admin-types";
 import { hasValidCoords } from "@/lib/marketplace-types";
+import { useHistoryOverlay } from "@/components/navigation/NavigationHistoryProvider";
+import { AppBackBar } from "@/components/navigation/AppBackBar";
 
 interface EnrichedShop {
   id: string;
@@ -112,6 +114,7 @@ export function ShopOpsDirectory() {
   const [kpis, setKpis] = useState<Record<string, number>>({});
   const [filter, setFilter] = useState<FilterChip>("all");
   const [drawerShopId, setDrawerShopId] = useState<string | null>(null);
+  useHistoryOverlay(Boolean(drawerShopId), () => setDrawerShopId(null), "admin-shop-ops-drawer");
   const [drawerTab, setDrawerTab] = useState<"overview" | "items" | "subscription" | "complaints" | "reviews">("overview");
   const [detail, setDetail] = useState<ShopDetailData | null>(null);
   const [creditsAdd, setCreditsAdd] = useState("100");
@@ -386,7 +389,15 @@ export function ShopOpsDirectory() {
       {/* Full 5-Tab Shop Details Drawer */}
       {drawerShopId && (
         <div className="fixed inset-0 z-50 flex justify-end bg-black/70">
-          <div className="h-full w-full max-w-2xl overflow-y-auto bg-[#061526] p-5 sm:p-6 shadow-2xl border-l border-white/10 space-y-5">
+          <div className="h-full w-full max-w-2xl overflow-y-auto bg-[#061526] shadow-2xl border-l border-white/10">
+            <AppBackBar
+              title={detail?.shop?.name || "Loading shop..."}
+              subtitle="Shop Details & Operations"
+              backLabel="Shops"
+              theme="dark"
+              onBack={() => setDrawerShopId(null)}
+            />
+            <div className="p-5 sm:p-6 space-y-5">
             <div className="flex items-start justify-between gap-2 border-b border-white/10 pb-3">
               <div>
                 <h2 className="text-lg font-extrabold text-white">
@@ -597,6 +608,7 @@ export function ShopOpsDirectory() {
                 </div>
               </div>
             )}
+            </div>
           </div>
         </div>
       )}

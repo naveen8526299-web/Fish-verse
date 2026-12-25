@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Plus_Jakarta_Sans, Manrope, JetBrains_Mono, Noto_Sans_Tamil } from "next/font/google";
 import { Toaster } from "sonner";
 import { CookieConsentBanner } from "@/components/legal/CookieConsentBanner";
+import { NavigationHistoryProvider } from "@/components/navigation/NavigationHistoryProvider";
 import { LIVE_SITE_URL } from "@/lib/marketplace-types";
 import "./globals.css";
 
@@ -168,18 +169,20 @@ export default function RootLayout({
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
         />
-        {children}
-        <CookieConsentBanner />
-        <Toaster
-          position="top-center"
-          toastOptions={{
-            style: {
-              background: "#031628",
-              color: "#ffffff",
-              border: "1px solid rgba(14, 165, 233, 0.35)",
-            },
-          }}
-        />
+        <NavigationHistoryProvider>
+          {children}
+          <CookieConsentBanner />
+          <Toaster
+            position="top-center"
+            toastOptions={{
+              style: {
+                background: "#031628",
+                color: "#ffffff",
+                border: "1px solid rgba(14, 165, 233, 0.35)",
+              },
+            }}
+          />
+        </NavigationHistoryProvider>
       </body>
     </html>
   );

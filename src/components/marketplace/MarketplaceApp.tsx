@@ -14,7 +14,6 @@ import {
   Star,
   Clock,
   Navigation,
-  ArrowLeft,
   Plus,
   Minus,
   ShoppingBag,
@@ -41,6 +40,11 @@ import {
   BookOpen,
 } from "lucide-react";
 import { FishGuideModal } from "./FishGuideModal";
+import {
+  useHistoryOverlay,
+  useNavigationHistory,
+} from "@/components/navigation/NavigationHistoryProvider";
+import { AppBackBar } from "@/components/navigation/AppBackBar";
 const OtpAuthWidget = dynamic(
   () => import("@/components/auth/OtpAuthWidget").then((m) => m.OtpAuthWidget),
   { ssr: false }
@@ -231,6 +235,7 @@ export function MarketplaceApp({
   const [activeCategory, setActiveCategory] = useState<string>("All");
   const [storeCategory, setStoreCategory] = useState<"all" | ItemCategory>("all");
   const [fishGuideOpen, setFishGuideOpen] = useState(false);
+  const navHist = useNavigationHistory();
   const [shopFilter, setShopFilter] = useState<(typeof SHOP_FILTERS)[number]>("All Shops");
   const [waterTab, setWaterTab] = useState<"ALL" | "DAM FISH" | "SEA FISH">("ALL");
   const [selectedShopId, setSelectedShopId] = useState<string | null>(() => {
@@ -584,6 +589,27 @@ export function MarketplaceApp({
   }, [initialData, loadData, orders]);
 
   const activeShop = shops.find((s) => s.id === selectedShopId) ?? null;
+
+  // Smart LIFO history-synced overlay stack + exact scroll position restoration
+  const openShopWithScrollSave = (shopId: string) => {
+    navHist?.saveScroll("home-shops");
+    setSelectedShopId(shopId);
+    if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "auto" });
+  };
+  const closeShopWithScrollRestore = () => {
+    setSelectedShopId(null);
+    navHist?.restoreScroll("home-shops");
+  };
+  useHistoryOverlay(Boolean(selectedShopId), closeShopWithScrollRestore, "customer-shop-view");
+  useHistoryOverlay(locationModalOpen, () => setLocationModalOpen(false), "customer-location-modal");
+  useHistoryOverlay(cartOpen, () => setCartOpen(false), "customer-cart-drawer");
+  useHistoryOverlay(Boolean(directionsShop), () => setDirectionsShop(null), "customer-directions-modal");
+  useHistoryOverlay(reviewModalOpen, () => setReviewModalOpen(false), "customer-review-modal");
+  useHistoryOverlay(
+    customerAccountModalOpen,
+    () => setCustomerAccountModalOpen(false),
+    "customer-account-modal"
+  );
 
   const getCut = (p: MarketplaceProduct) => selectedCuts[p.id] ?? p.cutOptions[0] ?? "Curry Cut";
 
@@ -1350,7 +1376,7 @@ export function MarketplaceApp({
                       }`}
                     >
                       <div
-                        onClick={() => setSelectedShopId(shop.id)}
+                        onClick={() => openShopWithScrollSave(shop.id)}
                         className="cursor-pointer"
                       >
                         <div className="relative h-44 w-full overflow-hidden">
@@ -1548,25 +1574,30 @@ export function MarketplaceApp({
                   )}
                   <div className="rounded-3xl bg-white p-5 sm:p-6 ring-1 ring-slate-200 shadow-sm space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <button
-                  type="button"
-                  onClick={() => setSelectedShopId(null)}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3.5 py-1.5 text-xs font-bold text-[#0F2942] hover:bg-slate-200 cursor-pointer"
-                >
-                  <ArrowLeft className="h-3.5 w-3.5" /> All Shops
-                </button>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setDirectionsShop(activeShop)}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1.5 text-xs font-semibold text-[#0F2942] cursor-pointer"
-                  >
-                    <Navigation className="h-3.5 w-3.5 text-[#FC8019]" /> Shop Info &amp; Maps
-                  </button>
+                <AppBackBar
+                  title={activeShop.name}
+                  subtitle={activeShop.area || "Fresh Local Store"}
+                  onBack={closeShopWithScrollRestore}
+                  backLabel={lang === "ta" ? "பின்செல்" : "All Shops"}
+                  showHome
+                  homeHref="/"
+                  lang={lang}
+                  className="-mx-5 -mt-5 sm:-mx-6 sm:-mt-6 rounded-t-3xl"
+                  rightSlot={
+                    <button
+                      type="button"
+                      onClick={() => setDirectionsShop(activeShop)}
+                      className="inline-flex min-h-[42px] items-center gap-1 rounded-xl bg-slate-100 px-3 text-xs font-bold text-[#0F2942] cursor-pointer"
+                    >
+                      <Navigation className="h-3.5 w-3.5 text-[#FC8019]" /> Maps
+                    </button>
+                  }
+                />
+                <div className="flex items-center gap-2 ml-auto">
                   <button
                     type="button"
                     onClick={() => setReviewModalOpen(true)}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-bold text-[#15803D] ring-1 ring-[#15803D]/25 cursor-pointer"
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-bold text-[#15803D] ring-1 ring-[#15803D]/25 cursor-pointer"
                   >
                     <MessageSquarePlus className="h-3.5 w-3.5" /> Write a Review
                   </button>

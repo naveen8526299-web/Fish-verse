@@ -91,6 +91,7 @@ import { ForgotPasswordWidget } from "@/components/auth/ForgotPasswordWidget";
 import { ShopLocationPicker, type ShopLocationValue } from "@/components/shared/ShopLocationPicker";
 import { NotificationBell } from "@/components/shared/NotificationBell";
 import { PartnerSubscriptionAndOfferBanners } from "./PartnerOpsPanels";
+import { useHistoryOverlay } from "@/components/navigation/NavigationHistoryProvider";
 import {
   OwnerAnalyticsDashboard,
   OwnerDeliveryZonesManager,
@@ -281,6 +282,15 @@ export function OwnerPortalClient() {
     order: MarketplaceOrder;
     method: "cash" | "upi_qr" | "razorpay";
   } | null>(null);
+
+  // Sync every Partner modal & drawer with phone/browser Back (LIFO stack)
+  useHistoryOverlay(addModalOpen, () => setAddModalOpen(false), "partner-add-item-modal");
+  useHistoryOverlay(Boolean(invoiceOrder), () => setInvoiceOrder(null), "partner-invoice-modal");
+  useHistoryOverlay(Boolean(dispatchModalOrder), () => setDispatchModalOrder(null), "partner-dispatch-modal");
+  useHistoryOverlay(closeModalOpen, () => setCloseModalOpen(false), "partner-close-shop-modal");
+  useHistoryOverlay(broadcastOpen, () => setBroadcastOpen(false), "partner-broadcast-modal");
+  useHistoryOverlay(Boolean(otpPromptState), () => setOtpPromptState(null), "partner-otp-modal");
+  useHistoryOverlay(Boolean(collectBalanceState), () => setCollectBalanceState(null), "partner-balance-modal");
 
   // Walk-in POS Quick Bill
   const [posProductId, setPosProductId] = useState("");

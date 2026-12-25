@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import {
-  X,
   Tag,
   Copy,
   CheckCircle2,
@@ -39,8 +38,11 @@ import {
   toWaMeDigits,
 } from "@/lib/marketplace-types";
 import type { SelectedLocation } from "./LocationPickerModal";
+import { useRouter } from "next/navigation";
 import { computePackLineTotal } from "@/lib/cart-utils";
 import { type AppLang, UI_TEXT } from "@/lib/i18n";
+import { useHistoryOverlay } from "@/components/navigation/NavigationHistoryProvider";
+import { AppBackBar } from "@/components/navigation/AppBackBar";
 import { PolicyReaderModal } from "@/components/legal/PolicyReaderModal";
 import { PlatformHelplineInline } from "@/components/legal/PlatformHelpline";
 import { formatIndianPhone } from "@/lib/phone";
@@ -183,6 +185,7 @@ export function CartAndCheckoutDrawer({
   const [useAltWhatsapp, setUseAltWhatsapp] = useState(false);
   const [altWhatsapp, setAltWhatsapp] = useState("");
   const [orderType, setOrderType] = useState<"Delivery" | "Pickup">("Delivery");
+  const router = useRouter();
   const [reviewStep, setReviewStep] = useState(false);
   const [policyGateOpen, setPolicyGateOpen] = useState(false);
   const [termsAcceptedVer, setTermsAcceptedVer] = useState<string | null>(null);
@@ -304,10 +307,32 @@ export function CartAndCheckoutDrawer({
   const activePaymentShop =
     shop || undefined;
 
+  useHistoryOverlay(
+    Boolean(paymentModalOrder),
+    () => {
+      const ord = paymentModalOrder;
+      setLocalPaymentOrder(null);
+      onClearResumePayment?.();
+      if (ord) onOrderCreated(ord);
+      onClose();
+    },
+    "checkout-payment-modal",
+    {
+      isDirty: utrInput.trim().length > 0 && !submittingProof,
+      confirmMessage:
+        "You typed a UTR number that isn't submitted yet. Leave payment screen?\nUTR எண் சமர்ப்பிக்கப்படவில்லை. பின்செல்லவா?",
+    }
+  );
+  useHistoryOverlay(
+    open && reviewStep,
+    () => setReviewStep(false),
+    "checkout-review-step"
+  );
+
   if (!open && !paymentModalOrder) return null;
 
   const subtotal = cart.reduce(
-    (sum, item) => sum + Math.round((item.product.pricePerKg * item.weightGrams) / 1000),
+    (sum, item) => sum + computePackLineTotal(item.product, item.weightGrams),
     0
   );
   const upsellTotal = selectedUpsells.reduce((sum, id) => {
@@ -715,6 +740,8 @@ export function CartAndCheckoutDrawer({
       toast.success(
         `Submitted UTR ${cleanUtr}! Status: PENDING VERIFICATION. Send on Shop WhatsApp for fastest dispatch.`
       );
+      // Replace history entry so Back from Tracking NEVER reopens the payment submit form
+      router.replace(`/track/${encodeURIComponent(updated.invoiceNumber)}`);
     } catch {
       toast.error("Could not submit verification.");
     } finally {
@@ -732,31 +759,35 @@ export function CartAndCheckoutDrawer({
           className="fixed inset-0 z-50 flex justify-end bg-[#0F2942]/60 backdrop-blur-sm"
         >
           <div className="w-full max-w-md bg-[#F8FAFC] h-full flex flex-col shadow-2xl">
-            <div className="flex items-center justify-between bg-white border-b border-slate-200 px-5 py-4">
-              <div>
-                <h2 className="font-display text-lg font-bold text-[#0F2942]">
-                  {reviewStep ? t.reviewOrderStep : t.cartTitle}
-                </h2>
-                <p className="text-xs text-slate-500">
-                  {shop
-                    ? `${shop.name} • ${
-                        effectiveOrderType === "Pickup" ? t.selfPickup : `${t.expressDelivery} • ${etaInfo.etaMins} mins`
-                      }`
-                    : "Select fresh fish"}
-                </p>
-              </div>
-              <button
-                type="button"
-                aria-label="Close cart"
-                onClick={() => {
+            <AppBackBar
+              title={reviewStep ? t.reviewOrderStep : t.cartTitle}
+              subtitle={
+                shop
+                  ? `${shop.name} • ${
+                      effectiveOrderType === "Pickup"
+                        ? t.selfPickup
+                        : `${t.expressDelivery} • ${etaInfo.etaMins} mins`
+                    }`
+                  : "Select fresh catch"
+              }
+              backLabel={
+                reviewStep
+                  ? lang === "ta"
+                    ? "கார்ட்"
+                    : "Cart"
+                  : lang === "ta"
+                  ? "பின்செல்"
+                  : "Back"
+              }
+              onBack={() => {
+                if (reviewStep) {
                   setReviewStep(false);
+                } else {
                   onClose();
-                }}
-                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full bg-slate-100 p-2 text-slate-600 cursor-pointer"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
+                }
+              }}
+              lang={lang}
+            />
 
             <div className="flex-1 overflow-y-auto p-4 space-y-4">
               {cart.length === 0 ? (
@@ -1815,26 +1846,21 @@ export function CartAndCheckoutDrawer({
           aria-label="Shop UPI QR Payment & Verification"
           className="fixed inset-0 z-[60] flex items-center justify-center bg-[#0F2942]/75 p-4 backdrop-blur-sm"
         >
-          <div className="w-full max-w-md max-h-[92dvh] overflow-y-auto rounded-3xl bg-white p-6 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between">
-              <span className="font-mono text-xs font-bold text-[#C2410C]">
-                {paymentModalOrder.invoiceNumber} • {paymentModalOrder.shopName}
-              </span>
-              <button
-                type="button"
-                aria-label="Close payment modal"
-                onClick={() => {
-                  const ord = paymentModalOrder;
-                  setLocalPaymentOrder(null);
-                  onClearResumePayment?.();
-                  onOrderCreated(ord);
-                  onClose();
-                }}
-                className="rounded-full bg-slate-100 p-1.5 text-slate-600 cursor-pointer"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
+          <div className="w-full max-w-md max-h-[92dvh] overflow-y-auto rounded-3xl bg-white shadow-2xl">
+            <AppBackBar
+              title={paymentModalOrder.invoiceNumber}
+              subtitle={paymentModalOrder.shopName}
+              onBack={() => {
+                const ord = paymentModalOrder;
+                setLocalPaymentOrder(null);
+                onClearResumePayment?.();
+                onOrderCreated(ord);
+                onClose();
+              }}
+              lang={lang}
+              className="rounded-t-3xl"
+            />
+            <div className="p-6 space-y-4">
 
             <div className="text-center space-y-1">
               <span className="inline-flex items-center gap-1 rounded-full bg-orange-100 px-3 py-1 text-[11px] font-bold text-[#C2410C]">
@@ -1990,6 +2016,7 @@ export function CartAndCheckoutDrawer({
                 Send Order &amp; Bill to {toWaMeDigits(activePaymentShop.whatsapp)} (Shop WhatsApp)
               </a>
             )}
+            </div>
           </div>
         </div>
       )}

@@ -29,6 +29,8 @@ import {
 import { paymentBadgeClasses } from "./InvoiceAndBillsModal";
 import { usePlatformHelpline } from "@/components/legal/PlatformHelpline";
 import { buildTelHref, buildWhatsAppHref, formatIndianPhone } from "@/lib/phone";
+import { useSmartBack } from "@/components/navigation/NavigationHistoryProvider";
+import { AppBackBar } from "@/components/navigation/AppBackBar";
 
 interface LiveTrackingClientProps {
   invoiceNumber: string;
@@ -111,6 +113,7 @@ function StarRow({
 
 export function LiveTrackingClient({ invoiceNumber }: LiveTrackingClientProps) {
   const helpline = usePlatformHelpline();
+  const handleSmartBack = useSmartBack("/");
   const [order, setOrder] = useState<MarketplaceOrder | null>(null);
   const [shop, setShop] = useState<MarketplaceShop | null>(null);
   const [booking, setBooking] = useState<DeliveryBooking | null>(null);
@@ -331,61 +334,45 @@ export function LiveTrackingClient({ invoiceNumber }: LiveTrackingClientProps) {
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] text-slate-900 overflow-x-hidden pb-12">
-      {/* Top Bar */}
-      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200">
-        <div className="max-w-4xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <Link
-              href="/"
-              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50"
-              aria-label="Back to storefront"
-            >
-              <ArrowLeft className="h-4 w-4" />
-            </Link>
-            <div className="min-w-0">
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="font-mono text-sm font-extrabold text-[#0F2942] truncate">
-                  {order.invoiceNumber}
-                </span>
-                <span
-                  className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${paymentBadgeClasses(
-                    order.paymentStatus
-                  )}`}
-                >
-                  {order.paymentStatus.replaceAll("_", " ")}
-                </span>
-              </div>
-              <p className="text-xs text-slate-500 truncate">
-                {order.shopName} • ₹{order.grandTotal}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => void loadTracking(true)}
-              className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />
-              <span className="hidden sm:inline">Live Poll</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => void handleShareTracking()}
-              className="inline-flex items-center gap-1 rounded-xl bg-[#0F2942] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#163959]"
-            >
-              <Share2 className="h-3.5 w-3.5" />
-              Share
-            </button>
-          </div>
+      <AppBackBar
+        title={order.invoiceNumber}
+        subtitle={`${order.shopName} • ₹${order.grandTotal}`}
+        onBack={handleSmartBack}
+        showHome
+        homeHref="/"
+        rightSlot={
+          <span
+            className={`text-[10px] font-bold px-2.5 py-1 rounded-full border ${paymentBadgeClasses(
+              order.paymentStatus
+            )}`}
+          >
+            {order.paymentStatus.replaceAll("_", " ")}
+          </span>
+        }
+      />
+      <div className="max-w-4xl mx-auto px-4 pt-3 flex flex-wrap items-center justify-end gap-2">
+        <button
+          type="button"
+          onClick={() => void loadTracking(true)}
+          className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
+        >
+          <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />
+          <span>Live Poll</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => void handleShareTracking()}
+          className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#0F2942] px-3.5 py-1.5 text-xs font-bold text-white hover:bg-[#163959] cursor-pointer"
+        >
+          <Share2 className="h-3.5 w-3.5" />
+          Share
+        </button>
+      </div>
+      {copiedMsg && (
+        <div className="mt-2 bg-emerald-600 text-white text-xs font-bold text-center py-1.5">
+          {copiedMsg}
         </div>
-        {copiedMsg && (
-          <div className="bg-emerald-600 text-white text-xs font-bold text-center py-1">
-            {copiedMsg}
-          </div>
-        )}
-      </header>
+      )}
 
       <main className="max-w-4xl mx-auto px-4 pt-5 space-y-5">
         {/* Hero ETA + Courier Card */}
