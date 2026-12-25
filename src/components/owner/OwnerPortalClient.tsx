@@ -89,6 +89,11 @@ import { ForgotPasswordWidget } from "@/components/auth/ForgotPasswordWidget";
 import { ShopLocationPicker, type ShopLocationValue } from "@/components/shared/ShopLocationPicker";
 import { NotificationBell } from "@/components/shared/NotificationBell";
 import { PartnerSubscriptionAndOfferBanners } from "./PartnerOpsPanels";
+import {
+  OwnerAnalyticsDashboard,
+  OwnerDeliveryZonesManager,
+  OwnerLiveStockAndRateCardPanel,
+} from "./OwnerAnalyticsAndStockPanels";
 import { hasValidCoords } from "@/lib/marketplace-types";
 import {
   OwnerPaymentSettingsTab,
@@ -142,6 +147,7 @@ type OrdersSubTab =
   | "new"
   | "live"
   | "completed"
+  | "analytics"
   | "daily_monthly"
   | "repeats"
   | "verify"
@@ -1501,7 +1507,7 @@ export function OwnerPortalClient() {
         {ringingOrders.length > 0 && (
           <div
             role="alert"
-            className="rounded-3xl bg-gradient-to-r from-rose-600 via-[#FC8019] to-rose-600 p-4 sm:p-5 text-white shadow-2xl ring-4 ring-amber-300 space-y-3 animate-pulse"
+            className="rounded-3xl bg-gradient-to-r from-rose-600 via-[#FC8019] to-rose-600 p-4 sm:p-5 text-white shadow-xl ring-4 ring-amber-300 space-y-3"
           >
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
@@ -1881,6 +1887,15 @@ export function OwnerPortalClient() {
               </div>
             </div>
 
+            {myShop && (
+              <OwnerLiveStockAndRateCardPanel
+                shop={myShop}
+                products={myProducts}
+                lang={lang}
+                onProductsChanged={() => void loadMarketplace(myShop.id)}
+              />
+            )}
+
             <div className="grid gap-4 md:grid-cols-2">
               {filteredProducts.map((p) => {
                 const busy = savingProductId === p.id;
@@ -1988,6 +2003,7 @@ export function OwnerPortalClient() {
                     { id: "new", label: `New (${newOrders.length})`, icon: BellRing },
                     { id: "live", label: `Live (${liveOrders.length})`, icon: Package },
                     { id: "completed", label: `Completed (${completedOrders.length})`, icon: CheckCircle2 },
+                    { id: "analytics", label: "Analytics", icon: TrendingUp },
                     { id: "daily_monthly", label: "Daily / Monthly", icon: CalendarDays },
                     { id: "repeats", label: "Repeat Customers", icon: Repeat },
                     { id: "verify", label: `Verify (${pendingVerifyCount})`, icon: ShieldCheck },
@@ -2269,6 +2285,10 @@ export function OwnerPortalClient() {
                   });
                 })()}
               </div>
+            )}
+
+            {ordersSub === "analytics" && myShop && (
+              <OwnerAnalyticsDashboard shopId={myShop.id} lang={lang} />
             )}
 
             {ordersSub === "daily_monthly" && (
@@ -2591,13 +2611,16 @@ export function OwnerPortalClient() {
             </div>
 
             {shopSub === "location" && (
-              <OwnerShopLocationTab
-                shop={myShop}
-                customDraft={customDraft}
-                setCustomDraft={setCustomDraft}
-                onSave={saveShopCustomizer}
-                lang={lang}
-              />
+              <div className="space-y-5">
+                <OwnerShopLocationTab
+                  shop={myShop}
+                  customDraft={customDraft}
+                  setCustomDraft={setCustomDraft}
+                  onSave={saveShopCustomizer}
+                  lang={lang}
+                />
+                <OwnerDeliveryZonesManager shopId={myShop.id} />
+              </div>
             )}
 
             {shopSub === "hours" && (

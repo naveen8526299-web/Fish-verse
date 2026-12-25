@@ -28,6 +28,7 @@ import {
   AlertTriangle,
   MessageSquare,
   Wallet,
+  Sliders,
 } from "lucide-react";
 import { NotificationBell } from "@/components/shared/NotificationBell";
 import {
@@ -62,6 +63,7 @@ const NAV_ITEMS: Array<{
   { href: "/admin/alerts", label: "Alerts", resource: "alerts", icon: Bell },
   { href: "/admin/audit-logs", label: "Audit Logs", resource: "audit_logs", icon: ScrollText },
   { href: "/admin/compliance", label: "Legal & Compliance", resource: "settings", icon: ShieldCheck },
+  { href: "/admin/features", label: "Feature Switches", resource: "settings", icon: Sliders },
   { href: "/admin/settings", label: "Settings", resource: "settings", icon: Settings },
 ];
 

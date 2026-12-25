@@ -154,10 +154,13 @@ export async function ensurePartnerOpsSchema(): Promise<void> {
         CHECK (type IN ('subscription','offer','message','complaint','new_order','payment','no_items')),
       priority TEXT NOT NULL DEFAULT 'normal' CHECK (priority IN ('normal','urgent')),
       action_url TEXT,
+      event_key TEXT,
       is_read BOOLEAN NOT NULL DEFAULT FALSE,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `;
+  await sql`ALTER TABLE app_notifications ADD COLUMN IF NOT EXISTS event_key TEXT`;
+  await sql`CREATE UNIQUE INDEX IF NOT EXISTS idx_app_notifs_event_key ON app_notifications (event_key) WHERE event_key IS NOT NULL`;
   await sql`CREATE INDEX IF NOT EXISTS idx_app_notifs_role ON app_notifications (recipient_role, shop_id, is_read, created_at DESC)`;
 
   partnerOpsInitialized = true;
@@ -171,10 +174,26 @@ export async function pushAppNotification(params: {
   type: "subscription" | "offer" | "message" | "complaint" | "new_order" | "payment" | "no_items";
   priority?: "normal" | "urgent";
   actionUrl?: string | null;
-}): Promise<string> {
+  eventKey?: string | null;
+}): Promise<string | null> {
   await ensurePartnerOpsSchema();
   const sql = getAdminSql();
   const id = `ntf_${crypto.randomUUID()}`;
+  const eventKey = params.eventKey?.trim() || null;
+  if (eventKey) {
+    const inserted = await sql`
+      INSERT INTO app_notifications (
+        id, recipient_role, shop_id, title, body, type, priority, action_url, event_key, is_read
+      ) VALUES (
+        ${id}, ${params.recipientRole}, ${params.shopId || null},
+        ${params.title.slice(0, 140)}, ${params.body.slice(0, 800)},
+        ${params.type}, ${params.priority || "normal"}, ${params.actionUrl || null}, ${eventKey}, FALSE
+      )
+      ON CONFLICT (event_key) WHERE event_key IS NOT NULL DO NOTHING
+      RETURNING id
+    `;
+    return inserted[0]?.id ? String(inserted[0].id) : null;
+  }
   await sql`
     INSERT INTO app_notifications (
       id, recipient_role, shop_id, title, body, type, priority, action_url, is_read
@@ -268,6 +287,7 @@ export async function checkExpiringSubscriptionsAndNudges(): Promise<{
           type: "subscription",
           priority: "urgent",
           actionUrl: "/partner",
+          eventKey: `sub_${String(s.id)}_${derived}_${new Date().toISOString().slice(0, 10)}`,
         });
         alertsCreated += 1;
       }

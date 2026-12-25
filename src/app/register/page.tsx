@@ -17,7 +17,7 @@ export default function RegisterPage() {
     if (payload.shop) {
       setCreatedShop({ slug: payload.shop.slug, name: payload.shop.name });
     } else {
-      router.push("/owner");
+      router.push("/partner");
     }
   };
 
@@ -73,7 +73,7 @@ export default function RegisterPage() {
                 </div>
                 <div className="flex flex-wrap gap-3">
                   <Link
-                    href="/owner"
+                    href="/partner"
                     className="rounded-full bg-gradient-to-r from-[#00C9B7] to-[#29D9F2] px-6 py-3 text-sm font-extrabold text-[#061526]"
                   >
                     Open Shop Owner Portal →
@@ -99,8 +99,8 @@ export default function RegisterPage() {
                   <Link href="/login" className="text-[#29D9F2] font-bold hover:underline">
                     Already registered? Sign In →
                   </Link>
-                  <Link href="/owner" className="hover:text-white">
-                    Owner Portal →
+                  <Link href="/partner" className="hover:text-white">
+                    Partner Portal →
                   </Link>
                 </div>
               </div>

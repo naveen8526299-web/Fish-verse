@@ -38,7 +38,9 @@ import {
   LocateFixed,
   UserCheck,
   LogOut,
+  BookOpen,
 } from "lucide-react";
+import { FishGuideModal } from "./FishGuideModal";
 const OtpAuthWidget = dynamic(
   () => import("@/components/auth/OtpAuthWidget").then((m) => m.OtpAuthWidget),
   { ssr: false }
@@ -214,6 +216,7 @@ export function MarketplaceApp({
 
   const [search, setSearch] = useState("");
   const [activeCategory, setActiveCategory] = useState<string>("All");
+  const [fishGuideOpen, setFishGuideOpen] = useState(false);
   const [shopFilter, setShopFilter] = useState<(typeof SHOP_FILTERS)[number]>("All Shops");
   const [waterTab, setWaterTab] = useState<"ALL" | "DAM FISH" | "SEA FISH">("ALL");
   const [selectedShopId, setSelectedShopId] = useState<string | null>(() => {
@@ -1054,19 +1057,29 @@ export function MarketplaceApp({
 
         {/* C. "WHAT'S YOUR CATCH TODAY?" VISUAL CATEGORY TILES */}
         <section id="categories" aria-label="Catch Categories" className="space-y-3">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="font-display text-lg sm:text-xl font-extrabold text-[#0F2942]">
               {t.categoriesHeading}
             </h2>
-            {activeCategory !== "All" && (
+            <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => setActiveCategory("All")}
-                className="min-h-[44px] px-2 text-xs font-bold text-[#C2410C] hover:underline cursor-pointer"
+                onClick={() => setFishGuideOpen(true)}
+                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-full bg-cyan-50 px-3.5 text-xs font-extrabold text-[#0F2942] ring-1 ring-cyan-200 hover:bg-cyan-100 cursor-pointer"
               >
-                {t.clearFilter} ({activeCategory})
+                <BookOpen className="h-4 w-4 text-[#0F766E]" />
+                {lang === "ta" ? "மீன் விவரம்" : "Fish Guide"}
               </button>
-            )}
+              {activeCategory !== "All" && (
+                <button
+                  type="button"
+                  onClick={() => setActiveCategory("All")}
+                  className="min-h-[44px] px-2 text-xs font-bold text-[#C2410C] hover:underline cursor-pointer"
+                >
+                  {t.clearFilter} ({activeCategory})
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="flex gap-4 overflow-x-auto pb-2 no-scrollbar">
@@ -2600,6 +2613,13 @@ export function MarketplaceApp({
           </div>
         </div>
       )}
+
+      <FishGuideModal
+        open={fishGuideOpen}
+        lang={lang}
+        initialQuery={search}
+        onClose={() => setFishGuideOpen(false)}
+      />
     </div>
   );
 }
