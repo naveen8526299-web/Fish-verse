@@ -31,8 +31,11 @@ export async function generateMetadata({
     .map((c) => ITEM_CATEGORY_META[c].labelEn)
     .join(", ");
   const canonical = buildCanonicalShopUrl(shop);
-  const title = `${shop.name} — ${catNames} in ${shop.area || "Coimbatore"} | FissoFish`;
+  const title =
+    shop.seoTitle?.trim() ||
+    `${shop.name} — ${catNames} in ${shop.area || "Coimbatore"} | FissoFish`;
   const description =
+    shop.seoDescription?.trim() ||
     shop.tagline ||
     `Order fresh ${catNames.toLowerCase()} from ${shop.name} in ${shop.area || "Coimbatore"}. Check daily prices, opening hours, directions & delivery availability.`;
   return {

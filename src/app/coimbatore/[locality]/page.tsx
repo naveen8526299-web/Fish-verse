@@ -26,12 +26,25 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { locality } = await params;
   const loc = COIMBATORE_LOCALITIES.find((l) => l.slug === locality);
-  if (!loc) return { title: "Locality Not Found" };
+  if (!loc) return { title: "Locality Not Found", robots: { index: false, follow: false } };
+  const state = await readMarketplace();
+  const hasDirectShops = state.shops
+    .filter(isShopPubliclyIndexable)
+    .some(
+      (s) =>
+        slugifyText(s.area || "").includes(loc.slug) ||
+        (s.address || "").toLowerCase().includes(loc.name.toLowerCase())
+    );
   const canonical = `${LIVE_SITE_URL}/coimbatore/${loc.slug}`;
   return {
     title: `Fish, Seafood, Chicken & Mutton Shops in ${loc.name}, Coimbatore | FissoFish`,
     description: `${loc.summary} Browse real local partner shops, daily prices, custom cuts & opening hours in ${loc.name} (${loc.nameTa}).`,
     alternates: { canonical },
+    // Prevent thin empty locality pages from diluting Google crawl budget
+    robots: {
+      index: hasDirectShops || loc.slug === "gandhipuram",
+      follow: true,
+    },
     openGraph: {
       title: `Fresh Fish, Chicken & Mutton in ${loc.name}, Coimbatore | FissoFish`,
       description: loc.summary,

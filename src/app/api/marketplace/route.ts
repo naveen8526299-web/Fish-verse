@@ -2405,6 +2405,20 @@ export async function PATCH(request: Request) {
             ...(typeof body.halalCertified === "boolean"
               ? { halalCertified: body.halalCertified }
               : {}),
+            ...(typeof body.seoTitle === "string"
+              ? { seoTitle: body.seoTitle.trim().slice(0, 80) || undefined }
+              : {}),
+            ...(typeof body.seoDescription === "string"
+              ? { seoDescription: body.seoDescription.trim().slice(0, 180) || undefined }
+              : {}),
+            ...(typeof body.googleBusinessProfileUrl === "string"
+              ? {
+                  googleBusinessProfileUrl:
+                    body.googleBusinessProfileUrl.trim().startsWith("https://")
+                      ? body.googleBusinessProfileUrl.trim().slice(0, 240)
+                      : undefined,
+                }
+              : {}),
             deliveryEnabled:
               typeof body.deliveryEnabled === "boolean"
                 ? body.deliveryEnabled

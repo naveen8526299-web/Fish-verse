@@ -97,6 +97,7 @@ import {
   OwnerDeliveryZonesManager,
   OwnerLiveStockAndRateCardPanel,
 } from "./OwnerAnalyticsAndStockPanels";
+import { OwnerSeoPanel } from "./OwnerSeoPanel";
 import { hasValidCoords } from "@/lib/marketplace-types";
 import {
   OwnerPaymentSettingsTab,
@@ -157,7 +158,7 @@ type OrdersSubTab =
   | "delivery"
   | "profit"
   | "leads";
-type ShopSubTab = "location" | "hours" | "slots" | "payments" | "team" | "offers" | "poster" | "messaging";
+type ShopSubTab = "location" | "hours" | "slots" | "payments" | "team" | "offers" | "poster" | "messaging" | "seo";
 type PosterTemplate = "ocean_blue" | "coral_flash" | "golden_feast";
 
 const POSTER_THEMES: Record<
@@ -2625,6 +2626,7 @@ export function OwnerPortalClient() {
                   { id: "offers", label: "Offers", icon: Tag },
                   { id: "poster", label: "Offer Poster", icon: Sparkles },
                   { id: "messaging", label: "WhatsApp & SMS Ads", icon: Megaphone },
+                  { id: "seo", label: "SEO & Google", icon: Search },
                 ] as const
               ).map((sub) => {
                 const Icon = sub.icon;
@@ -2689,6 +2691,15 @@ export function OwnerPortalClient() {
             )}
 
             {shopSub === "messaging" && <OwnerMessagingHub shop={myShop} />}
+
+            {shopSub === "seo" && (
+              <OwnerSeoPanel
+                shop={myShop}
+                products={myProducts}
+                lang={lang}
+                onShopUpdated={(next) => setShops(next)}
+              />
+            )}
 
             {shopSub === "team" && (
               <div className="space-y-6">

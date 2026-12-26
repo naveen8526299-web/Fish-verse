@@ -8,6 +8,7 @@ import {
   isShopPubliclyIndexable,
   SEO_CATEGORIES,
 } from "@/lib/seo-config";
+import { getMarketplaceSeoFunnel } from "@/lib/seo-analytics-db";
 
 export async function GET(request: Request) {
   const auth = await requireAdmin(request, "settings", "view");
@@ -39,7 +40,13 @@ export async function GET(request: Request) {
     publicShops.length +
     Math.min(500, publicProductsCount);
 
+  const funnel = await getMarketplaceSeoFunnel(30).catch(() => ({
+    counts: {},
+    topSearches: [],
+  }));
+
   return NextResponse.json({
+    funnel,
     summary: {
       totalRealShops: realShops.length,
       publishedShopPages: publicShops.length,

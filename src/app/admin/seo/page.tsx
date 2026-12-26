@@ -44,6 +44,10 @@ interface SeoDashboardResp {
     searchConsoleConfigured: boolean;
     ga4Configured: boolean;
   };
+  funnel?: {
+    counts: Record<string, number>;
+    topSearches: Array<{ term: string; count: number }>;
+  };
   audits: SeoAuditRow[];
 }
 
@@ -162,6 +166,41 @@ export default function AdminSeoPage() {
           </div>
 
           {/* Individual Shop SEO Audit Table */}
+          {data?.funnel && (
+            <div className="rounded-2xl bg-[#0A1929] p-4 ring-1 ring-white/10 space-y-3">
+              <h2 className="text-sm font-extrabold text-white">
+                Marketplace Conversion Funnel (Last 30 Days)
+              </h2>
+              <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2 text-center text-xs">
+                {[
+                  ["Store Visits", data.funnel.counts.storefront_visit || 0],
+                  ["Item Clicks", data.funnel.counts.product_click || 0],
+                  ["WhatsApp", data.funnel.counts.whatsapp_click || 0],
+                  ["Calls", data.funnel.counts.phone_click || 0],
+                  ["Maps", data.funnel.counts.maps_click || 0],
+                  ["Add Cart", data.funnel.counts.add_to_cart || 0],
+                  ["Checkouts", data.funnel.counts.checkout_start || 0],
+                  ["Orders", data.funnel.counts.order_complete || 0],
+                ].map(([label, val]) => (
+                  <div key={String(label)} className="rounded-xl bg-[#061526] p-2.5 ring-1 ring-white/10">
+                    <p className="font-mono text-lg font-extrabold text-cyan-300">{String(val)}</p>
+                    <p className="text-[10px] font-bold text-slate-400">{String(label)}</p>
+                  </div>
+                ))}
+              </div>
+              {data.funnel.topSearches.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-300">
+                  <span className="font-bold text-slate-400">Top Searches:</span>
+                  {data.funnel.topSearches.map((t) => (
+                    <span key={t.term} className="rounded-full bg-white/10 px-2.5 py-0.5 font-mono">
+                      {t.term} ({t.count})
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
           <div className="rounded-2xl bg-[#0A1929] ring-1 ring-white/10 overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead className="border-b border-white/10 text-[10px] uppercase text-slate-400">

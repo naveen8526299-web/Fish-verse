@@ -313,6 +313,9 @@ export interface MarketplaceShop {
   subscriptionExpired?: boolean;
   shopCategories?: ItemCategory[];
   halalCertified?: boolean;
+  seoTitle?: string;
+  seoDescription?: string;
+  googleBusinessProfileUrl?: string;
   status?: "pending" | "active" | "suspended" | "rejected";
   rushModeUntil?: string;
   hourlySlotCap: number;
