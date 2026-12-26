@@ -3,6 +3,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { notFound } from "next/navigation";
 import { ArrowLeft, MapPin, Store } from "lucide-react";
+import { SeoPageViewTracker } from "@/components/seo/SeoPageViewTracker";
 import { readCachedFullPublicMarketplace } from "@/lib/marketplace";
 import {
   getShopCategoriesList,
@@ -37,7 +38,7 @@ export async function generateMetadata({
     );
   const canonical = `${LIVE_SITE_URL}/coimbatore/${loc.slug}`;
   return {
-    title: `Fish, Seafood, Chicken & Mutton Shops in ${loc.name}, Coimbatore | FissoFish`,
+    title: `Fish, Seafood, Chicken & Mutton Shops in ${loc.name}, Coimbatore`,
     description: `${loc.summary} Browse real local partner shops, daily prices, custom cuts & opening hours in ${loc.name} (${loc.nameTa}).`,
     alternates: { canonical },
     // Prevent thin empty locality pages from diluting Google crawl budget
@@ -84,6 +85,7 @@ export default async function CoimbatoreLocalityPage({
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbLd) }}
       />
+      <SeoPageViewTracker mode="locality" categorySlug={loc.slug} />
       <header className="bg-[#031628] text-white">
         <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 space-y-4">
           <Link

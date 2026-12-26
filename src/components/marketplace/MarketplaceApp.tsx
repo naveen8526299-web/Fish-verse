@@ -90,6 +90,13 @@ import {
   getProductEnabledPacks,
 } from "@/lib/cart-utils";
 import { usePwaInstall } from "@/lib/use-pwa-install";
+import {
+  attachGtagConsentListener,
+  trackAddToCart,
+  trackBeginCheckout,
+  trackGa4Ecommerce,
+  trackSeoEvent,
+} from "@/lib/analytics-client";
 
 const LocationPickerModal = dynamic(
   () => import("./LocationPickerModal").then((m) => m.LocationPickerModal),
@@ -557,6 +564,7 @@ export function MarketplaceApp({
   const invoiceLinkedRef = useRef(false);
 
   useEffect(() => {
+    attachGtagConsentListener();
     setNowMs(Date.now());
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
@@ -606,12 +614,25 @@ export function MarketplaceApp({
     }
   }, [orders]);
 
+  const lastTrackedSearchRef = useRef("");
+  useEffect(() => {
+    const q = search.trim();
+    if (q.length < 3 || q === lastTrackedSearchRef.current) return;
+    const tmr = window.setTimeout(() => {
+      lastTrackedSearchRef.current = q;
+      trackSeoEvent("search_query", { searchTerm: q });
+      trackGa4Ecommerce("search", { search_term: q });
+    }, 900);
+    return () => window.clearTimeout(tmr);
+  }, [search]);
+
   const activeShop = shops.find((s) => s.id === selectedShopId) ?? null;
 
   // Smart LIFO history-synced overlay stack + exact scroll position restoration
   const openShopWithScrollSave = (shopId: string) => {
     navHist?.saveScroll("home-shops");
     setSelectedShopId(shopId);
+    trackSeoEvent("storefront_visit", { shopId });
     if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "auto" });
   };
   const closeShopWithScrollRestore = () => {
@@ -621,6 +642,7 @@ export function MarketplaceApp({
       (window.location.pathname.startsWith("/shop/") || window.location.pathname.startsWith("/s/"))
     ) {
       window.history.replaceState(null, "", "/");
+      document.title = "FissoFish (Fisso) — Fresh Fish, Seafood, Chicken, Mutton & Eggs Delivery";
     }
     navHist?.restoreScroll("home-shops");
   };
@@ -680,6 +702,15 @@ export function MarketplaceApp({
       });
     }
     setWeightPickerProductId(null);
+    trackAddToCart({
+      productId: product.id,
+      shopId: product.shopId,
+      name: product.name,
+      category: product.itemCategory || "fish",
+      price: computePackLineTotal(product, weightGrams),
+      weightGrams,
+      shopName: prodShop?.name,
+    });
     toast.success(`${product.name} (${weightGrams >= 1000 ? `${weightGrams / 1000}kg` : `${weightGrams}g`}) added`);
   };
 
@@ -2312,7 +2343,21 @@ export function MarketplaceApp({
             </div>
             <button
               type="button"
-              onClick={() => setCartOpen(true)}
+              onClick={() => {
+                if (cart.length > 0) {
+                  trackBeginCheckout({
+                    shopId: cart[0].product.shopId,
+                    value: cartSubtotal,
+                    items: cart.map((c) => ({
+                      id: c.product.id,
+                      name: c.product.name,
+                      category: c.product.itemCategory || "fish",
+                      price: computePackLineTotal(c.product, c.weightGrams),
+                    })),
+                  });
+                }
+                setCartOpen(true);
+              }}
               className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-xs font-extrabold text-[#0F2942] shadow hover:bg-slate-50 cursor-pointer shrink-0"
             >
               <ShoppingBag className="h-3.5 w-3.5 text-[#FC8019]" />

@@ -8,6 +8,7 @@ import {
   isShopPubliclyIndexable,
   SEO_CATEGORIES,
 } from "@/lib/seo-config";
+import { buildMerchantFeedData } from "@/lib/merchant-feed";
 import { getMarketplaceSeoFunnel } from "@/lib/seo-analytics-db";
 
 export async function GET(request: Request) {
@@ -44,9 +45,17 @@ export async function GET(request: Request) {
     counts: {},
     topSearches: [],
   }));
+  const merchantFeed = buildMerchantFeedData(state.shops, state.products);
 
   return NextResponse.json({
     funnel,
+    merchantFeed: {
+      feedUrl: merchantFeed.feedUrl,
+      jsonCheckUrl: merchantFeed.jsonCheckUrl,
+      eligibleCount: merchantFeed.eligibleCount,
+      excludedCount: merchantFeed.excludedCount,
+      exclusionReasons: merchantFeed.exclusionReasons,
+    },
     summary: {
       totalRealShops: realShops.length,
       publishedShopPages: publicShops.length,
@@ -67,6 +76,7 @@ export async function GET(request: Request) {
     integrations: {
       sitemapUrl: `${LIVE_SITE_URL}/sitemap.xml`,
       robotsUrl: `${LIVE_SITE_URL}/robots.txt`,
+      merchantFeedUrl: `${LIVE_SITE_URL}/merchant-feed.xml`,
       searchConsoleConfigured: Boolean(
         process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION?.trim() || true
       ),

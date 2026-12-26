@@ -1,3 +1,4 @@
+import { getProductDisplayPrice } from "./cart-utils";
 import {
   getShopCategoriesList,
   hasValidCoords,
@@ -210,23 +211,47 @@ export function buildProductJsonLd(
   shop: MarketplaceShop
 ): Record<string, unknown> {
   const canonicalUrl = buildCanonicalProductUrl(product);
-  const price =
-    product.price1kg && product.price1kg > 0 ? product.price1kg : product.pricePerKg;
+  const display = getProductDisplayPrice(product);
+  const numericPrice = Number(display.price || 0);
+  const deliveryEnabled = shop.deliveryEnabled !== false;
+  const baseFee = deliveryEnabled ? Math.max(0, Number(shop.deliveryBaseFee || 0)) : 0;
+  const priceValidUntil = new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10);
+
   return {
     "@context": "https://schema.org",
     "@type": "Product",
+    sku: product.id,
     name: `${product.name}${product.tamilName ? ` (${product.tamilName})` : ""}`,
     url: canonicalUrl,
     image: product.imageUrl?.startsWith("http")
       ? product.imageUrl
       : `${LIVE_SITE_URL}${product.imageUrl || "/icons/customer-logo.png"}`,
-    description: product.description || `${product.name} sold fresh by ${shop.name}.`,
+    description:
+      product.description ||
+      `${product.name} sold fresh by ${shop.name} in ${shop.area || "Coimbatore"}.`,
     category: product.itemCategory || "fish",
+    brand: {
+      "@type": "Brand",
+      name: shop.name,
+    },
     offers: {
       "@type": "Offer",
       url: canonicalUrl,
+      itemCondition: "https://schema.org/NewCondition",
       priceCurrency: "INR",
-      price: Number(price || 0),
+      price: Number(numericPrice.toFixed(2)),
+      priceValidUntil,
+      priceSpecification: {
+        "@type": "UnitPriceSpecification",
+        price: Number(numericPrice.toFixed(2)),
+        priceCurrency: "INR",
+        referenceQuantity: {
+          "@type": "QuantitativeValue",
+          value: display.grams,
+          unitCode: "GRM",
+          unitText: display.unitEn,
+        },
+      },
       availability: product.inStock
         ? "https://schema.org/InStock"
         : "https://schema.org/OutOfStock",
@@ -234,6 +259,40 @@ export function buildProductJsonLd(
         "@type": "LocalBusiness",
         name: shop.name,
         url: buildCanonicalShopUrl(shop),
+      },
+      shippingDetails: {
+        "@type": "OfferShippingDetails",
+        shippingRate: {
+          "@type": "MonetaryAmount",
+          value: Number(baseFee.toFixed(2)),
+          currency: "INR",
+        },
+        shippingDestination: {
+          "@type": "DefinedRegion",
+          addressCountry: "IN",
+          addressRegion: "TN",
+        },
+        deliveryTime: {
+          "@type": "ShippingDeliveryTime",
+          handlingTime: {
+            "@type": "QuantitativeValue",
+            minValue: 0,
+            maxValue: 1,
+            unitCode: "DAY",
+          },
+          transitTime: {
+            "@type": "QuantitativeValue",
+            minValue: 0,
+            maxValue: 1,
+            unitCode: "DAY",
+          },
+        },
+      },
+      hasMerchantReturnPolicy: {
+        "@type": "MerchantReturnPolicy",
+        applicableCountry: "IN",
+        returnPolicyCategory: "https://schema.org/MerchantReturnNotPermitted",
+        merchantReturnLink: `${LIVE_SITE_URL}/refund-policy`,
       },
     },
   };

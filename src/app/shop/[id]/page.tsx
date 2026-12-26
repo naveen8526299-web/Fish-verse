@@ -36,7 +36,7 @@ export async function generateMetadata({
   const canonical = buildCanonicalShopUrl(shop);
   const title =
     shop.seoTitle?.trim() ||
-    `${shop.name} — ${catNames} in ${shop.area || "Coimbatore"} | FissoFish`;
+    `${shop.name} — ${catNames} in ${shop.area || "Coimbatore"}`;
   const description =
     shop.seoDescription?.trim() ||
     shop.tagline ||

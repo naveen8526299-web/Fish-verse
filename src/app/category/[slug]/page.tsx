@@ -16,6 +16,7 @@ import {
   SEO_CATEGORIES,
 } from "@/lib/seo-config";
 import { getProductDisplayPrice } from "@/lib/cart-utils";
+import { SeoPageViewTracker } from "@/components/seo/SeoPageViewTracker";
 
 export const revalidate = 60;
 
@@ -29,7 +30,7 @@ export async function generateMetadata({
   if (!cat) return { title: "Category Not Found" };
   const canonical = `${LIVE_SITE_URL}/category/${cat.slug}`;
   return {
-    title: `${cat.headline} | FissoFish`,
+    title: cat.headline,
     description: cat.description,
     keywords: cat.keywords,
     alternates: { canonical },
@@ -82,6 +83,7 @@ export default async function CategorySeoPage({
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbLd) }}
       />
+      <SeoPageViewTracker mode="category" categorySlug={cat.slug} />
       <header className="bg-[#031628] text-white">
         <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 space-y-4">
           <Link

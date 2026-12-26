@@ -22,7 +22,7 @@ export async function generateMetadata({
   }
   // Canonical points to primary Channel B URL /shop/{slug} to prevent duplicate indexing
   return {
-    title: `${shop.name} — Fresh Storefront | FissoFish`,
+    title: `${shop.name} — Fresh Storefront`,
     description:
       shop.tagline ||
       `Visit ${shop.name} in ${shop.area || "Coimbatore"} for fresh daily catch rates and orders.`,

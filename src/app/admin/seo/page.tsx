@@ -41,8 +41,16 @@ interface SeoDashboardResp {
   integrations: {
     sitemapUrl: string;
     robotsUrl: string;
+    merchantFeedUrl?: string;
     searchConsoleConfigured: boolean;
     ga4Configured: boolean;
+  };
+  merchantFeed?: {
+    feedUrl: string;
+    jsonCheckUrl: string;
+    eligibleCount: number;
+    excludedCount: number;
+    exclusionReasons: Record<string, number>;
   };
   funnel?: {
     counts: Record<string, number>;
@@ -97,6 +105,14 @@ export default function AdminSeoPage() {
                 className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-white/10 px-3.5 text-xs font-bold text-white"
               >
                 robots.txt <ExternalLink className="h-3.5 w-3.5" />
+              </a>
+              <a
+                href={data?.merchantFeed?.feedUrl || "https://fissofish.in/merchant-feed.xml"}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-amber-500/20 px-3.5 text-xs font-bold text-amber-200 ring-1 ring-amber-400/35"
+              >
+                Merchant Feed XML <ExternalLink className="h-3.5 w-3.5" />
               </a>
               <a
                 href="https://search.google.com/search-console"
@@ -164,6 +180,73 @@ export default function AdminSeoPage() {
               </span>
             </div>
           </div>
+
+          {/* Google Merchant Center Feed Card */}
+          {data?.merchantFeed && (
+            <div className="rounded-2xl bg-[#0A1929] p-4 ring-1 ring-white/10 space-y-3 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-sm font-extrabold text-white">
+                    Google Merchant Center &amp; Shopping Feed
+                  </h2>
+                  <p className="text-slate-400">
+                    Live RSS 2.0 XML feed synced with active non-demo shops (excludes out-of-stock &amp; paused items).
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <a
+                    href={data.merchantFeed.feedUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="rounded-xl bg-amber-500/20 px-3 py-1.5 font-bold text-amber-200 ring-1 ring-amber-400/35"
+                  >
+                    Open XML Feed
+                  </a>
+                  <a
+                    href={data.merchantFeed.jsonCheckUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="rounded-xl bg-white/10 px-3 py-1.5 font-bold text-white"
+                  >
+                    JSON Validator
+                  </a>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
+                <div className="rounded-xl bg-[#061526] p-2.5 ring-1 ring-white/10">
+                  <p className="font-mono text-lg font-extrabold text-emerald-300">
+                    {data.merchantFeed.eligibleCount}
+                  </p>
+                  <p className="text-[10px] font-bold text-slate-400">Eligible Products</p>
+                </div>
+                <div className="rounded-xl bg-[#061526] p-2.5 ring-1 ring-white/10">
+                  <p className="font-mono text-lg font-extrabold text-amber-300">
+                    {data.merchantFeed.excludedCount}
+                  </p>
+                  <p className="text-[10px] font-bold text-slate-400">Excluded</p>
+                </div>
+                <div className="rounded-xl bg-[#061526] p-2.5 ring-1 ring-white/10 sm:col-span-2 text-left flex flex-col justify-center">
+                  <p className="font-mono text-[11px] text-cyan-200 break-all">
+                    {data.merchantFeed.feedUrl}
+                  </p>
+                  <p className="text-[10px] text-slate-400">
+                    Paste into Merchant Center → Products → Feeds → Scheduled Fetch.
+                  </p>
+                </div>
+              </div>
+              {Object.keys(data.merchantFeed.exclusionReasons).length > 0 && (
+                <p className="text-[11px] text-amber-200">
+                  Exclusions:{" "}
+                  {Object.entries(data.merchantFeed.exclusionReasons)
+                    .map(([reason, cnt]) => `${reason} (${cnt})`)
+                    .join(" • ")}
+                </p>
+              )}
+              <p className="text-[11px] text-slate-400">
+                Policy note: Perishable fresh fish/meat items use <code>identifier_exists=no</code> and link to <code>/refund-policy</code>. Google may require Local Inventory / perishable food verification before free listings or ads activate.
+              </p>
+            </div>
+          )}
 
           {/* Individual Shop SEO Audit Table */}
           {data?.funnel && (

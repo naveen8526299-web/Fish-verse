@@ -54,17 +54,19 @@ const googleVerificationTokens = Array.from(
 export const metadata: Metadata = {
   metadataBase: new URL(LIVE_SITE_URL),
   title: {
-    default: "Fisso — Fresh Dam & Sea Fish Delivery",
-    template: "%s | Fisso",
+    default: "FissoFish (Fisso) — Fresh Fish, Seafood, Chicken, Mutton & Eggs Delivery",
+    template: "%s | FissoFish",
   },
   description:
-    "Order fresh Dam & Sea fish from trusted local shops in Gandhipuram, Coimbatore, or manage rates, billing & delivery with Fisso Partner.",
+    "Order fresh fish, seafood, prawns, crab, chicken, naatu kozhi, goat mutton & farm eggs from verified local shops in Coimbatore on FissoFish (Fisso). Custom cuts, transparent weights & live delivery or pickup.",
   keywords: [
+    "FissoFish",
     "Fisso",
-    "Fisso Partner",
     "fresh fish delivery Coimbatore",
-    "Gandhipuram fish delivery",
-    "Dam fish Coimbatore",
+    "seafood delivery Coimbatore",
+    "chicken shop near me Coimbatore",
+    "mutton shop near me Coimbatore",
+    "country eggs Coimbatore",
     "Vanjaram Seer fish online",
   ],
   alternates: {
@@ -138,16 +140,17 @@ export default function RootLayout({
     "@graph": [
       {
         "@type": "Organization",
-        name: "Fisso",
+        name: "FissoFish",
+        alternateName: ["Fisso", "Fisso Aqua Marketplace"],
         url: LIVE_SITE_URL,
         logo: `${LIVE_SITE_URL}/icons/customer-logo.png`,
         description:
-          "Fresh Dam & Sea fish delivered from trusted local shops in Coimbatore.",
+          "Multi-vendor fresh fish, seafood, chicken, mutton, and eggs marketplace serving Coimbatore.",
       },
       {
         "@type": "WebSite",
-        name: "Fisso",
-        alternateName: ["FissoFish", "Fisso Aqua Marketplace"],
+        name: "FissoFish",
+        alternateName: ["Fisso", "FissoFish Marketplace"],
         url: LIVE_SITE_URL,
         potentialAction: {
           "@type": "SearchAction",
@@ -170,6 +173,9 @@ export default function RootLayout({
         />
         {process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID?.trim() && (
           <>
+            <Script id="fisso-ga4-consent-default" strategy="afterInteractive">
+              {`window.dataLayer = window.dataLayer || []; function gtag(){dataLayer.push(arguments);} gtag('consent', 'default', { analytics_storage: 'denied', ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied', wait_for_update: 500 });`}
+            </Script>
             <Script
               src={`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(
                 process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID.trim()
@@ -177,7 +183,7 @@ export default function RootLayout({
               strategy="afterInteractive"
             />
             <Script id="fisso-ga4-init" strategy="afterInteractive">
-              {`window.dataLayer = window.dataLayer || []; function gtag(){dataLayer.push(arguments);} gtag('js', new Date()); gtag('config', '${process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID.trim().replace(/[^A-Za-z0-9-]/g, "")}');`}
+              {`window.dataLayer = window.dataLayer || []; function gtag(){dataLayer.push(arguments);} gtag('js', new Date()); gtag('config', '${process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID.trim().replace(/[^A-Za-z0-9-]/g, "")}', { anonymize_ip: true });`}
             </Script>
           </>
         )}

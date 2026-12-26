@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { ensureAdminSchema, getAdminSql } from "@/lib/admin-db";
 
 let analyticsInit = false;
+let analyticsInitPromise: Promise<void> | null = null;
 
 export const ALLOWED_SEO_EVENTS = [
   "storefront_visit",
@@ -20,25 +21,45 @@ export type SeoAnalyticsEventType = (typeof ALLOWED_SEO_EVENTS)[number];
 
 export async function ensureSeoAnalyticsSchema(): Promise<void> {
   if (analyticsInit) return;
-  await ensureAdminSchema();
-  const sql = getAdminSql();
+  if (analyticsInitPromise) return analyticsInitPromise;
 
-  await sql`
-    CREATE TABLE IF NOT EXISTS seo_analytics_events (
-      id TEXT PRIMARY KEY,
-      shop_id TEXT,
-      product_id TEXT,
-      category_slug TEXT,
-      event_type TEXT NOT NULL,
-      search_term TEXT,
-      referrer_host TEXT,
-      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    )
-  `;
-  await sql`CREATE INDEX IF NOT EXISTS idx_seo_ev_shop ON seo_analytics_events (shop_id, event_type, created_at DESC)`;
-  await sql`CREATE INDEX IF NOT EXISTS idx_seo_ev_type ON seo_analytics_events (event_type, created_at DESC)`;
+  analyticsInitPromise = (async () => {
+    const sql = getAdminSql();
+    try {
+      const probe = await sql`
+        SELECT (to_regclass('public.seo_analytics_events') IS NOT NULL) AS ready
+      `;
+      if (probe[0]?.ready) {
+        analyticsInit = true;
+        return;
+      }
+    } catch {
+      // Fall through to DDL init
+    }
 
-  analyticsInit = true;
+    await ensureAdminSchema();
+    await sql`
+      CREATE TABLE IF NOT EXISTS seo_analytics_events (
+        id TEXT PRIMARY KEY,
+        shop_id TEXT,
+        product_id TEXT,
+        category_slug TEXT,
+        event_type TEXT NOT NULL,
+        search_term TEXT,
+        referrer_host TEXT,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `;
+    await sql`CREATE INDEX IF NOT EXISTS idx_seo_ev_shop ON seo_analytics_events (shop_id, event_type, created_at DESC)`;
+    await sql`CREATE INDEX IF NOT EXISTS idx_seo_ev_type ON seo_analytics_events (event_type, created_at DESC)`;
+
+    analyticsInit = true;
+  })().catch((err) => {
+    analyticsInitPromise = null;
+    throw err;
+  });
+
+  return analyticsInitPromise;
 }
 
 export async function recordSeoEvent(params: {

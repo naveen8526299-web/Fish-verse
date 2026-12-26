@@ -13,6 +13,7 @@ export default function robots(): MetadataRoute.Robots {
           "/category/",
           "/coimbatore/",
           "/product/",
+          "/merchant-feed.xml",
           "/get-apps",
           "/about",
           "/contact",

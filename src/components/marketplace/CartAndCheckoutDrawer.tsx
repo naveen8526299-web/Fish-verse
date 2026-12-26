@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { trackPurchaseComplete } from "@/lib/analytics-client";
 import {
   Tag,
   Copy,
@@ -588,6 +589,18 @@ export function CartAndCheckoutDrawer({
         return;
       }
       const order = data.order as MarketplaceOrder;
+      trackPurchaseComplete({
+        transactionId: order.invoiceNumber,
+        shopId: order.shopId,
+        value: Number(order.grandTotal || 0),
+        shipping: Number(order.deliveryFee || 0),
+        items: (order.items || []).map((it) => ({
+          id: it.productId,
+          name: it.name,
+          price: Number(it.lineTotal || 0),
+          weightGrams: it.weightGrams,
+        })),
+      });
       onClearCart();
       if (paymentMethod === "UPI_QR" || paymentMethod === "PAYMENT_LINK") {
         setPaidAmountInput(String(order.grandTotal));

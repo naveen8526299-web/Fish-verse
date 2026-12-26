@@ -13,6 +13,7 @@ import {
   isShopPubliclyIndexable,
 } from "@/lib/seo-config";
 import { getProductDisplayPrice, getProductEnabledPacks } from "@/lib/cart-utils";
+import { SeoPageViewTracker } from "@/components/seo/SeoPageViewTracker";
 
 export const revalidate = 60;
 
@@ -31,7 +32,7 @@ export async function generateMetadata({
   const display = getProductDisplayPrice(product);
   const canonical = buildCanonicalProductUrl(product);
   return {
-    title: `${product.name} (${product.tamilName}) — ₹${display.price}/${display.unitEn} at ${shop.name} | FissoFish`,
+    title: `${product.name} (${product.tamilName}) — ₹${display.price}/${display.unitEn} at ${shop.name}`,
     description: `${product.description || `Fresh ${product.name}`} Sold by ${shop.name} in ${shop.area || "Coimbatore"}. Live availability, custom cuts & pack sizes.`,
     alternates: { canonical },
     openGraph: {
@@ -73,6 +74,15 @@ export default async function ProductSeoPage({
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbLd) }}
+      />
+      <SeoPageViewTracker
+        mode="product"
+        shopId={shop.id}
+        productId={product.id}
+        productName={product.name}
+        productCategory={product.itemCategory || "fish"}
+        price={display.price}
+        shopName={shop.name}
       />
       <div className="mx-auto max-w-4xl px-4 py-6 sm:px-6 space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -159,6 +169,15 @@ export default async function ProductSeoPage({
               <p className="text-slate-600 flex items-center gap-1">
                 <MapPin className="h-3.5 w-3.5 text-[#0F766E]" />
                 {shop.address || shop.area || "Coimbatore"}
+              </p>
+              <p className="text-slate-600 pt-1 border-t border-slate-200/80">
+                {shop.deliveryEnabled !== false
+                  ? `Local delivery from ₹${Math.max(0, Number(shop.deliveryBaseFee || 0))} (same-day / pre-order slot) • Self-pickup available`
+                  : "Shop self-pickup available"}
+                {" • "}
+                <Link href="/refund-policy" className="font-bold text-[#031628] underline">
+                  Perishable refund policy
+                </Link>
               </p>
             </div>
 
