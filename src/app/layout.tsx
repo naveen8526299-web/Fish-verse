@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import Script from "next/script";
 import { Plus_Jakarta_Sans, Manrope, JetBrains_Mono, Noto_Sans_Tamil } from "next/font/google";
 import { Toaster } from "sonner";
 import { CookieConsentBanner } from "@/components/legal/CookieConsentBanner";
@@ -169,6 +170,19 @@ export default function RootLayout({
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
         />
+        {process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID?.trim() && (
+          <>
+            <Script
+              src={`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(
+                process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID.trim()
+              )}`}
+              strategy="afterInteractive"
+            />
+            <Script id="fisso-ga4-init" strategy="afterInteractive">
+              {`window.dataLayer = window.dataLayer || []; function gtag(){dataLayer.push(arguments);} gtag('js', new Date()); gtag('config', '${process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID.trim().replace(/[^A-Za-z0-9-]/g, "")}');`}
+            </Script>
+          </>
+        )}
         <NavigationHistoryProvider>
           {children}
           <CookieConsentBanner />
