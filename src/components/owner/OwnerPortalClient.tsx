@@ -688,7 +688,7 @@ export function OwnerPortalClient() {
           ) : authMode === "otp" ? (
             <OtpAuthWidget
               purpose="owner_login"
-              submitLabel="Verify & Sign In to Shop"
+              submitLabel={lang === "ta" ? "சரிபார்த்து கடைக்குள் நுழையவும்" : "Verify & Sign In to Shop"}
               onSuccess={(payload) => {
                 if (payload.owner) {
                   setOwner({
@@ -775,7 +775,7 @@ export function OwnerPortalClient() {
                 type="email"
                 value={authEmail}
                 onChange={(e) => setAuthEmail(e.target.value)}
-                placeholder="Owner or Staff Email"
+                placeholder={lang === "ta" ? "உரிமையாளர் அல்லது ஊழியர் மின்னஞ்சல்" : "Owner or Staff Email"}
                 className="w-full min-h-[48px] rounded-xl bg-slate-50 px-3.5 py-2.5 text-base text-[#0F2942] ring-1 ring-slate-200"
               />
               <input
@@ -783,7 +783,7 @@ export function OwnerPortalClient() {
                 type="password"
                 value={authPassword}
                 onChange={(e) => setAuthPassword(e.target.value)}
-                placeholder="Password (min 6 chars)"
+                placeholder={lang === "ta" ? "கடவுச்சொல் (குறைந்தது 6 எழுத்துகள்)" : "Password (min 6 chars)"}
                 className="w-full min-h-[48px] rounded-xl bg-slate-50 px-3.5 py-2.5 text-base text-[#0F2942] ring-1 ring-slate-200"
               />
               {authMode === "login" && (
@@ -793,7 +793,7 @@ export function OwnerPortalClient() {
                     onClick={() => setAuthMode("reset")}
                     className="min-h-[40px] text-xs font-extrabold text-[#C2410C] hover:underline cursor-pointer"
                   >
-                    Forgot / Reset Password?
+                    {lang === "ta" ? "கடவுச்சொல் மறந்துவிட்டதா / மாற்றவா?" : "Forgot / Reset Password?"}
                   </button>
                 </div>
               )}
@@ -848,14 +848,23 @@ export function OwnerPortalClient() {
                 disabled={authBusy || (authMode === "signup" && !agreedTerms)}
                 className="w-full min-h-[50px] rounded-2xl bg-[#0F2942] py-3 text-base font-extrabold text-white hover:bg-[#173a5c] disabled:opacity-50 cursor-pointer"
               >
-                {authMode === "login" ? "Sign In" : "Create Shop & Sign In"}
+                {authMode === "login"
+                  ? lang === "ta"
+                    ? "உள்நுழையவும்"
+                    : "Sign In"
+                  : lang === "ta"
+                  ? "கடை உருவாக்கி உள்நுழையவும்"
+                  : "Create Shop & Sign In"}
               </button>
             </form>
           )}
 
           <div className="border-t border-slate-100 pt-4 space-y-2">
             <p className="text-xs text-center text-slate-500 flex items-center justify-center gap-1.5 font-semibold">
-              <Lock className="h-3.5 w-3.5 text-emerald-600" /> Real Partner &amp; Staff Accounts Only • Strict Shop Isolation
+              <Lock className="h-3.5 w-3.5 text-emerald-600" />{" "}
+              {lang === "ta"
+                ? "உண்மையான கடை உரிமையாளர் & ஊழியர் கணக்குகள் மட்டுமே • தனித்தனி கடை பாதுகாப்பு"
+                : "Real Partner & Staff Accounts Only • Strict Shop Isolation"}
             </p>
           </div>
         </div>

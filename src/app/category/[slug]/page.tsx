@@ -3,7 +3,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { notFound } from "next/navigation";
 import { ArrowLeft, MapPin, Store } from "lucide-react";
-import { readMarketplace } from "@/lib/marketplace";
+import { readCachedFullPublicMarketplace } from "@/lib/marketplace";
 import {
   getShopCategoriesList,
   ITEM_CATEGORY_META,
@@ -17,7 +17,7 @@ import {
 } from "@/lib/seo-config";
 import { getProductDisplayPrice } from "@/lib/cart-utils";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 60;
 
 export async function generateMetadata({
   params,
@@ -51,7 +51,7 @@ export default async function CategorySeoPage({
   const cat = SEO_CATEGORIES.find((c) => c.slug === slug);
   if (!cat) notFound();
 
-  const state = await readMarketplace();
+  const state = await readCachedFullPublicMarketplace();
   const publicShops = state.shops.filter(isShopPubliclyIndexable);
   const publicShopIds = new Set(publicShops.map((s) => s.id));
 

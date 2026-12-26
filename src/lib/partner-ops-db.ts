@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { ensureAdminSchema, getAdminSql } from "@/lib/admin-db";
 
 let partnerOpsInitialized = false;
+let partnerOpsPromise: Promise<void> | null = null;
 
 /**
  * Ensures all Subscription Tracking, Partner Offers, Direct/Broadcast Messaging,
@@ -10,8 +11,33 @@ let partnerOpsInitialized = false;
  */
 export async function ensurePartnerOpsSchema(): Promise<void> {
   if (partnerOpsInitialized) return;
-  await ensureAdminSchema();
-  const sql = getAdminSql();
+  if (partnerOpsPromise) return partnerOpsPromise;
+
+  partnerOpsPromise = (async () => {
+    const sql = getAdminSql();
+    try {
+      const probe = await sql`
+        SELECT
+          (to_regclass('public.app_notifications') IS NOT NULL) AS has_notifs,
+          EXISTS (
+            SELECT 1 FROM information_schema.columns
+            WHERE table_schema = 'public' AND table_name = 'app_notifications' AND column_name = 'event_key'
+          ) AS has_event_key,
+          EXISTS (
+            SELECT 1 FROM information_schema.columns
+            WHERE table_schema = 'public' AND table_name = 'admin_ops_shops' AND column_name = 'last_price_update_at'
+          ) AS has_shop_cols
+      `;
+      const r = probe[0] as { has_notifs?: boolean; has_event_key?: boolean; has_shop_cols?: boolean } | undefined;
+      if (r?.has_notifs && r?.has_event_key && r?.has_shop_cols) {
+        partnerOpsInitialized = true;
+        return;
+      }
+    } catch {
+      // Fall through to full idempotent init
+    }
+
+    await ensureAdminSchema();
 
   // 1. Extend admin_ops_shops with full subscription tracking & credits
   await sql`ALTER TABLE admin_ops_shops ADD COLUMN IF NOT EXISTS plan_type TEXT NOT NULL DEFAULT 'free_trial'`;
@@ -164,6 +190,12 @@ export async function ensurePartnerOpsSchema(): Promise<void> {
   await sql`CREATE INDEX IF NOT EXISTS idx_app_notifs_role ON app_notifications (recipient_role, shop_id, is_read, created_at DESC)`;
 
   partnerOpsInitialized = true;
+  })().catch((err) => {
+    partnerOpsPromise = null;
+    throw err;
+  });
+
+  return partnerOpsPromise;
 }
 
 export async function pushAppNotification(params: {

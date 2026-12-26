@@ -79,9 +79,9 @@ export function CookieConsentBanner() {
     <div
       role="region"
       aria-label={lang === "ta" ? "குக்கீ ஒப்புதல்" : "Cookie Consent"}
-      className="fixed bottom-0 inset-x-0 z-50 p-2 sm:p-4 pb-[calc(0.5rem+env(safe-area-inset-bottom))] pointer-events-none"
+      className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] md:bottom-4 inset-x-0 md:left-auto md:right-4 z-50 px-2.5 sm:px-4 md:px-0 md:w-[400px] md:max-w-[calc(100vw-2rem)] pointer-events-none"
     >
-      <div className="mx-auto max-w-4xl pointer-events-auto rounded-2xl sm:rounded-3xl bg-white text-[#0F2942] shadow-2xl ring-1 ring-[#031628]/20 p-3 sm:p-4 space-y-2.5 sm:space-y-3">
+      <div className="mx-auto md:mx-0 max-w-lg pointer-events-auto rounded-2xl bg-white text-[#0F2942] shadow-2xl ring-1 ring-[#031628]/20 p-3 sm:p-3.5 space-y-2.5">
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-start gap-2 min-w-0">
             <span className="hidden sm:flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#031628] text-white">

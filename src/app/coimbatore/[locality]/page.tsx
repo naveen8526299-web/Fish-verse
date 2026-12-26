@@ -3,7 +3,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { notFound } from "next/navigation";
 import { ArrowLeft, MapPin, Store } from "lucide-react";
-import { readMarketplace } from "@/lib/marketplace";
+import { readCachedFullPublicMarketplace } from "@/lib/marketplace";
 import {
   getShopCategoriesList,
   ITEM_CATEGORY_META,
@@ -17,7 +17,7 @@ import {
   slugifyText,
 } from "@/lib/seo-config";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 60;
 
 export async function generateMetadata({
   params,
@@ -27,7 +27,7 @@ export async function generateMetadata({
   const { locality } = await params;
   const loc = COIMBATORE_LOCALITIES.find((l) => l.slug === locality);
   if (!loc) return { title: "Locality Not Found", robots: { index: false, follow: false } };
-  const state = await readMarketplace();
+  const state = await readCachedFullPublicMarketplace();
   const hasDirectShops = state.shops
     .filter(isShopPubliclyIndexable)
     .some(
@@ -63,7 +63,7 @@ export default async function CoimbatoreLocalityPage({
   const loc = COIMBATORE_LOCALITIES.find((l) => l.slug === locality);
   if (!loc) notFound();
 
-  const state = await readMarketplace();
+  const state = await readCachedFullPublicMarketplace();
   const publicShops = state.shops.filter(isShopPubliclyIndexable);
   const directShops = publicShops.filter(
     (s) =>

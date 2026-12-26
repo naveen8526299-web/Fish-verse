@@ -3,6 +3,7 @@ import { ensureAdminSchema, getAdminSql } from "@/lib/admin-db";
 import { ensurePartnerOpsSchema, pushAppNotification } from "@/lib/partner-ops-db";
 
 let commerceV3Initialized = false;
+let commerceV3Promise: Promise<void> | null = null;
 
 export interface FeatureFlagSeed {
   key: string;
@@ -632,88 +633,128 @@ export const FISH_CATALOG_INFO_SEED: FishCatalogInfoSeed[] = [
 
 export async function ensureCommerceV3Schema(): Promise<void> {
   if (commerceV3Initialized) return;
-  await ensureAdminSchema();
-  await ensurePartnerOpsSchema();
-  const sql = getAdminSql();
+  if (commerceV3Promise) return commerceV3Promise;
 
-  await sql`
-    CREATE TABLE IF NOT EXISTS app_feature_flags (
-      key TEXT PRIMARY KEY,
-      label TEXT NOT NULL,
-      enabled_global BOOLEAN NOT NULL DEFAULT FALSE,
-      description TEXT NOT NULL DEFAULT '',
-      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-      updated_by TEXT
-    )
-  `;
+  commerceV3Promise = (async () => {
+    const sql = getAdminSql();
+    // Fast 1-round-trip readiness probe skips ~130 DDL/seed queries on warm DBs
+    try {
+      const probe = await sql`
+        SELECT
+          (to_regclass('public.v3_coupon_redemptions') IS NOT NULL) AS ready,
+          (SELECT COUNT(*)::int FROM app_feature_flags) AS flags_cnt,
+          (SELECT COUNT(*)::int FROM fish_catalog_info) AS fish_cnt
+      `;
+      const row = probe[0] as { ready?: boolean; flags_cnt?: number; fish_cnt?: number } | undefined;
+      if (
+        row?.ready &&
+        Number(row.flags_cnt || 0) >= DEFAULT_FEATURE_FLAGS.length &&
+        Number(row.fish_cnt || 0) >= FISH_CATALOG_INFO_SEED.length
+      ) {
+        commerceV3Initialized = true;
+        return;
+      }
+    } catch {
+      // Fresh or partially migrated DB — fall through to full idempotent init
+    }
 
-  await sql`
-    CREATE TABLE IF NOT EXISTS shop_feature_overrides (
-      shop_id TEXT NOT NULL,
-      flag_key TEXT NOT NULL REFERENCES app_feature_flags(key) ON DELETE CASCADE,
-      enabled BOOLEAN NOT NULL,
-      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-      PRIMARY KEY (shop_id, flag_key)
-    )
-  `;
+    await ensureAdminSchema();
+    await ensurePartnerOpsSchema();
 
-  for (const f of DEFAULT_FEATURE_FLAGS) {
+    await sql`
+      CREATE TABLE IF NOT EXISTS app_feature_flags (
+        key TEXT PRIMARY KEY,
+        label TEXT NOT NULL,
+        enabled_global BOOLEAN NOT NULL DEFAULT FALSE,
+        description TEXT NOT NULL DEFAULT '',
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_by TEXT
+      )
+    `;
+
+    await sql`
+      CREATE TABLE IF NOT EXISTS shop_feature_overrides (
+        shop_id TEXT NOT NULL,
+        flag_key TEXT NOT NULL REFERENCES app_feature_flags(key) ON DELETE CASCADE,
+        enabled BOOLEAN NOT NULL,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        PRIMARY KEY (shop_id, flag_key)
+      )
+    `;
+
     await sql`
       INSERT INTO app_feature_flags (key, label, enabled_global, description)
-      VALUES (${f.key}, ${f.label}, ${f.enabled_global}, ${f.description})
+      SELECT key, label, enabled_global, description
+      FROM jsonb_to_recordset(${JSON.stringify(DEFAULT_FEATURE_FLAGS)}::jsonb)
+        AS x(key TEXT, label TEXT, enabled_global BOOLEAN, description TEXT)
       ON CONFLICT (key) DO NOTHING
     `;
-  }
 
-  await sql`
-    CREATE TABLE IF NOT EXISTS fish_catalog_info (
-      id TEXT PRIMARY KEY,
-      name_en TEXT NOT NULL,
-      name_ta TEXT NOT NULL,
-      aliases JSONB NOT NULL DEFAULT '[]'::jsonb,
-      category TEXT NOT NULL CHECK (category IN ('sea_fish','dam_fish','prawns','crab','squid','dry_fish','chicken','mutton','eggs_marinades')),
-      nutrition_summary_en TEXT NOT NULL,
-      nutrition_summary_ta TEXT NOT NULL,
-      best_for_dishes JSONB NOT NULL DEFAULT '[]'::jsonb,
-      bone_level TEXT NOT NULL CHECK (bone_level IN ('Low','Medium','High')),
-      recommended_cuts JSONB NOT NULL DEFAULT '[]'::jsonb,
-      typical_cleaned_yield_pct INT NOT NULL DEFAULT 70,
-      cleaning_info_en TEXT NOT NULL,
-      cleaning_info_ta TEXT NOT NULL
-    )
-  `;
-  // Widen existing check constraint seamlessly if table was already created before multi-category update
-  await sql`
-    DO $$
-    DECLARE v_conname TEXT;
-    BEGIN
-      SELECT conname INTO v_conname FROM pg_constraint
-      WHERE conrelid = 'fish_catalog_info'::regclass AND contype = 'c' AND pg_get_constraintdef(oid) ILIKE '%category%';
-      IF v_conname IS NOT NULL THEN
-        EXECUTE format('ALTER TABLE fish_catalog_info DROP CONSTRAINT %I', v_conname);
-      END IF;
-      ALTER TABLE fish_catalog_info ADD CONSTRAINT fish_catalog_info_category_check
-        CHECK (category IN ('sea_fish','dam_fish','prawns','crab','squid','dry_fish','chicken','mutton','eggs_marinades'));
-    END $$;
-  `;
+    await sql`
+      CREATE TABLE IF NOT EXISTS fish_catalog_info (
+        id TEXT PRIMARY KEY,
+        name_en TEXT NOT NULL,
+        name_ta TEXT NOT NULL,
+        aliases JSONB NOT NULL DEFAULT '[]'::jsonb,
+        category TEXT NOT NULL CHECK (category IN ('sea_fish','dam_fish','prawns','crab','squid','dry_fish','chicken','mutton','eggs_marinades')),
+        nutrition_summary_en TEXT NOT NULL,
+        nutrition_summary_ta TEXT NOT NULL,
+        best_for_dishes JSONB NOT NULL DEFAULT '[]'::jsonb,
+        bone_level TEXT NOT NULL CHECK (bone_level IN ('Low','Medium','High')),
+        recommended_cuts JSONB NOT NULL DEFAULT '[]'::jsonb,
+        typical_cleaned_yield_pct INT NOT NULL DEFAULT 70,
+        cleaning_info_en TEXT NOT NULL,
+        cleaning_info_ta TEXT NOT NULL
+      )
+    `;
+    // Widen existing check constraint only when needed (avoids table lock on every cold start)
+    await sql`
+      DO $$
+      DECLARE v_conname TEXT; v_def TEXT;
+      BEGIN
+        SELECT conname, pg_get_constraintdef(oid) INTO v_conname, v_def FROM pg_constraint
+        WHERE conrelid = 'fish_catalog_info'::regclass AND contype = 'c' AND pg_get_constraintdef(oid) ILIKE '%category%'
+        LIMIT 1;
+        IF v_def IS NULL OR v_def NOT ILIKE '%eggs_marinades%' THEN
+          IF v_conname IS NOT NULL THEN
+            EXECUTE format('ALTER TABLE fish_catalog_info DROP CONSTRAINT %I', v_conname);
+          END IF;
+          ALTER TABLE fish_catalog_info ADD CONSTRAINT fish_catalog_info_category_check
+            CHECK (category IN ('sea_fish','dam_fish','prawns','crab','squid','dry_fish','chicken','mutton','eggs_marinades'));
+        END IF;
+      END $$;
+    `;
 
-  for (const f of FISH_CATALOG_INFO_SEED) {
     await sql`
       INSERT INTO fish_catalog_info (
         id, name_en, name_ta, aliases, category,
         nutrition_summary_en, nutrition_summary_ta,
         best_for_dishes, bone_level, recommended_cuts,
         typical_cleaned_yield_pct, cleaning_info_en, cleaning_info_ta
-      ) VALUES (
-        ${f.id}, ${f.name_en}, ${f.name_ta}, ${JSON.stringify(f.aliases)}::jsonb, ${f.category},
-        ${f.nutrition_summary_en}, ${f.nutrition_summary_ta},
-        ${JSON.stringify(f.best_for_dishes)}::jsonb, ${f.bone_level},
-        ${JSON.stringify(f.recommended_cuts)}::jsonb, ${f.typical_cleaned_yield_pct},
-        ${f.cleaning_info_en}, ${f.cleaning_info_ta}
       )
+      SELECT
+        id, name_en, name_ta, aliases, category,
+        nutrition_summary_en, nutrition_summary_ta,
+        best_for_dishes, bone_level, recommended_cuts,
+        typical_cleaned_yield_pct, cleaning_info_en, cleaning_info_ta
+      FROM jsonb_to_recordset(${JSON.stringify(FISH_CATALOG_INFO_SEED)}::jsonb)
+        AS x(
+          id TEXT,
+          name_en TEXT,
+          name_ta TEXT,
+          aliases JSONB,
+          category TEXT,
+          nutrition_summary_en TEXT,
+          nutrition_summary_ta TEXT,
+          best_for_dishes JSONB,
+          bone_level TEXT,
+          recommended_cuts JSONB,
+          typical_cleaned_yield_pct INT,
+          cleaning_info_en TEXT,
+          cleaning_info_ta TEXT
+        )
       ON CONFLICT (id) DO NOTHING
     `;
-  }
 
   await sql`
     CREATE TABLE IF NOT EXISTS product_commerce_settings (
@@ -872,6 +913,12 @@ export async function ensureCommerceV3Schema(): Promise<void> {
   `;
 
   commerceV3Initialized = true;
+  })().catch((err) => {
+    commerceV3Promise = null;
+    throw err;
+  });
+
+  return commerceV3Promise;
 }
 
 /**

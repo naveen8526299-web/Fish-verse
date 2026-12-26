@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { MarketplaceApp } from "@/components/marketplace/MarketplaceApp";
-import { readMarketplace, readPublicMarketplaceSnapshot } from "@/lib/marketplace";
+import {
+  DEFAULT_MARKETPLACE_PAGE_SIZE,
+  readCachedFullPublicMarketplace,
+} from "@/lib/marketplace";
 import {
   getShopCategoriesList,
   ITEM_CATEGORY_META,
@@ -14,7 +17,7 @@ import {
   isShopPubliclyIndexable,
 } from "@/lib/seo-config";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 30;
 
 export async function generateMetadata({
   params,
@@ -22,7 +25,7 @@ export async function generateMetadata({
   params: Promise<{ id: string }>;
 }): Promise<Metadata> {
   const { id } = await params;
-  const state = await readMarketplace();
+  const state = await readCachedFullPublicMarketplace();
   const shop = state.shops.find((s) => s.slug === id || s.id === id);
   if (!shop || !isShopPubliclyIndexable(shop)) {
     return { title: "Shop Not Found", robots: { index: false, follow: false } };
@@ -58,12 +61,26 @@ export default async function ShopByIdOrSlugPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const [state, initialData] = await Promise.all([
-    readMarketplace(),
-    readPublicMarketplaceSnapshot(),
-  ]);
+  const state = await readCachedFullPublicMarketplace();
   const shop = state.shops.find((s) => s.slug === id || s.id === id);
   if (!shop || !isShopPubliclyIndexable(shop)) notFound();
+
+  const initialData = {
+    shops: state.shops,
+    products: state.products,
+    offers: state.offers,
+    orders: [],
+    reviews: state.reviews,
+    addresses: [],
+    deliverySettings: state.deliverySettings,
+    subscriptions: [],
+    shopsTotal: state.shops.length,
+    productsTotal: state.products.length,
+    pageLimit: DEFAULT_MARKETPLACE_PAGE_SIZE,
+    shopsHasMore: false,
+    productsHasMore: false,
+    isPublicCachedSnapshot: true,
+  };
 
   const realReviews = state.reviews.filter((r) => r.shopId === shop.id);
   const shopLd = buildShopJsonLd(shop, realReviews);

@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import crypto from "node:crypto";
+import { unstable_cache } from "next/cache";
 import { getDataPath } from "./data-dir";
 import { FishLibraryItem, MarketplaceState } from "./marketplace-types";
 import {
@@ -1226,7 +1227,7 @@ function normalizeMarketplace(parsed: MarketplaceState): MarketplaceState {
 }
 
 let marketplaceMemCache: { state: MarketplaceState; expiresAt: number } | null = null;
-const MEMORY_CACHE_TTL_MS = 15_000;
+const MEMORY_CACHE_TTL_MS = 30_000;
 export const DEFAULT_MARKETPLACE_PAGE_SIZE = 20;
 
 export async function readMarketplace(): Promise<MarketplaceState> {
@@ -1268,6 +1269,86 @@ export async function readMarketplace(): Promise<MarketplaceState> {
   }
   await writeMarketplace(INITIAL_MARKETPLACE);
   return INITIAL_MARKETPLACE;
+}
+
+/**
+ * Edge-cacheable, strictly anonymous public catalog (ZERO cookies, ZERO private customer data).
+ * Strips lastStatusChangedBy and filters products/offers/reviews/deliverySettings to active non-demo shops.
+ */
+export const readCachedFullPublicMarketplace = unstable_cache(
+  async () => {
+    const state = await readMarketplace();
+    const activeShops = state.shops.filter((s) => s.status === "active" && !s.isDemo);
+    const liveShopIds = new Set(activeShops.map((s) => s.id));
+
+    const expiredShopIds = new Set<string>();
+    try {
+      const { getAdminSql } = await import("@/lib/admin-db");
+      const { deriveSubStatus } = await import("@/lib/partner-ops-db");
+      const sql = getAdminSql();
+      const subRows = await sql`
+        SELECT id, is_lifetime_access, sub_status, current_period_end, grace_days
+        FROM admin_ops_shops
+        WHERE is_demo = FALSE
+      `;
+      for (const r of subRows) {
+        const eff = deriveSubStatus({
+          is_lifetime_access: Boolean(r.is_lifetime_access),
+          sub_status: String(r.sub_status || "trial"),
+          current_period_end: r.current_period_end ? String(r.current_period_end) : null,
+          grace_days: Number(r.grace_days ?? 2),
+        });
+        if (eff === "expired") expiredShopIds.add(String(r.id));
+      }
+    } catch {
+      // Gracefully skip if Neon ops table isn't initialized yet
+    }
+
+    const publicShops = activeShops.map(({ lastStatusChangedBy: _by, ...s }) =>
+      expiredShopIds.has(s.id) ? { ...s, subscriptionExpired: true } : s
+    );
+
+    return {
+      updatedAt: state.updatedAt,
+      shops: publicShops,
+      products: state.products.filter((p) => liveShopIds.has(p.shopId)),
+      offers: state.offers.filter((o) => liveShopIds.has(o.shopId)),
+      reviews: state.reviews.filter((r) => liveShopIds.has(r.shopId)),
+      deliverySettings: state.deliverySettings.filter((d) => liveShopIds.has(d.shopId)),
+    };
+  },
+  ["marketplace-public-catalog-v1"],
+  { revalidate: 30, tags: ["marketplace-catalog"] }
+);
+
+export async function readAnonymousPublicCatalog(opts?: {
+  shopPage?: number;
+  productPage?: number;
+  limit?: number;
+}) {
+  const pub = await readCachedFullPublicMarketplace();
+  const limit = Math.min(50, Math.max(1, opts?.limit ?? DEFAULT_MARKETPLACE_PAGE_SIZE));
+  const shopCount = Math.max(1, opts?.shopPage ?? 1) * limit;
+  const productCount = Math.max(1, opts?.productPage ?? 1) * limit;
+  const pagedShops = pub.shops.slice(0, shopCount);
+  const pagedProducts = pub.products.slice(0, productCount);
+
+  return {
+    shops: pagedShops,
+    products: pagedProducts,
+    offers: pub.offers,
+    orders: [],
+    reviews: pub.reviews,
+    addresses: [],
+    deliverySettings: pub.deliverySettings,
+    subscriptions: [],
+    shopsTotal: pub.shops.length,
+    productsTotal: pub.products.length,
+    pageLimit: limit,
+    shopsHasMore: pagedShops.length < pub.shops.length,
+    productsHasMore: pagedProducts.length < pub.products.length,
+    isPublicCachedSnapshot: true,
+  };
 }
 
 export async function readPublicMarketplaceSnapshot(opts?: {

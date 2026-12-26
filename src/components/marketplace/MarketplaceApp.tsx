@@ -39,7 +39,10 @@ import {
   LogOut,
   BookOpen,
 } from "lucide-react";
-import { FishGuideModal } from "./FishGuideModal";
+const FishGuideModal = dynamic(
+  () => import("./FishGuideModal").then((m) => m.FishGuideModal),
+  { ssr: false }
+);
 import {
   useHistoryOverlay,
   useNavigationHistory,
@@ -549,6 +552,10 @@ export function MarketplaceApp({
     }
   };
 
+  const ordersRef = useRef<MarketplaceOrder[]>(orders);
+  ordersRef.current = orders;
+  const invoiceLinkedRef = useRef(false);
+
   useEffect(() => {
     setNowMs(Date.now());
     if (typeof window !== "undefined") {
@@ -556,14 +563,13 @@ export function MarketplaceApp({
       if (params.get("install") === "1") {
         setInstallModalOpen(true);
       }
-      const invParam = params.get("invoice")?.trim().toUpperCase();
-      if (invParam) {
-        const matchedOrder = orders.find((o) => o.invoiceNumber.toUpperCase() === invParam);
-        if (matchedOrder) setActiveInvoice(matchedOrder);
-      }
     }
+    let hydrateTimer: number | undefined;
     if (!initialData) {
       void loadData(true);
+    } else if (initialData.isPublicCachedSnapshot) {
+      // Edge-cached SSR painted immediately; hydrate private customer state after first paint
+      hydrateTimer = window.setTimeout(() => void loadData(true), 250);
     }
     const onFocus = () => void loadData(false);
     window.addEventListener("focus", onFocus);
@@ -581,12 +587,24 @@ export function MarketplaceApp({
     // Tick clock every 30s so scheduled opens/auto-reopens flip automatically
     const ticker = setInterval(() => setNowMs(Date.now()), 30000);
     return () => {
+      if (hydrateTimer) window.clearTimeout(hydrateTimer);
       window.removeEventListener("focus", onFocus);
       ch?.close();
       rtChannel?.unsubscribe();
       clearInterval(ticker);
     };
-  }, [initialData, loadData, orders]);
+  }, [initialData, loadData]);
+
+  useEffect(() => {
+    if (invoiceLinkedRef.current || typeof window === "undefined" || orders.length === 0) return;
+    const invParam = new URLSearchParams(window.location.search).get("invoice")?.trim().toUpperCase();
+    if (!invParam) return;
+    const matchedOrder = ordersRef.current.find((o) => o.invoiceNumber.toUpperCase() === invParam);
+    if (matchedOrder) {
+      invoiceLinkedRef.current = true;
+      setActiveInvoice(matchedOrder);
+    }
+  }, [orders]);
 
   const activeShop = shops.find((s) => s.id === selectedShopId) ?? null;
 
@@ -598,6 +616,12 @@ export function MarketplaceApp({
   };
   const closeShopWithScrollRestore = () => {
     setSelectedShopId(null);
+    if (
+      typeof window !== "undefined" &&
+      (window.location.pathname.startsWith("/shop/") || window.location.pathname.startsWith("/s/"))
+    ) {
+      window.history.replaceState(null, "", "/");
+    }
     navHist?.restoreScroll("home-shops");
   };
   useHistoryOverlay(Boolean(selectedShopId), closeShopWithScrollRestore, "customer-shop-view");
@@ -800,7 +824,7 @@ export function MarketplaceApp({
           </div>
 
           {/* Center: Wide Rounded Search Bar */}
-          <div className="order-3 w-full md:order-2 md:flex-1 md:max-w-xl">
+          <div className="order-3 w-full lg:order-2 lg:flex-1 lg:max-w-md lg:min-w-[260px]">
             <div className="relative">
               <Search className="absolute left-3.5 top-3.5 h-4 w-4 text-slate-500" />
               <input
@@ -813,7 +837,7 @@ export function MarketplaceApp({
           </div>
 
           {/* Right: Language Switch, Get App, Rewards, Offers % & My Bills */}
-          <div className="order-2 md:order-3 flex items-center gap-1.5 sm:gap-2">
+          <div className="order-2 lg:order-3 flex items-center gap-1.5 sm:gap-2 shrink-0">
             {!isInstalled && (
               <button
                 type="button"
@@ -822,15 +846,15 @@ export function MarketplaceApp({
                 className="inline-flex min-h-[44px] items-center gap-1 rounded-full bg-emerald-50 px-2.5 sm:px-3 py-2 text-xs font-bold text-[#15803D] ring-1 ring-emerald-200 hover:bg-emerald-100 cursor-pointer"
               >
                 <Download className="h-3.5 w-3.5" />
-                <span className="hidden xs:inline sm:hidden">App</span>
-                <span className="hidden sm:inline">Get App</span>
+                <span className="hidden sm:inline xl:hidden">App</span>
+                <span className="hidden xl:inline">Get App</span>
               </button>
             )}
             <button
               type="button"
               onClick={toggleLanguage}
               aria-label="Switch Tamil or English language"
-              className="inline-flex min-h-[44px] items-center gap-1 rounded-full bg-slate-100 px-3 py-2 text-xs font-bold text-[#0F2942] ring-1 ring-slate-200 hover:bg-slate-200 cursor-pointer"
+              className="inline-flex min-h-[44px] items-center gap-1 rounded-full bg-slate-100 px-2.5 xl:px-3 py-2 text-xs font-bold text-[#0F2942] ring-1 ring-slate-200 hover:bg-slate-200 cursor-pointer"
             >
               <Languages className="h-3.5 w-3.5 text-[#FC8019]" />
               <span>{lang === "en" ? "தமிழ்" : "EN"}</span>
@@ -838,15 +862,19 @@ export function MarketplaceApp({
             <button
               type="button"
               onClick={() => setWalletModalOpen(true)}
-              className="hidden sm:inline-flex min-h-[44px] items-center gap-1 rounded-full bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-800 ring-1 ring-emerald-200 hover:bg-emerald-100 cursor-pointer"
+              aria-label={`${t.rewards} ₹120`}
+              title={`${t.rewards} ₹120`}
+              className="hidden sm:inline-flex min-h-[44px] items-center gap-1 rounded-full bg-emerald-50 px-2.5 xl:px-3 py-2 text-xs font-bold text-emerald-800 ring-1 ring-emerald-200 hover:bg-emerald-100 cursor-pointer"
             >
               <Gift className="h-3.5 w-3.5 text-emerald-600" />
-              <span>{t.rewards} ₹120</span>
+              <span className="hidden xl:inline">{t.rewards} ₹120</span>
             </button>
             <button
               type="button"
               onClick={() => setBulkModalOpen(true)}
-              className="hidden lg:inline-flex min-h-[44px] items-center gap-1 rounded-full bg-slate-100 px-3 py-2 text-xs font-bold text-[#0F2942] ring-1 ring-slate-200 hover:bg-slate-200 cursor-pointer"
+              aria-label={t.bulkOrders}
+              title={t.bulkOrders}
+              className="hidden 2xl:inline-flex min-h-[44px] items-center gap-1 rounded-full bg-slate-100 px-3 py-2 text-xs font-bold text-[#0F2942] ring-1 ring-slate-200 hover:bg-slate-200 cursor-pointer"
             >
               <ChefHat className="h-3.5 w-3.5 text-[#FC8019]" />
               <span>{t.bulkOrders}</span>
@@ -858,10 +886,12 @@ export function MarketplaceApp({
                 setShopFilter("Active Offers");
                 document.getElementById("promo-carousel")?.scrollIntoView({ behavior: "smooth" });
               }}
-              className="hidden sm:inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-orange-50 px-3 py-2 text-xs font-bold text-[#C2410C] ring-1 ring-[#C2410C]/25 hover:bg-orange-100 cursor-pointer"
+              aria-label={t.offers}
+              title={t.offers}
+              className="hidden sm:inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-orange-50 px-2.5 xl:px-3 py-2 text-xs font-bold text-[#C2410C] ring-1 ring-[#C2410C]/25 hover:bg-orange-100 cursor-pointer"
             >
               <Tag className="h-3.5 w-3.5" />
-              <span>{t.offers}</span>
+              <span className="hidden xl:inline">{t.offers}</span>
             </button>
             <button
               type="button"
@@ -1365,7 +1395,7 @@ export function MarketplaceApp({
               <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
                 {filteredShops.map(({ shop, avail, coordsAvailable, distanceKm, etaMins, outOfZone, shopOffer }, idx) => {
                   const canDeliver = shop.deliveryEnabled !== false;
-                  const isLcpShop = idx < 4;
+                  const isLcpShop = idx === 0;
                   const isShopExpired = Boolean(shop.subscriptionExpired);
                   const isShopClosed = isShopExpired || !avail.isOpen;
                   return (
@@ -1385,8 +1415,8 @@ export function MarketplaceApp({
                             alt={shop.name}
                             fill
                             priority={isLcpShop}
-                            fetchPriority={idx === 0 ? "high" : undefined}
-                            loading={isLcpShop ? undefined : "lazy"}
+                            fetchPriority={isLcpShop ? "high" : undefined}
+                            loading={idx < 2 ? "eager" : "lazy"}
                             sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 310px"
                             className={`object-cover transition-transform duration-500 group-hover:scale-105 ${
                               isShopClosed ? "grayscale opacity-65" : ""

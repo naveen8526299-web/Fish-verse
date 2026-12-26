@@ -675,6 +675,7 @@ export interface PublicMarketplaceSnapshot {
   shopsHasMore?: boolean;
   productsHasMore?: boolean;
   customerPrefs?: CustomerPrefs;
+  isPublicCachedSnapshot?: boolean;
 }
 
 export const DEFAULT_LOCATION = {

@@ -3,7 +3,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { notFound } from "next/navigation";
 import { ArrowLeft, MapPin, Store, CheckCircle2 } from "lucide-react";
-import { readMarketplace } from "@/lib/marketplace";
+import { readCachedFullPublicMarketplace } from "@/lib/marketplace";
 import { ITEM_CATEGORY_META, LIVE_SITE_URL } from "@/lib/marketplace-types";
 import {
   buildBreadcrumbJsonLd,
@@ -14,7 +14,7 @@ import {
 } from "@/lib/seo-config";
 import { getProductDisplayPrice, getProductEnabledPacks } from "@/lib/cart-utils";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 60;
 
 export async function generateMetadata({
   params,
@@ -22,7 +22,7 @@ export async function generateMetadata({
   params: Promise<{ id: string }>;
 }): Promise<Metadata> {
   const { id } = await params;
-  const state = await readMarketplace();
+  const state = await readCachedFullPublicMarketplace();
   const product = state.products.find((p) => p.id === id);
   const shop = product ? state.shops.find((s) => s.id === product.shopId) : undefined;
   if (!product || !shop || !isShopPubliclyIndexable(shop)) {
@@ -49,7 +49,7 @@ export default async function ProductSeoPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const state = await readMarketplace();
+  const state = await readCachedFullPublicMarketplace();
   const product = state.products.find((p) => p.id === id);
   const shop = product ? state.shops.find((s) => s.id === product.shopId) : undefined;
   if (!product || !shop || !isShopPubliclyIndexable(shop)) notFound();

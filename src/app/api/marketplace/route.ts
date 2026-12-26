@@ -169,7 +169,7 @@ export async function GET(request: Request) {
   } catch {
     // Gracefully skip if Neon ops table isn't initialized yet
   }
-  const pagedShops = rawPagedShops.map((s) =>
+  const pagedShops = rawPagedShops.map(({ lastStatusChangedBy: _by, ...s }) =>
     expiredShopIds.has(s.id) ? { ...s, subscriptionExpired: true } : s
   );
 
@@ -225,9 +225,9 @@ export async function GET(request: Request) {
       pageLimit: limit,
       shopsHasMore: shopPage * limit < liveShops.length,
       productsHasMore: productPage * limit < sourceProducts.length,
-      offers: state.offers,
-      reviews: state.reviews,
-      deliverySettings: state.deliverySettings,
+      offers: state.offers.filter((o) => liveShopIds.has(o.shopId)),
+      reviews: state.reviews.filter((r) => liveShopIds.has(r.shopId)),
+      deliverySettings: state.deliverySettings.filter((d) => liveShopIds.has(d.shopId)),
       ...(isCatalogOnly
         ? {}
         : {

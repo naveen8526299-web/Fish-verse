@@ -1,5 +1,5 @@
 import type { MetadataRoute } from "next";
-import { readMarketplace } from "@/lib/marketplace";
+import { readCachedFullPublicMarketplace } from "@/lib/marketplace";
 import { LIVE_SITE_URL } from "@/lib/marketplace-types";
 import {
   COIMBATORE_LOCALITIES,
@@ -7,7 +7,7 @@ import {
   SEO_CATEGORIES,
 } from "@/lib/seo-config";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 300;
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const now = new Date();
@@ -38,7 +38,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   }));
 
   try {
-    const state = await readMarketplace();
+    const state = await readCachedFullPublicMarketplace();
     // STRICT: Only approved, active, non-demo shops & their products enter sitemap!
     const publicShops = state.shops.filter(isShopPubliclyIndexable);
     const publicShopIds = new Set(publicShops.map((s) => s.id));
