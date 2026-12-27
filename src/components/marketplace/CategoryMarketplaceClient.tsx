@@ -6,6 +6,7 @@ import Image from "next/image";
 import {
   ArrowLeft,
   CheckCircle2,
+  ChevronDown,
   Clock,
   MapPin,
   Megaphone,
@@ -215,7 +216,7 @@ export function CategoryMarketplaceClient({
                       active ? "font-extrabold text-[#1C1917]" : "font-semibold text-[#57534E]"
                     }`}
                   >
-                    {other.nameEn.split(" ")[0]}
+                    {other.nameEn.split(" ")[0].replace(/[,&]+$/, "")}
                   </span>
                 </Link>
               );
@@ -260,17 +261,23 @@ export function CategoryMarketplaceClient({
                 className="w-full min-h-[46px] rounded-2xl bg-[#FAF7F2] pl-10 pr-4 text-sm text-[#1C1917] ring-1 ring-[#EAE4DC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#D11243]"
               />
             </div>
-            <select
-              aria-label="Sort products and shops"
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
-              className="h-[46px] leading-none rounded-2xl bg-[#FAF7F2] px-4 text-xs font-extrabold text-[#1C1917] ring-1 ring-[#EAE4DC] focus:outline-none focus:ring-2 focus:ring-[#D11243]"
-            >
-              <option value="default">Sort: Recommended</option>
-              <option value="price_asc">Price: Low to High</option>
-              <option value="price_desc">Price: High to Low</option>
-              <option value="rating">Highest Rated</option>
-            </select>
+            <div className="relative shrink-0">
+              <select
+                aria-label="Sort products and shops"
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
+                className="w-full sm:w-auto min-h-[46px] appearance-none rounded-2xl bg-[#FAF7F2] pl-4 pr-10 py-3 text-xs font-extrabold leading-normal text-[#1C1917] ring-1 ring-[#EAE4DC] focus:outline-none focus:ring-2 focus:ring-[#D11243] cursor-pointer"
+              >
+                <option value="default">Sort: Recommended</option>
+                <option value="price_asc">Price: Low to High</option>
+                <option value="price_desc">Price: High to Low</option>
+                <option value="rating">Highest Rated</option>
+              </select>
+              <ChevronDown
+                aria-hidden="true"
+                className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#57534E]"
+              />
+            </div>
           </div>
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <span className="inline-flex items-center gap-1 font-extrabold text-[#57534E]">
