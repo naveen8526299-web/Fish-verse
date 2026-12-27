@@ -90,7 +90,7 @@ import {
   getProductEnabledPacks,
 } from "@/lib/cart-utils";
 import { usePwaInstall } from "@/lib/use-pwa-install";
-import { CategoryHubSection, ComingSoonCategoriesStrip } from "./CategoryHubSection";
+import { CategoryHubSection } from "./CategoryHubSection";
 import type { MarketplaceCategoryRow, ShopAdRow } from "@/lib/categories-db";
 import {
   attachGtagConsentListener,
@@ -1447,13 +1447,7 @@ export function MarketplaceApp({
               </Link>
             </div>
 
-            {/* Subtle Coming Soon Strip (Moved BELOW shopping content) */}
-            <ComingSoonCategoriesStrip
-              lang={lang}
-              categories={initialCategories}
-              shops={shops}
-              products={products}
-            />
+            {/* Offers & Trust Links */}
           </div>
         )}
 
