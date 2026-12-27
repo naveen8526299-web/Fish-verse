@@ -47,7 +47,16 @@ import {
   Repeat,
   CalendarDays,
   Phone,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Menu,
+  X,
+  BarChart3,
+  Settings,
 } from "lucide-react";
+import { ThemeToggle } from "@/components/ui/theme-toggle";
+import { useDashboardTheme } from "@/components/ui/dashboard-theme";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import type {
   BulkInquiry,
   DeliveryBooking,
@@ -231,9 +240,34 @@ export function OwnerPortalClient() {
   const [authLocationError, setAuthLocationError] = useState<string | null>(null);
   const [authBusy, setAuthBusy] = useState(false);
 
+  const { theme: dashTheme } = useDashboardTheme();
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [tab, setTab] = useState<OwnerTab>("today");
   const [ordersSub, setOrdersSub] = useState<OrdersSubTab>("new");
   const [shopSub, setShopSub] = useState<ShopSubTab>("location");
+
+  useEffect(() => {
+    try {
+      if (window.localStorage.getItem("fisso-partner-sidebar-collapsed") === "1") {
+        setSidebarCollapsed(true);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  const togglePartnerSidebar = () => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem("fisso-partner-sidebar-collapsed", next ? "1" : "0");
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  };
   const [agreedTerms, setAgreedTerms] = useState(false);
   const [silencedOrderIds, setSilencedOrderIds] = useState<string[]>([]);
   const [notifPermission, setNotifPermission] = useState<NotificationPermission | "unsupported">("default");
@@ -1529,27 +1563,344 @@ export function OwnerPortalClient() {
     );
   });
 
+  const totalRevenue = myOrders.reduce((sum, o) => sum + Number(o.grandTotal || 0), 0);
+  const inStockProductsCount = myProducts.filter((p) => p.inStock && p.stockGrams > 0).length;
+  const lowStockProductsCount = myProducts.filter(
+    (p) => !p.inStock || p.stockGrams <= 2000
+  ).length;
+  const pendingDeleteProduct = confirmDeleteId
+    ? myProducts.find((p) => p.id === confirmDeleteId) ?? null
+    : null;
+
+  const sidebarGroups: Array<{
+    group: string;
+    items: Array<{
+      id: string;
+      label: string;
+      icon: React.ComponentType<{ className?: string }>;
+      active: boolean;
+      badge?: number;
+      badgeTone?: "default" | "warn";
+      onClick: () => void;
+    }>;
+  }> = [
+    {
+      group: lang === "ta" ? "முதன்மை" : "Overview",
+      items: [
+        {
+          id: "dashboard",
+          label: t.navToday,
+          icon: CalendarCheck2,
+          active: tab === "today",
+          onClick: () => setTab("today"),
+        },
+        {
+          id: "products",
+          label: t.navItems,
+          icon: Fish,
+          active: tab === "items",
+          badge: lowStockProductsCount > 0 ? lowStockProductsCount : myProducts.length,
+          badgeTone: lowStockProductsCount > 0 ? "warn" : "default",
+          onClick: () => setTab("items"),
+        },
+        {
+          id: "orders",
+          label: t.navOrders,
+          icon: Package,
+          active: tab === "orders" && ["new", "live", "completed"].includes(ordersSub),
+          badge: myOrders.filter((o) => o.orderStatus === "Order Received").length || myOrders.length,
+          onClick: () => {
+            setTab("orders");
+            setOrdersSub("new");
+          },
+        },
+        {
+          id: "customers",
+          label: lang === "ta" ? "வாடிக்கையாளர்கள்" : "Customers",
+          icon: Users,
+          active: tab === "orders" && ordersSub === "repeats",
+          onClick: () => {
+            setTab("orders");
+            setOrdersSub("repeats");
+          },
+        },
+      ],
+    },
+    {
+      group: lang === "ta" ? "அறிக்கைகள் & பில்" : "Reports & Billing",
+      items: [
+        {
+          id: "reports",
+          label: lang === "ta" ? "விற்பனை அறிக்கை" : "Sales Reports",
+          icon: BarChart3,
+          active: tab === "orders" && (ordersSub === "daily_monthly" || ordersSub === "analytics"),
+          onClick: () => {
+            setTab("orders");
+            setOrdersSub("daily_monthly");
+          },
+        },
+        {
+          id: "bills",
+          label: t.navBills,
+          icon: Receipt,
+          active: tab === "bills",
+          onClick: () => setTab("bills"),
+        },
+        {
+          id: "payments",
+          label: lang === "ta" ? "கட்டண சரிபார்ப்பு" : "Payments",
+          icon: Wallet,
+          active: tab === "orders" && ordersSub === "verify",
+          onClick: () => {
+            setTab("orders");
+            setOrdersSub("verify");
+          },
+        },
+      ],
+    },
+    {
+      group: lang === "ta" ? "கடை & அமைப்புகள்" : "Shop & Settings",
+      items: [
+        {
+          id: "profile",
+          label: lang === "ta" ? "கடை விவரம்" : "Shop Profile",
+          icon: Store,
+          active: tab === "shop" && (shopSub === "location" || shopSub === "hours" || shopSub === "slots"),
+          onClick: () => {
+            setTab("shop");
+            setShopSub("location");
+          },
+        },
+        {
+          id: "offers",
+          label: lang === "ta" ? "சலுகை & விளம்பரம்" : "Offers & Ads",
+          icon: Tag,
+          active: tab === "shop" && (shopSub === "offers" || shopSub === "poster" || shopSub === "ads"),
+          onClick: () => {
+            setTab("shop");
+            setShopSub("offers");
+          },
+        },
+        {
+          id: "settings",
+          label: lang === "ta" ? "செய்திகள் & அமைப்பு" : "Settings & Alerts",
+          icon: Settings,
+          active: tab === "shop" && (shopSub === "payments" || shopSub === "team" || shopSub === "messaging" || shopSub === "seo"),
+          onClick: () => {
+            setTab("shop");
+            setShopSub("messaging");
+          },
+        },
+      ],
+    },
+  ];
+
   return (
-    <div className="min-h-screen bg-[#F8FAFC] text-[#0F2942] overflow-x-hidden pb-28 lg:pb-12">
+    <div className="flex min-h-screen bg-[#F8FAFC] text-[#0F2942] overflow-x-hidden">
+      {/* Desktop Collapsible SaaS Sidebar */}
+      <aside
+        aria-label="Shop Owner Sidebar"
+        className={`hidden lg:flex shrink-0 flex-col border-r border-slate-200 bg-white transition-[width] duration-200 sticky top-0 h-screen ${
+          sidebarCollapsed ? "w-[76px]" : "w-64"
+        }`}
+      >
+        <div
+          className={`flex items-center border-b border-slate-200 py-4 ${
+            sidebarCollapsed ? "justify-center px-2" : "justify-between gap-2 px-4"
+          }`}
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-xl bg-[#031628] ring-2 ring-emerald-400/60">
+              <Image src="/icons/partner-logo.webp" alt="Fisso Partner" fill sizes="40px" className="object-cover" />
+            </div>
+            {!sidebarCollapsed && (
+              <div className="min-w-0">
+                <p className="font-display text-sm font-extrabold text-[#0F2942] truncate">
+                  {myShop?.name ?? "Fisso Partner"}
+                </p>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">
+                  Shop Manager
+                </p>
+              </div>
+            )}
+          </div>
+          {!sidebarCollapsed && (
+            <button
+              type="button"
+              onClick={togglePartnerSidebar}
+              aria-label="Collapse sidebar"
+              title="Collapse sidebar"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 cursor-pointer"
+            >
+              <PanelLeftClose className="h-4 w-4" />
+            </button>
+          )}
+        </div>
+
+        <nav aria-label="Owner Primary Navigation" className="flex-1 overflow-y-auto p-3 space-y-5">
+          {sidebarCollapsed && (
+            <button
+              type="button"
+              onClick={togglePartnerSidebar}
+              aria-label="Expand sidebar"
+              title="Expand sidebar"
+              className="flex min-h-[42px] w-full items-center justify-center rounded-xl bg-slate-100 text-slate-700 hover:bg-slate-200 cursor-pointer"
+            >
+              <PanelLeftOpen className="h-4 w-4" />
+            </button>
+          )}
+          {sidebarGroups.map((section) => (
+            <div key={section.group} className="space-y-1">
+              {!sidebarCollapsed && (
+                <p className="px-3 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  {section.group}
+                </p>
+              )}
+              {section.items.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={item.onClick}
+                    title={sidebarCollapsed ? item.label : undefined}
+                    aria-label={sidebarCollapsed ? item.label : undefined}
+                    className={`relative flex min-h-[42px] w-full items-center rounded-xl py-2 text-sm font-bold transition-colors cursor-pointer ${
+                      sidebarCollapsed ? "justify-center px-2" : "justify-between gap-2.5 px-3"
+                    } ${
+                      item.active
+                        ? "bg-[#0F2942] text-white shadow-xs"
+                        : "text-slate-700 hover:bg-slate-100"
+                    }`}
+                  >
+                    <span className={`flex items-center min-w-0 ${sidebarCollapsed ? "justify-center" : "gap-2.5"}`}>
+                      <Icon className={`h-4 w-4 shrink-0 ${item.active ? "text-amber-300" : "text-slate-500"}`} />
+                      {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
+                    </span>
+                    {typeof item.badge === "number" && item.badge > 0 && (
+                      <span
+                        className={`rounded-full text-[10px] font-mono font-extrabold ${
+                          sidebarCollapsed
+                            ? "absolute right-1 top-1 px-1 leading-tight"
+                            : "px-2 py-0.5"
+                        } ${
+                          item.badgeTone === "warn"
+                            ? "bg-amber-500 text-white"
+                            : item.active
+                            ? "bg-[#C2410C] text-white"
+                            : "bg-slate-100 text-slate-700"
+                        }`}
+                      >
+                        {item.badge}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          ))}
+        </nav>
+
+        <div className="border-t border-slate-200 p-3 space-y-2">
+          {!sidebarCollapsed && (
+            <div className="rounded-xl bg-slate-50 px-3 py-2.5">
+              <p className="truncate text-xs font-extrabold text-[#0F2942]">{owner.name}</p>
+              <p className="truncate text-[11px] text-slate-500">{owner.role || "OWNER"}</p>
+            </div>
+          )}
+          <button
+            type="button"
+            onClick={handleLogout}
+            title={sidebarCollapsed ? t.signOut : undefined}
+            aria-label={t.signOut}
+            className="flex min-h-[40px] w-full items-center justify-center gap-2 rounded-xl bg-slate-100 text-xs font-bold text-[#0F2942] hover:bg-rose-100 hover:text-rose-800 cursor-pointer"
+          >
+            <LogOut className="h-4 w-4 shrink-0" />
+            {!sidebarCollapsed && <span>{t.signOut}</span>}
+          </button>
+        </div>
+      </aside>
+
+      {/* Mobile Slide-Out Sidebar Drawer */}
+      {mobileNavOpen && (
+        <div className="fixed inset-0 z-50 flex lg:hidden">
+          <div className="fixed inset-0 bg-black/60" onClick={() => setMobileNavOpen(false)} />
+          <aside className="relative z-10 flex w-72 flex-col bg-white border-r border-slate-200 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3.5">
+              <span className="font-display text-sm font-extrabold text-[#0F2942] truncate">
+                {myShop?.name ?? "Fisso Partner"}
+              </span>
+              <button
+                type="button"
+                aria-label="Close navigation menu"
+                onClick={() => setMobileNavOpen(false)}
+                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg bg-slate-100 cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <nav className="flex-1 overflow-y-auto p-3 space-y-5">
+              {sidebarGroups.map((section) => (
+                <div key={section.group} className="space-y-1">
+                  <p className="px-3 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                    {section.group}
+                  </p>
+                  {section.items.map((item) => {
+                    const Icon = item.icon;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => {
+                          item.onClick();
+                          setMobileNavOpen(false);
+                        }}
+                        className={`flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-3 text-sm font-bold cursor-pointer ${
+                          item.active ? "bg-[#0F2942] text-white" : "text-slate-700 hover:bg-slate-100"
+                        }`}
+                      >
+                        <Icon className="h-4 w-4 shrink-0" />
+                        <span className="truncate">{item.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ))}
+            </nav>
+          </aside>
+        </div>
+      )}
+
+      {/* Main Content Shell */}
+      <div className="flex flex-1 flex-col min-w-0 pb-28 lg:pb-12">
       {/* Large High-Contrast Owner Header */}
       <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-md">
         <div className="mx-auto max-w-7xl px-4 py-3 sm:px-6 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-2xl bg-[#031628] ring-2 ring-emerald-400/60 shadow-sm">
+            <button
+              type="button"
+              aria-label="Open menu"
+              onClick={() => setMobileNavOpen(true)}
+              className="lg:hidden min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-slate-100 ring-1 ring-slate-200 cursor-pointer shrink-0"
+            >
+              <Menu className="h-5 w-5" />
+            </button>
+            <div className="relative h-10 w-10 sm:h-12 sm:w-12 shrink-0 overflow-hidden rounded-2xl bg-[#031628] ring-2 ring-emerald-400/60 shadow-sm lg:hidden">
               <Image src="/icons/partner-logo.webp" alt="Fisso Partner" fill sizes="48px" className="object-cover" />
             </div>
             <div className="min-w-0">
               <h1 className="font-display text-lg sm:text-xl font-extrabold text-[#0F2942] truncate">
                 {myShop?.name ?? t.portalTitle}
               </h1>
-              <p className="text-sm font-semibold text-slate-600 truncate">
+              <p className="text-xs sm:text-sm font-semibold text-slate-600 truncate">
                 {owner.name} • {owner.role || "OWNER"}
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <NotificationBell role="shop_owner" theme="light" />
+            <ThemeToggle />
+            <NotificationBell role="shop_owner" theme={dashTheme} />
             {/* Swiggy Partner–Style Prominent Shop OPEN / CLOSED Switch */}
             <ShopStatusHeaderSwitch
               shop={myShop}
@@ -1691,62 +2042,26 @@ export function OwnerPortalClient() {
           </div>
         )}
 
-        {/* Desktop 5-Tab Bar (One Task Per Screen) */}
+        {/* Desktop SaaS navigation lives in the collapsible left sidebar */}
         <PartnerSubscriptionAndOfferBanners
           itemCount={myProducts.length}
           onAddFishClick={() => setAddModalOpen(true)}
         />
-
-        <nav aria-label="Owner Primary Navigation" className="hidden lg:grid grid-cols-5 gap-3">
-          {(
-            [
-              { id: "today", label: t.navToday, icon: CalendarCheck2, count: myProducts.length },
-              { id: "items", label: t.navItems, icon: Fish, count: myProducts.length },
-              { id: "orders", label: t.navOrders, icon: Package, count: myOrders.length },
-              { id: "bills", label: t.navBills, icon: Receipt, count: myOrders.length },
-              { id: "shop", label: t.navShop, icon: Store },
-            ] as const
-          ).map((item) => {
-            const Icon = item.icon;
-            const active = tab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setTab(item.id)}
-                className={`flex min-h-[56px] items-center justify-center gap-2.5 rounded-2xl px-4 py-3 text-lg font-extrabold transition cursor-pointer ${
-                  active
-                    ? "bg-[#0F2942] text-white shadow-md"
-                    : "bg-white text-[#0F2942] ring-2 ring-slate-200 hover:bg-slate-50"
-                }`}
-              >
-                <Icon className={`h-5 w-5 ${active ? "text-[#C2410C]" : "text-[#0F2942]"}`} />
-                <span>{item.label}</span>
-                {"count" in item && typeof item.count === "number" && (
-                  <span
-                    className={`rounded-full px-2.5 py-0.5 text-sm font-mono font-extrabold ${
-                      active ? "bg-[#C2410C] text-white" : "bg-slate-100 text-[#0F2942]"
-                    }`}
-                  >
-                    {item.count}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </nav>
 
         {/* ============================================================
             TAB 1: TODAY — BIG DAILY PRICE, AVAILABLE & SOLD OUT CONTROLS
            ============================================================ */}
         {tab === "today" && (
           <div className="space-y-5">
-            {/* Simple 2-Tile Summary */}
-            <div className="grid grid-cols-2 gap-3 sm:gap-4">
+            {/* SaaS 4-KPI Summary Strip */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
               <div className="rounded-3xl bg-white p-4 sm:p-5 ring-2 ring-slate-200 shadow-xs">
-                <p className="text-base font-bold text-slate-600">{t.todaysSales}</p>
+                <p className="text-xs sm:text-sm font-bold text-slate-600">{t.todaysSales}</p>
                 <p className="mt-1 font-mono text-2xl sm:text-3xl font-extrabold text-[#0F2942]">
                   ₹{todaysSales.toLocaleString("en-IN")}
+                </p>
+                <p className="mt-1 text-xs font-semibold text-slate-500">
+                  Total Revenue: ₹{totalRevenue.toLocaleString("en-IN")}
                 </p>
               </div>
               <button
@@ -1754,9 +2069,57 @@ export function OwnerPortalClient() {
                 onClick={() => setTab("orders")}
                 className="rounded-3xl bg-white p-4 sm:p-5 ring-2 ring-slate-200 shadow-xs text-left hover:ring-[#FC8019] cursor-pointer"
               >
-                <p className="text-base font-bold text-slate-600">{t.activeOrders}</p>
+                <p className="text-xs sm:text-sm font-bold text-slate-600">{t.activeOrders}</p>
                 <p className="mt-1 font-mono text-2xl sm:text-3xl font-extrabold text-[#C2410C]">
                   {myOrders.length}
+                </p>
+                <p className="mt-1 text-xs font-semibold text-slate-500">
+                  New: {myOrders.filter((o) => o.orderStatus === "Order Received").length}
+                </p>
+              </button>
+              <button
+                type="button"
+                onClick={() => setTab("items")}
+                className="rounded-3xl bg-white p-4 sm:p-5 ring-2 ring-slate-200 shadow-xs text-left hover:ring-emerald-500 cursor-pointer"
+              >
+                <p className="text-xs sm:text-sm font-bold text-slate-600">
+                  {lang === "ta" ? "கையிருப்பு பொருட்கள்" : "Products In Stock"}
+                </p>
+                <p className="mt-1 font-mono text-2xl sm:text-3xl font-extrabold text-[#16A34A]">
+                  {inStockProductsCount}/{myProducts.length}
+                </p>
+                <p className="mt-1 text-xs font-semibold text-slate-500">
+                  {lang === "ta" ? "செயலில் உள்ளவை" : "Active catalog items"}
+                </p>
+              </button>
+              <button
+                type="button"
+                onClick={() => setTab("items")}
+                className={`rounded-3xl bg-white p-4 sm:p-5 ring-2 shadow-xs text-left cursor-pointer ${
+                  lowStockProductsCount > 0 ? "ring-amber-400" : "ring-slate-200"
+                }`}
+              >
+                <p className="text-xs sm:text-sm font-bold text-slate-600 flex items-center gap-1.5">
+                  {lowStockProductsCount > 0 && (
+                    <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0" />
+                  )}
+                  {lang === "ta" ? "குறைந்த / தீர்ந்த ஸ்டாக்" : "Low / Out of Stock"}
+                </p>
+                <p
+                  className={`mt-1 font-mono text-2xl sm:text-3xl font-extrabold ${
+                    lowStockProductsCount > 0 ? "text-amber-600" : "text-[#0F2942]"
+                  }`}
+                >
+                  {lowStockProductsCount}
+                </p>
+                <p className="mt-1 text-xs font-semibold text-slate-500">
+                  {lowStockProductsCount > 0
+                    ? lang === "ta"
+                      ? "உடனடியாக சரிபார்க்கவும்"
+                      : "Needs stock update"
+                    : lang === "ta"
+                    ? "எல்லாம் தயார்"
+                    : "All items stocked"}
                 </p>
               </button>
             </div>
@@ -2036,7 +2399,6 @@ export function OwnerPortalClient() {
             <div className="grid gap-4 md:grid-cols-2">
               {filteredProducts.map((p) => {
                 const busy = savingProductId === p.id;
-                const askingDelete = confirmDeleteId === p.id;
                 return (
                   <div
                     key={p.id}
@@ -2099,26 +2461,15 @@ export function OwnerPortalClient() {
                         <Copy className="h-4 w-4 shrink-0" />
                         <span className="truncate">{t.duplicateBtn}</span>
                       </button>
-                      {askingDelete ? (
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => void handleDeleteProduct(p.id)}
-                          className="flex min-h-[50px] min-w-0 items-center justify-center gap-1 rounded-2xl bg-rose-600 px-2 py-2.5 text-sm sm:text-base font-extrabold text-white cursor-pointer"
-                        >
-                          <span className="truncate">Confirm?</span>
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => setConfirmDeleteId(p.id)}
-                          className="flex min-h-[50px] min-w-0 items-center justify-center gap-1 rounded-2xl bg-rose-50 px-2 py-2.5 text-sm sm:text-base font-extrabold text-rose-700 ring-1 ring-rose-200 hover:bg-rose-100 cursor-pointer"
-                        >
-                          <Trash2 className="h-4 w-4 shrink-0" />
-                          <span className="truncate">{t.deleteBtn}</span>
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => setConfirmDeleteId(p.id)}
+                        className="flex min-h-[50px] min-w-0 items-center justify-center gap-1 rounded-2xl bg-rose-50 px-2 py-2.5 text-sm sm:text-base font-extrabold text-rose-700 ring-1 ring-rose-200 hover:bg-rose-100 cursor-pointer"
+                      >
+                        <Trash2 className="h-4 w-4 shrink-0" />
+                        <span className="truncate">{t.deleteBtn}</span>
+                      </button>
                     </div>
                   </div>
                 );
@@ -3272,9 +3623,31 @@ export function OwnerPortalClient() {
         </div>
       )}
 
+      <ConfirmDialog
+        open={Boolean(pendingDeleteProduct)}
+        title={lang === "ta" ? "பொருளை நீக்கவா?" : "Delete this product?"}
+        description={
+          pendingDeleteProduct
+            ? lang === "ta"
+              ? `"${pendingDeleteProduct.name}" உங்கள் கடையிலிருந்து நிரந்தரமாக நீக்கப்படும்.`
+              : `"${pendingDeleteProduct.name}" will be permanently removed from your shop catalog. Existing invoices stay intact.`
+            : ""
+        }
+        confirmLabel={lang === "ta" ? "நீக்கு" : "Delete Product"}
+        cancelLabel={lang === "ta" ? "ரத்து செய்" : "Cancel"}
+        danger
+        onCancel={() => setConfirmDeleteId(null)}
+        onConfirm={async () => {
+          if (pendingDeleteProduct) {
+            await handleDeleteProduct(pendingDeleteProduct.id);
+          }
+        }}
+      />
+
       <footer className="mx-auto max-w-7xl px-4 sm:px-6 pb-8">
-        <LegalFooterBar lang={lang === "ta" ? "ta" : "en"} theme="light" />
+        <LegalFooterBar lang={lang === "ta" ? "ta" : "en"} theme={dashTheme} />
       </footer>
+      </div>
     </div>
   );
 }

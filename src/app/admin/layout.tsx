@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { DashboardThemeProvider } from "@/components/ui/dashboard-theme";
 
 export const metadata: Metadata = {
   title: "Fisso Ops — Super Admin Control Center",
@@ -7,5 +8,9 @@ export const metadata: Metadata = {
 };
 
 export default function AdminRootLayout({ children }: { children: React.ReactNode }) {
-  return <div className="min-h-screen bg-[#06101C] text-slate-100">{children}</div>;
+  return (
+    <DashboardThemeProvider storageKey="fisso-admin-theme" defaultTheme="dark">
+      {children}
+    </DashboardThemeProvider>
+  );
 }

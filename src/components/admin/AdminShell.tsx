@@ -30,8 +30,12 @@ import {
   Wallet,
   Sliders,
   Globe,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from "lucide-react";
 import { NotificationBell } from "@/components/shared/NotificationBell";
+import { ThemeToggle } from "@/components/ui/theme-toggle";
+import { useDashboardTheme } from "@/components/ui/dashboard-theme";
 import {
   ADMIN_ROLE_LABELS,
   hasPerm,
@@ -84,11 +88,35 @@ export function AdminShell({
 }) {
   const pathname = usePathname();
   const router = useRouter();
+  const { theme } = useDashboardTheme();
   const [user, setUser] = useState<AdminSessionUser | null>(null);
   const [loading, setLoading] = useState(true);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [openAlerts, setOpenAlerts] = useState(0);
   const [idleWarnOpen, setIdleWarnOpen] = useState(false);
+
+  useEffect(() => {
+    try {
+      if (window.localStorage.getItem("fisso-admin-sidebar-collapsed") === "1") {
+        setSidebarCollapsed(true);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  const toggleSidebar = () => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem("fisso-admin-sidebar-collapsed", next ? "1" : "0");
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  };
 
   const loadSession = useCallback(async () => {
     try {
@@ -195,21 +223,55 @@ export function AdminShell({
 
   return (
     <div className="flex min-h-screen bg-[#06101C] text-slate-100">
-      {/* Desktop Sidebar */}
-      <aside className="hidden lg:flex w-64 shrink-0 flex-col border-r border-white/10 bg-[#040C16]">
-        <div className="flex items-center gap-3 border-b border-white/10 px-5 py-4">
-          <div className="relative h-9 w-9 overflow-hidden rounded-xl ring-1 ring-cyan-400/40 shrink-0">
-            <Image src="/icons/customer-logo.webp" alt="Fisso Ops" fill sizes="36px" className="object-cover" />
+      {/* Desktop Collapsible Sidebar */}
+      <aside
+        className={`hidden lg:flex shrink-0 flex-col border-r border-white/10 bg-[#040C16] transition-[width] duration-200 ${
+          sidebarCollapsed ? "w-[76px]" : "w-64"
+        }`}
+      >
+        <div
+          className={`flex items-center border-b border-white/10 py-4 ${
+            sidebarCollapsed ? "justify-center px-2" : "justify-between gap-2 px-4"
+          }`}
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="relative h-9 w-9 overflow-hidden rounded-xl ring-1 ring-cyan-400/40 shrink-0">
+              <Image src="/icons/customer-logo.webp" alt="Fisso Ops" fill sizes="36px" className="object-cover" />
+            </div>
+            {!sidebarCollapsed && (
+              <div className="min-w-0">
+                <p className="font-display text-sm font-extrabold text-white truncate">Fisso Ops</p>
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-cyan-300">
+                  Control Center
+                </p>
+              </div>
+            )}
           </div>
-          <div className="min-w-0">
-            <p className="font-display text-sm font-extrabold text-white truncate">Fisso Ops</p>
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-cyan-300">
-              Control Center
-            </p>
-          </div>
+          {!sidebarCollapsed && (
+            <button
+              type="button"
+              onClick={toggleSidebar}
+              aria-label="Collapse sidebar"
+              title="Collapse sidebar"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/5 text-slate-300 hover:bg-white/10 cursor-pointer"
+            >
+              <PanelLeftClose className="h-4 w-4" />
+            </button>
+          )}
         </div>
 
         <nav aria-label="Admin navigation" className="flex-1 overflow-y-auto p-3 space-y-1">
+          {sidebarCollapsed && (
+            <button
+              type="button"
+              onClick={toggleSidebar}
+              aria-label="Expand sidebar"
+              title="Expand sidebar"
+              className="mb-2 flex min-h-[42px] w-full items-center justify-center rounded-xl bg-white/5 text-slate-300 hover:bg-white/10 cursor-pointer"
+            >
+              <PanelLeftOpen className="h-4 w-4" />
+            </button>
+          )}
           {permittedNav.map((item) => {
             const Icon = item.icon;
             const active =
@@ -220,18 +282,28 @@ export function AdminShell({
               <Link
                 key={item.href}
                 href={item.href}
-                className={`flex min-h-[42px] items-center justify-between gap-2.5 rounded-xl px-3 py-2 text-sm font-semibold transition-colors ${
+                title={sidebarCollapsed ? item.label : undefined}
+                aria-label={sidebarCollapsed ? item.label : undefined}
+                className={`relative flex min-h-[42px] items-center rounded-xl py-2 text-sm font-semibold transition-colors ${
+                  sidebarCollapsed ? "justify-center px-2" : "justify-between gap-2.5 px-3"
+                } ${
                   active
                     ? "bg-cyan-500/15 text-cyan-200 ring-1 ring-cyan-400/35"
                     : "text-slate-300 hover:bg-white/5 hover:text-white"
                 }`}
               >
-                <span className="flex items-center gap-2.5 min-w-0">
+                <span className={`flex items-center min-w-0 ${sidebarCollapsed ? "justify-center" : "gap-2.5"}`}>
                   <Icon className="h-4 w-4 shrink-0" />
-                  <span className="truncate">{item.label}</span>
+                  {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
                 </span>
                 {item.resource === "alerts" && openAlerts > 0 && (
-                  <span className="rounded-full bg-rose-500 px-2 py-0.5 text-[10px] font-extrabold text-white">
+                  <span
+                    className={`rounded-full bg-rose-500 text-[10px] font-extrabold text-white ${
+                      sidebarCollapsed
+                        ? "absolute right-1.5 top-1.5 px-1 leading-tight"
+                        : "px-2 py-0.5"
+                    }`}
+                  >
                     {openAlerts}
                   </span>
                 )}
@@ -241,24 +313,29 @@ export function AdminShell({
         </nav>
 
         <div className="border-t border-white/10 p-3 space-y-2">
-          <div className="rounded-xl bg-white/5 px-3 py-2.5">
-            <p className="truncate text-xs font-bold text-white">{user.fullName}</p>
-            <p className="truncate text-[11px] text-slate-400">{user.email}</p>
-            <div className="mt-1.5 flex items-center gap-1.5">
-              <span className="rounded-md bg-cyan-500/20 px-2 py-0.5 text-[10px] font-bold uppercase text-cyan-200">
-                {ADMIN_ROLE_LABELS[user.role]}
-              </span>
-              <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-bold text-emerald-200">
-                <ShieldCheck className="h-3 w-3" /> AAL2
-              </span>
+          {!sidebarCollapsed && (
+            <div className="rounded-xl bg-white/5 px-3 py-2.5">
+              <p className="truncate text-xs font-bold text-white">{user.fullName}</p>
+              <p className="truncate text-[11px] text-slate-400">{user.email}</p>
+              <div className="mt-1.5 flex items-center gap-1.5">
+                <span className="rounded-md bg-cyan-500/20 px-2 py-0.5 text-[10px] font-bold uppercase text-cyan-200">
+                  {ADMIN_ROLE_LABELS[user.role]}
+                </span>
+                <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-bold text-emerald-200">
+                  <ShieldCheck className="h-3 w-3" /> AAL2
+                </span>
+              </div>
             </div>
-          </div>
+          )}
           <button
             type="button"
             onClick={handleLogout}
+            title={sidebarCollapsed ? "Sign Out" : undefined}
+            aria-label="Sign Out"
             className="flex min-h-[40px] w-full items-center justify-center gap-2 rounded-xl bg-white/5 text-xs font-bold text-slate-200 hover:bg-rose-500/20 hover:text-rose-200 cursor-pointer"
           >
-            <LogOut className="h-4 w-4" /> Sign Out
+            <LogOut className="h-4 w-4 shrink-0" />
+            {!sidebarCollapsed && <span>Sign Out</span>}
           </button>
         </div>
       </aside>
@@ -352,6 +429,7 @@ export function AdminShell({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            <ThemeToggle />
             {canToggleReadOnly && (
               <button
                 type="button"
@@ -368,7 +446,7 @@ export function AdminShell({
                 </span>
               </button>
             )}
-            <NotificationBell role="super_admin" theme="dark" />
+            <NotificationBell role="super_admin" theme={theme} />
             <Link
               href="/admin/alerts"
               aria-label={`Alerts (${openAlerts} open)`}

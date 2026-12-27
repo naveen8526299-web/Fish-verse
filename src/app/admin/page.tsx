@@ -15,6 +15,7 @@ import {
 import Link from "next/link";
 import { FlaskConical, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
+import { useDashboardTheme } from "@/components/ui/dashboard-theme";
 
 interface OverviewData {
   kpis: {
@@ -36,6 +37,8 @@ interface OverviewData {
 }
 
 export default function AdminOverviewPage() {
+  const { theme } = useDashboardTheme();
+  const isLight = theme === "light";
   const [range, setRange] = useState<"today" | "7d" | "30d" | "custom">("7d");
   const [customDays, setCustomDays] = useState(14);
   const [includeDemo, setIncludeDemo] = useState(false);
@@ -183,22 +186,25 @@ export default function AdminOverviewPage() {
                           <stop offset="95%" stopColor="#06B6D4" stopOpacity={0} />
                         </linearGradient>
                       </defs>
-                      <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.08)" />
-                      <XAxis dataKey="day" stroke="#94A3B8" fontSize={12} />
-                      <YAxis stroke="#94A3B8" fontSize={12} />
+                      <CartesianGrid
+                        strokeDasharray="3 3"
+                        stroke={isLight ? "#E2E8F0" : "rgba(255,255,255,0.08)"}
+                      />
+                      <XAxis dataKey="day" stroke={isLight ? "#475569" : "#94A3B8"} fontSize={12} />
+                      <YAxis stroke={isLight ? "#475569" : "#94A3B8"} fontSize={12} />
                       <Tooltip
                         contentStyle={{
-                          backgroundColor: "#061526",
-                          border: "1px solid rgba(255,255,255,0.15)",
+                          backgroundColor: isLight ? "#FFFFFF" : "#061526",
+                          border: isLight ? "1px solid #E2E8F0" : "1px solid rgba(255,255,255,0.15)",
                           borderRadius: "12px",
-                          color: "#FFF",
+                          color: isLight ? "#0F172A" : "#FFFFFF",
                         }}
                       />
                       <Area
                         type="monotone"
                         dataKey="gmv"
                         name="GMV (₹)"
-                        stroke="#22D3EE"
+                        stroke={isLight ? "#0284C7" : "#22D3EE"}
                         fillOpacity={1}
                         fill="url(#gmvGrad)"
                         strokeWidth={2}

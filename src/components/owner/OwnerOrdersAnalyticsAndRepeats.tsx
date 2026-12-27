@@ -48,9 +48,36 @@ export function OwnerDailyMonthlyView({
 }) {
   const todayKey = toDateKey(new Date().toISOString());
   const thisMonthKey = todayKey.slice(0, 7);
-  const [mode, setMode] = useState<"daily" | "monthly">("daily");
+  const [mode, setMode] = useState<"daily" | "weekly" | "monthly">("daily");
   const [selectedDate, setSelectedDate] = useState(todayKey);
   const [selectedMonth, setSelectedMonth] = useState(thisMonthKey);
+
+  const weeklyBreakdown = useMemo(() => {
+    const out: Array<{ date: string; label: string; orders: number; revenue: number; completed: number }> = [];
+    const anchor = new Date(`${selectedDate}T12:00:00`);
+    const safeAnchor = Number.isNaN(anchor.getTime()) ? new Date() : anchor;
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date(safeAnchor);
+      d.setDate(d.getDate() - i);
+      const key = toDateKey(d.toISOString());
+      const matching = orders.filter((o) => toDateKey(o.createdAt) === key);
+      out.push({
+        date: key,
+        label: d.toLocaleDateString("en-IN", { weekday: "short", day: "numeric" }),
+        orders: matching.length,
+        revenue: matching.reduce((s, o) => s + Number(o.grandTotal || 0), 0),
+        completed: matching.filter((o) => o.orderStatus === "Delivered").length,
+      });
+    }
+    return out;
+  }, [orders, selectedDate]);
+
+  const weekStats = useMemo(() => {
+    const total = weeklyBreakdown.reduce((s, d) => s + d.orders, 0);
+    const revenue = weeklyBreakdown.reduce((s, d) => s + d.revenue, 0);
+    const completed = weeklyBreakdown.reduce((s, d) => s + d.completed, 0);
+    return { total, revenue, completed, avgPerDay: (total / 7).toFixed(1) };
+  }, [weeklyBreakdown]);
 
   const dayOrders = useMemo(
     () => orders.filter((o) => toDateKey(o.createdAt) === selectedDate),
@@ -118,6 +145,15 @@ export function OwnerDailyMonthlyView({
           </button>
           <button
             type="button"
+            onClick={() => setMode("weekly")}
+            className={`min-h-[48px] rounded-2xl px-5 text-base font-extrabold cursor-pointer ${
+              mode === "weekly" ? "bg-[#0F2942] text-white" : "bg-slate-100 text-[#0F2942]"
+            }`}
+          >
+            Weekly View
+          </button>
+          <button
+            type="button"
             onClick={() => setMode("monthly")}
             className={`min-h-[48px] rounded-2xl px-5 text-base font-extrabold cursor-pointer ${
               mode === "monthly" ? "bg-[#0F2942] text-white" : "bg-slate-100 text-[#0F2942]"
@@ -128,7 +164,7 @@ export function OwnerDailyMonthlyView({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {mode === "daily" ? (
+          {mode !== "monthly" ? (
             <label className="inline-flex items-center gap-2 rounded-2xl bg-slate-50 px-3 py-2 ring-1 ring-slate-300">
               <Calendar className="h-5 w-5 text-[#C2410C]" />
               <input
@@ -174,6 +210,12 @@ export function OwnerDailyMonthlyView({
                       o.grandTotal,
                       new Date(o.createdAt).toLocaleString("en-IN"),
                     ])
+                  )
+                : mode === "weekly"
+                ? downloadCsv(
+                    `fisso-weekly-ending-${selectedDate}.csv`,
+                    ["Date", "Total Orders", "Completed", "Revenue INR"],
+                    weeklyBreakdown.map((d) => [d.date, d.orders, d.completed, d.revenue])
                   )
                 : downloadCsv(
                     `fisso-monthly-${selectedMonth}.csv`,
@@ -234,6 +276,62 @@ export function OwnerDailyMonthlyView({
                 ))}
               </div>
             )}
+          </div>
+        </>
+      ) : mode === "weekly" ? (
+        <>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            {[
+              { label: "7-Day Orders", val: String(weekStats.total), cls: "text-[#0F2942]" },
+              { label: "7-Day Sales", val: `₹${weekStats.revenue.toLocaleString("en-IN")}`, cls: "text-[#16A34A]" },
+              { label: "Completed", val: String(weekStats.completed), cls: "text-sky-700" },
+              { label: "Avg Orders / Day", val: weekStats.avgPerDay, cls: "text-[#C2410C]" },
+            ].map((k) => (
+              <div key={k.label} className="rounded-3xl bg-white p-4 ring-2 ring-slate-200">
+                <p className="text-sm font-bold text-slate-600">{k.label}</p>
+                <p className={`mt-1 font-mono text-2xl sm:text-3xl font-extrabold ${k.cls}`}>{k.val}</p>
+              </div>
+            ))}
+          </div>
+
+          <div className="rounded-3xl bg-white p-5 ring-2 ring-slate-200 space-y-4">
+            <h3 className="font-display text-xl font-extrabold text-[#0F2942] flex items-center gap-2">
+              <TrendingUp className="h-5 w-5 text-[#C2410C]" />
+              Weekly Sales Trend (7 days ending {selectedDate})
+            </h3>
+            <div className="h-64 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={weeklyBreakdown}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                  <XAxis dataKey="label" stroke="#475569" fontSize={12} />
+                  <YAxis stroke="#475569" fontSize={12} />
+                  <Tooltip />
+                  <Bar dataKey="revenue" name="Sales (₹)" fill="#16A34A" radius={[8, 8, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-base">
+                <thead className="border-b-2 border-slate-200 text-sm uppercase text-slate-600">
+                  <tr>
+                    <th className="py-2 pr-4">Day</th>
+                    <th className="py-2 pr-4">Orders</th>
+                    <th className="py-2 pr-4">Completed</th>
+                    <th className="py-2">Sales (₹)</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {weeklyBreakdown.map((d) => (
+                    <tr key={d.date}>
+                      <td className="py-2.5 pr-4 font-mono font-bold text-[#0F2942]">{d.label}</td>
+                      <td className="py-2.5 pr-4 font-mono font-extrabold text-[#C2410C]">{d.orders}</td>
+                      <td className="py-2.5 pr-4 font-mono text-[#16A34A]">{d.completed}</td>
+                      <td className="py-2.5 font-mono font-extrabold text-[#0F2942]">₹{d.revenue.toLocaleString("en-IN")}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
         </>
       ) : (

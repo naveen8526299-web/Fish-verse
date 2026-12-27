@@ -28,10 +28,16 @@ export const metadata: Metadata = {
   },
 };
 
+import { DashboardThemeProvider } from "@/components/ui/dashboard-theme";
+
 export default function PartnerLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  return <>{children}</>;
+  return (
+    <DashboardThemeProvider storageKey="fisso-partner-theme" defaultTheme="light">
+      {children}
+    </DashboardThemeProvider>
+  );
 }
