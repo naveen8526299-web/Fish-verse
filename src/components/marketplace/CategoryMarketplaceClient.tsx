@@ -14,6 +14,7 @@ import {
   Star,
   Store,
 } from "lucide-react";
+import { estimateNetYield } from "@/lib/marketplace-types";
 import { getProductDisplayPrice } from "@/lib/cart-utils";
 import {
   getShopCategoriesList,
@@ -89,6 +90,10 @@ export function CategoryMarketplaceClient({
       });
   }, [shops, search, openNowOnly, fulfillment, sortBy, now]);
 
+  const openAlternativeShop = useMemo(() => {
+    return shops.find((s) => computeShopAvailability(s, now).isOpen);
+  }, [shops, now]);
+
   const filteredProducts = useMemo(() => {
     const q = search.trim().toLowerCase();
     const shopMap = new Map(shops.map((s) => [s.id, s]));
@@ -97,10 +102,16 @@ export function CategoryMarketplaceClient({
         const shop = shopMap.get(p.shopId);
         const display = getProductDisplayPrice(p);
         const avail = shop ? computeShopAvailability(shop, now) : null;
-        return { product: p, shop, display, isOpen: Boolean(avail?.isOpen) };
+        return {
+          product: p,
+          shop,
+          display,
+          avail,
+          isOpen: Boolean(avail?.isOpen),
+        };
       })
       .filter(({ product, shop, display, isOpen }) => {
-        if (inStockOnly && !product.inStock) return false;
+        if (inStockOnly && (!product.inStock || !isOpen)) return false;
         if (openNowOnly && !isOpen) return false;
         if (fulfillment === "delivery" && shop?.deliveryEnabled === false) return false;
         if (fulfillment === "pickup" && shop?.allowPickup === false) return false;
@@ -115,7 +126,10 @@ export function CategoryMarketplaceClient({
         if (sortBy === "price_asc") return a.display.price - b.display.price;
         if (sortBy === "price_desc") return b.display.price - a.display.price;
         if (sortBy === "rating") return (b.shop?.rating || 0) - (a.shop?.rating || 0);
-        return Number(b.product.inStock) - Number(a.product.inStock);
+        // Open & in-stock products always appear before closed-shop items.
+        const aScore = Number(a.isOpen && a.product.inStock) * 2 + Number(a.product.inStock);
+        const bScore = Number(b.isOpen && b.product.inStock) * 2 + Number(b.product.inStock);
+        return bScore - aScore;
       });
   }, [products, shops, search, inStockOnly, openNowOnly, fulfillment, maxPrice, sortBy, now]);
 
@@ -338,72 +352,109 @@ export function CategoryMarketplaceClient({
               Fresh {category.nameEn} Cuts ({filteredProducts.length})
             </h2>
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-              {filteredProducts.map(({ product, shop, display }) => (
-                <Link
+              {filteredProducts.map(({ product, shop, display, avail, isOpen }) => {
+                const netEst500 =
+                  product.cleanedYieldPct && product.cleanedYieldPct > 0
+                    ? Math.round((500 * product.cleanedYieldPct) / 100)
+                    : estimateNetYield(product.cutOptions?.[0] || "Curry Cut", 500).netGrams;
+                const shopClosed = !isOpen;
+                return (
+                <div
                   key={product.id}
-                  href={`/product/${encodeURIComponent(product.id)}`}
-                  className="group overflow-hidden rounded-3xl bg-white ring-1 ring-[#EAE4DC] shadow-[0_6px_22px_rgba(28,25,23,0.05)] hover:shadow-[0_14px_30px_rgba(28,25,23,0.10)] transition-all duration-200 hover:-translate-y-0.5 flex flex-col"
+                  className="group overflow-hidden rounded-3xl bg-white ring-1 ring-[#EAE4DC] shadow-[0_6px_22px_rgba(20,40,63,0.05)] hover:shadow-[0_14px_30px_rgba(20,40,63,0.10)] transition-all duration-200 flex flex-col"
                 >
-                  <div className="relative aspect-[16/10] w-full overflow-hidden bg-[#FAF7F2]">
-                    <Image
-                      src={product.imageUrl || category.imageUrl}
-                      alt={`${product.name} (${product.tamilName || ""})`}
-                      fill
-                      sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 280px"
-                      className="object-cover transition-transform duration-300 group-hover:scale-105"
-                    />
-                    {!product.inStock ? (
-                      <span className="absolute inset-0 flex items-center justify-center bg-black/55 text-xs font-extrabold tracking-wider text-white">
-                        SOLD OUT
-                      </span>
-                    ) : (
-                      <span
-                        className="absolute bottom-2.5 right-2.5 rounded-xl bg-white px-3.5 py-1.5 text-xs font-extrabold shadow-md ring-1 ring-[#EAE4DC] group-hover:text-white transition-colors"
-                        style={{ color: theme.cta }}
-                      >
-                        <span className="group-hover:hidden">VIEW +</span>
-                        <span
-                          className="hidden group-hover:inline -mx-3.5 -my-1.5 rounded-xl px-3.5 py-1.5"
-                          style={{ backgroundColor: theme.cta, color: "#fff" }}
-                        >
-                          ORDER →
+                  <Link href={`/product/${encodeURIComponent(product.id)}`} className="block">
+                    <div className="relative aspect-[16/10] w-full overflow-hidden bg-[#FAF8F5]">
+                      <Image
+                        src={product.imageUrl || category.imageUrl}
+                        alt={`${product.name} (${product.tamilName || ""})`}
+                        fill
+                        sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 280px"
+                        className={`object-cover transition-transform duration-300 group-hover:scale-105 ${
+                          !product.inStock || shopClosed ? "grayscale opacity-65" : ""
+                        }`}
+                      />
+                      {!product.inStock ? (
+                        <span className="absolute inset-0 flex items-center justify-center bg-black/55 text-xs font-extrabold tracking-wider text-white">
+                          SOLD OUT
                         </span>
+                      ) : shopClosed ? (
+                        <span className="absolute inset-0 flex flex-col items-center justify-center bg-[#14283F]/65 px-2 text-center gap-0.5">
+                          <span className="text-xs font-extrabold tracking-wider text-white">
+                            CURRENTLY CLOSED
+                          </span>
+                          {avail?.nextOpenLabel && (
+                            <span className="text-[10px] font-semibold text-amber-200">
+                              {avail.nextOpenLabel}
+                            </span>
+                          )}
+                        </span>
+                      ) : (
+                        <span
+                          className="absolute bottom-2.5 right-2.5 rounded-xl bg-[#F36A21] px-3.5 py-1.5 text-xs font-extrabold text-white shadow-md"
+                        >
+                          VIEW &amp; ADD
+                        </span>
+                      )}
+                      <span className="absolute top-2.5 left-2.5 rounded-full bg-white/95 px-2.5 py-0.5 text-[10px] font-extrabold text-[#14283F] shadow-xs">
+                        {display.unitEn}
                       </span>
-                    )}
-                    <span className="absolute top-2.5 left-2.5 rounded-full bg-white/95 px-2.5 py-0.5 text-[10px] font-extrabold text-[#1C1917] shadow-xs">
-                      {display.unitEn}
-                    </span>
-                  </div>
+                    </div>
+                  </Link>
 
                   <div className="p-4 flex-1 flex flex-col justify-between gap-2">
-                    <div>
-                      <h3 className="font-display text-base font-extrabold text-[#1C1917] line-clamp-1">
+                    <Link href={`/product/${encodeURIComponent(product.id)}`} className="block space-y-1">
+                      <h3 className="font-display text-base font-extrabold text-[#14283F] line-clamp-1">
                         {product.name}
                       </h3>
-                      <p className="text-xs font-bold line-clamp-1" style={{ color: theme.accent }}>
+                      <p className="text-xs font-bold line-clamp-1 text-[#16865B]">
                         {product.tamilName}
                       </p>
-                      <p className="mt-1 text-[11px] text-[#57534E] line-clamp-1">
+                      <p className="text-[11px] text-slate-600 line-clamp-1">
                         {shop?.name || "Verified Partner"}
+                        {shop?.deliveryEnabled !== false
+                          ? ` • Delivery ₹${Math.max(0, Number(shop?.deliveryBaseFee || 0))}`
+                          : " • Pickup only"}
                       </p>
-                    </div>
-                    <div className="flex items-center justify-between pt-2 border-t border-[#F4EFE8]">
-                      <span className="font-mono text-base font-extrabold text-[#1C1917]">
-                        ₹{display.price}
-                      </span>
-                      <span
-                        className={`rounded-full px-2.5 py-0.5 text-[10px] font-extrabold ${
-                          product.inStock
-                            ? "bg-[#ECFDF5] text-[#047857]"
-                            : "bg-[#FFF1F2] text-[#BE123C]"
-                        }`}
-                      >
-                        {product.inStock ? "IN STOCK" : "OUT OF STOCK"}
-                      </span>
+                      <p className="text-[11px] font-semibold text-teal-800">
+                        500g whole → ~{netEst500}g cleaned
+                      </p>
+                    </Link>
+
+                    <div className="pt-2 border-t border-[#F4EFE8] space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono text-base font-extrabold text-[#14283F]">
+                          ₹{display.price}
+                        </span>
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-[10px] font-extrabold ${
+                            !product.inStock
+                              ? "bg-rose-50 text-rose-800"
+                              : shopClosed
+                              ? "bg-amber-50 text-amber-900 ring-1 ring-amber-200"
+                              : "bg-[#ECFDF5] text-[#16865B]"
+                          }`}
+                        >
+                          {!product.inStock
+                            ? "OUT OF STOCK"
+                            : shopClosed
+                            ? "CURRENTLY CLOSED"
+                            : "OPEN • IN STOCK"}
+                        </span>
+                      </div>
+                      {shopClosed && openAlternativeShop && openAlternativeShop.id !== shop?.id && (
+                        <Link
+                          href={`/shop/${encodeURIComponent(openAlternativeShop.slug)}`}
+                          className="block text-[11px] font-extrabold text-[#F36A21] hover:underline"
+                        >
+                          Open now: {openAlternativeShop.name} →
+                        </Link>
+                      )}
                     </div>
                   </div>
-                </Link>
-              ))}
+                </div>
+                );
+              })}
             </div>
           </section>
         )}

@@ -90,7 +90,7 @@ import {
   getProductEnabledPacks,
 } from "@/lib/cart-utils";
 import { usePwaInstall } from "@/lib/use-pwa-install";
-import { CategoryHubSection } from "./CategoryHubSection";
+import { CategoryHubSection, ComingSoonCategoriesStrip } from "./CategoryHubSection";
 import type { MarketplaceCategoryRow, ShopAdRow } from "@/lib/categories-db";
 import {
   attachGtagConsentListener,
@@ -265,6 +265,7 @@ export function MarketplaceApp({
   const [directionsShop, setDirectionsShop] = useState<MarketplaceShop | null>(null);
 
   const [selectedCuts, setSelectedCuts] = useState<Record<string, string>>({});
+  const [quickWeights, setQuickWeights] = useState<Record<string, number>>({});
   const [cleaningNotes, setCleaningNotes] = useState<Record<string, string>>({});
   const [weightPickerProductId, setWeightPickerProductId] = useState<string | null>(null);
   const [customWeightInput, setCustomWeightInput] = useState<Record<string, string>>({});
@@ -838,30 +839,51 @@ export function MarketplaceApp({
     selectedShopId ? r.shopId === selectedShopId : true
   );
 
+  const openShopsSorted = shops
+    .filter((s) => s.status === "active" && !s.isDemo)
+    .map((s) => ({ shop: s, avail: computeShopAvailability(s, new Date(nowMs)) }))
+    .sort((a, b) => Number(b.avail.isOpen) - Number(a.avail.isOpen));
+  const firstOpenShop = openShopsSorted.find((x) => x.avail.isOpen)?.shop;
+  const todaysCatchProducts = products
+    .filter((p) => {
+      if (!p.inStock) return false;
+      const sh = shops.find((s) => s.id === p.shopId);
+      if (!sh || sh.subscriptionExpired) return false;
+      return true;
+    })
+    .sort((a, b) => {
+      const aOpen = shops.find((s) => s.id === a.shopId);
+      const bOpen = shops.find((s) => s.id === b.shopId);
+      const aIsOpen = aOpen ? Number(computeShopAvailability(aOpen, new Date(nowMs)).isOpen) : 0;
+      const bIsOpen = bOpen ? Number(computeShopAvailability(bOpen, new Date(nowMs)).isOpen) : 0;
+      return bIsOpen - aIsOpen;
+    })
+    .slice(0, 8);
+
   return (
-    <div className="min-h-screen overflow-x-hidden bg-[#FFFDF9] text-[#1C1917] pb-36 md:pb-16 flex flex-col">
-      {/* A. STICKY SWIGGY-STYLE TOP HEADER */}
-      <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/95 backdrop-blur-md shadow-xs">
-        <div className="mx-auto max-w-7xl px-3 sm:px-6 py-2.5 flex flex-wrap items-center gap-2 sm:gap-3 justify-between">
+    <div className="min-h-screen overflow-x-hidden bg-[#FAF8F5] text-[#14283F] pb-36 md:pb-16 flex flex-col">
+      {/* A. COMPACT SWIGGY-STYLE HEADER (Logo + Location + Search + Account + Cart) */}
+      <header className="sticky top-0 z-40 border-b border-[#EAE4DC] bg-white/95 backdrop-blur-md shadow-xs">
+        <div className="mx-auto max-w-7xl px-3 sm:px-6 py-2.5 flex flex-wrap lg:flex-nowrap items-center gap-2 sm:gap-3 justify-between">
           {/* Left: Brand + Location Selector */}
-          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-            <Link href="/" className="group flex items-center gap-2.5 shrink-0 min-h-[44px]">
-              <div className="relative h-11 w-11 sm:h-12 sm:w-12 overflow-hidden rounded-2xl bg-[#031628] ring-1 ring-sky-400/55 shadow-[0_6px_18px_rgba(3,22,40,0.25)]">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0 shrink-0">
+            <Link href="/" className="group flex items-center gap-2 shrink-0 min-h-[42px]">
+              <div className="relative h-10 w-10 overflow-hidden rounded-xl bg-[#14283F] ring-1 ring-[#F36A21]/40 shadow-xs">
                 <Image
                   src="/icons/customer-logo.webp"
-                  alt="Fisso"
-                  width={48}
-                  height={48}
+                  alt="FissoFish"
+                  width={40}
+                  height={40}
                   priority
                   className="h-full w-full object-cover"
                 />
               </div>
               <div className="hidden sm:flex flex-col leading-none">
-                <span className="font-display text-base sm:text-lg font-extrabold tracking-tight text-[#031628]">
-                  Fisso
+                <span className="font-display text-base font-extrabold tracking-tight text-[#14283F]">
+                  Fisso<span className="text-[#F36A21]">Fish</span>
                 </span>
-                <span className="mt-0.5 text-[11px] font-bold tracking-wider text-[#0369A1] uppercase">
-                  Fresh Dam &amp; Sea Fish
+                <span className="mt-0.5 text-[10px] font-bold tracking-wider text-[#16865B] uppercase">
+                  Fresh Daily Cuts
                 </span>
               </div>
             </Link>
@@ -869,109 +891,69 @@ export function MarketplaceApp({
             <button
               type="button"
               onClick={() => setLocationModalOpen(true)}
-              className="flex min-h-[44px] items-center gap-1.5 rounded-full bg-slate-50 px-3 py-2 text-left ring-1 ring-slate-200 hover:bg-slate-100 max-w-[165px] sm:max-w-xs cursor-pointer"
+              className="flex min-h-[42px] items-center gap-1 rounded-full bg-[#FAF8F5] px-3 py-1.5 text-left ring-1 ring-[#EAE4DC] hover:bg-orange-50 max-w-[165px] sm:max-w-[210px] cursor-pointer"
             >
-              <MapPin className="h-4 w-4 text-[#C2410C] shrink-0" />
-              <span className="truncate text-xs font-bold text-[#0F2942]">{location.label}</span>
+              <MapPin className="h-4 w-4 text-[#F36A21] shrink-0" />
+              <span className="truncate text-xs font-extrabold text-[#14283F]">
+                <span className="hidden sm:inline font-semibold text-slate-500">Deliver to </span>
+                {location.label}
+              </span>
               <ChevronDown className="h-3.5 w-3.5 text-slate-500 shrink-0" />
             </button>
           </div>
 
           {/* Center: Wide Rounded Search Bar */}
-          <div className="order-3 w-full lg:order-2 lg:flex-1 lg:max-w-md lg:min-w-[260px]">
+          <div className="order-3 w-full lg:order-2 lg:flex-1 lg:max-w-lg">
             <div className="relative">
-              <Search className="absolute left-3.5 top-3.5 h-4 w-4 text-slate-500" />
+              <Search className="absolute left-3.5 top-3 h-4 w-4 text-slate-500" />
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder={t.searchPlaceholder}
-                className="w-full min-h-[44px] rounded-full bg-slate-100/90 pl-10 pr-4 py-2 text-xs sm:text-sm text-[#0F2942] ring-1 ring-slate-200 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#FC8019]"
+                placeholder={lang === "ta" ? "மீன், இறால், சிக்கன் தேடுக..." : "Search fish, prawns, chicken..."}
+                className="w-full min-h-[42px] rounded-full bg-[#FAF8F5] pl-10 pr-4 py-2 text-xs sm:text-sm text-[#14283F] ring-1 ring-[#EAE4DC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#F36A21]"
               />
             </div>
           </div>
 
-          {/* Right: Language Switch, Get App, Rewards, Offers % & My Bills */}
+          {/* Right: Minimal High-Signal Controls (Language, Account, Cart) */}
           <div className="order-2 lg:order-3 flex items-center gap-1.5 sm:gap-2 shrink-0">
-            {!isInstalled && (
-              <button
-                type="button"
-                onClick={() => openInstallFor(env.os === "ios" ? "ios" : "android")}
-                aria-label="Download Mobile App for Android and iOS"
-                className="inline-flex min-h-[44px] items-center gap-1 rounded-full bg-emerald-50 px-2.5 sm:px-3 py-2 text-xs font-bold text-[#15803D] ring-1 ring-emerald-200 hover:bg-emerald-100 cursor-pointer"
-              >
-                <Download className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline xl:hidden">App</span>
-                <span className="hidden xl:inline">Get App</span>
-              </button>
-            )}
             <button
               type="button"
               onClick={toggleLanguage}
               aria-label="Switch Tamil or English language"
-              className="inline-flex min-h-[44px] items-center gap-1 rounded-full bg-slate-100 px-2.5 xl:px-3 py-2 text-xs font-bold text-[#0F2942] ring-1 ring-slate-200 hover:bg-slate-200 cursor-pointer"
+              className="inline-flex min-h-[42px] items-center gap-1 rounded-full bg-[#FAF8F5] px-2.5 py-1.5 text-xs font-bold text-[#14283F] ring-1 ring-[#EAE4DC] hover:bg-slate-100 cursor-pointer"
             >
-              <Languages className="h-3.5 w-3.5 text-[#FC8019]" />
+              <Languages className="h-3.5 w-3.5 text-[#F36A21]" />
               <span>{lang === "en" ? "தமிழ்" : "EN"}</span>
             </button>
             <button
               type="button"
-              onClick={() => setWalletModalOpen(true)}
-              aria-label={`${t.rewards} ₹120`}
-              title={`${t.rewards} ₹120`}
-              className="hidden sm:inline-flex min-h-[44px] items-center gap-1 rounded-full bg-emerald-50 px-2.5 xl:px-3 py-2 text-xs font-bold text-emerald-800 ring-1 ring-emerald-200 hover:bg-emerald-100 cursor-pointer"
-            >
-              <Gift className="h-3.5 w-3.5 text-emerald-600" />
-              <span className="hidden xl:inline">{t.rewards} ₹120</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setBulkModalOpen(true)}
-              aria-label={t.bulkOrders}
-              title={t.bulkOrders}
-              className="hidden 2xl:inline-flex min-h-[44px] items-center gap-1 rounded-full bg-slate-100 px-3 py-2 text-xs font-bold text-[#0F2942] ring-1 ring-slate-200 hover:bg-slate-200 cursor-pointer"
-            >
-              <ChefHat className="h-3.5 w-3.5 text-[#FC8019]" />
-              <span>{t.bulkOrders}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedShopId(null);
-                setBrowseAllMode(true);
-                setShopFilter("Active Offers");
-                setTimeout(() => {
-                  document.getElementById("promo-carousel")?.scrollIntoView({ behavior: "smooth" });
-                }, 60);
-              }}
-              aria-label={t.offers}
-              title={t.offers}
-              className="hidden sm:inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-orange-50 px-2.5 xl:px-3 py-2 text-xs font-bold text-[#C2410C] ring-1 ring-[#C2410C]/25 hover:bg-orange-100 cursor-pointer"
-            >
-              <Tag className="h-3.5 w-3.5" />
-              <span className="hidden xl:inline">{t.offers}</span>
-            </button>
-            <button
-              type="button"
               onClick={() => setCustomerAccountModalOpen(true)}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-slate-100 px-3 py-2 text-xs font-bold text-[#0F2942] ring-1 ring-slate-200 hover:bg-slate-200 cursor-pointer"
+              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-full bg-[#FAF8F5] px-3 py-1.5 text-xs font-bold text-[#14283F] ring-1 ring-[#EAE4DC] hover:bg-slate-100 cursor-pointer"
             >
-              <UserCheck className="h-3.5 w-3.5 text-[#16A34A]" />
-              <span className="truncate max-w-[92px]">
+              <UserCheck className="h-3.5 w-3.5 text-[#16865B]" />
+              <span className="hidden sm:inline truncate max-w-[84px]">
                 {verifiedCustomer?.signedIn
                   ? verifiedCustomer.name || "Account"
-                  : "Sign In"}
+                  : "Account"}
               </span>
             </button>
             <button
               type="button"
-              onClick={() => setBillsOpen(true)}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-[#0F2942] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#163a5c] cursor-pointer"
+              onClick={() => {
+                if (cart.length > 0) {
+                  setCartOpen(true);
+                } else {
+                  setBillsOpen(true);
+                }
+              }}
+              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-full bg-[#14283F] px-3.5 py-1.5 text-xs font-extrabold text-white hover:bg-[#1e3a5c] cursor-pointer"
             >
-              <FileText className="h-3.5 w-3.5 text-[#FC8019]" />
-              <span>{t.myBills}</span>
-              {orders.length > 0 && (
-                <span className="rounded-full bg-[#C2410C] px-1.5 text-[10px] text-white">
-                  {orders.length}
+              <ShoppingBag className="h-4 w-4 text-[#F36A21]" />
+              <span>{cart.length > 0 ? `₹${cartSubtotal}` : "Cart"}</span>
+              {cart.length > 0 && (
+                <span className="rounded-full bg-[#F36A21] px-1.5 text-[10px] font-extrabold text-white">
+                  {cart.length}
                 </span>
               )}
             </button>
@@ -979,8 +961,8 @@ export function MarketplaceApp({
         </div>
       </header>
 
-      <main className="flex-1 mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 space-y-8">
-        {/* NEW 9-CATEGORY PHOTOGRAPHIC SELECTION HUB (Shown on main homepage before picking a shop) */}
+      <main className="flex-1 mx-auto w-full max-w-7xl px-4 py-5 sm:px-6 space-y-7">
+        {/* SWIGGY-STYLE ACTIVE CATEGORY CHIPS (Only active categories on first screen) */}
         {!activeShop && (
           <CategoryHubSection
             lang={lang}
@@ -992,8 +974,8 @@ export function MarketplaceApp({
           />
         )}
 
-        {/* LOCATION PERMISSION BANNER (ASK ONCE, NON-BLOCKING) + INLINE AREA PICKER / BLOCKED HELP */}
-        {(!locationPrompted || showAreaSearchBox || locationBlockedState) && (
+        {/* LOCATION PROMPT — Shown ONLY when user has NOT already set a location, or explicitly asked/blocked */}
+        {((!locationPrompted && !location.label) || showAreaSearchBox || Boolean(locationBlockedState)) && (
           <section
             aria-label="Customer Delivery Location Prompt"
             className="rounded-3xl bg-white p-4 sm:p-5 ring-1 ring-slate-200 shadow-xs space-y-3"
@@ -1142,6 +1124,337 @@ export function MarketplaceApp({
               </div>
             )}
           </section>
+        )}
+
+        {/* HOME: SWIGGY-STYLE TODAY'S FRESH CATCH (Quick Add Cards) + POPULAR NEAR YOU + OFFERS */}
+        {!activeShop && search.trim().length === 0 && !browseAllMode && (
+          <div className="space-y-8">
+            {/* 🔥 Today's Fresh Catch — Quick Add Directly from Product Cards */}
+            <section aria-label="Today's Fresh Catch" className="space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h2 className="font-display text-lg sm:text-xl font-extrabold text-[#14283F] flex items-center gap-1.5">
+                    <Flame className="h-5 w-5 text-[#F36A21]" />
+                    {lang === "ta" ? "இன்றைய புதிய பிடிப்பு" : "Today's Fresh Catch"}
+                  </h2>
+                  <p className="text-xs text-slate-600">
+                    {lang === "ta"
+                      ? "எடை & வெட்டும் வகையைத் தேர்வு செய்து உடனே சேர்க்கவும்."
+                      : "Pick weight & cut, then tap ADD — see cleaned weight before checkout."}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBrowseAllMode(true);
+                    setTimeout(() => document.getElementById("shops-grid")?.scrollIntoView({ behavior: "smooth" }), 50);
+                  }}
+                  className="text-xs font-extrabold text-[#F36A21] hover:underline shrink-0 cursor-pointer"
+                >
+                  {lang === "ta" ? "அனைத்துக் கடைகள் →" : "All Shops →"}
+                </button>
+              </div>
+
+              {todaysCatchProducts.length === 0 ? (
+                <div className="rounded-2xl bg-white p-6 text-center ring-1 ring-[#EAE4DC] text-xs text-slate-600">
+                  {lang === "ta"
+                    ? "தற்போது புதிய பொருட்கள் பதிவேற்றப்படுகின்றன."
+                    : "Fresh catches are updating — browse all partner shops below."}
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+                  {todaysCatchProducts.map((product) => {
+                    const shop = shops.find((s) => s.id === product.shopId);
+                    const avail = shop ? computeShopAvailability(shop, new Date(nowMs)) : null;
+                    const shopClosed = Boolean(avail && !avail.isOpen);
+                    const allowClosedPre =
+                      shop?.allowTomorrowPreorder !== false &&
+                      shop?.allowPreorderWhenClosed !== false;
+                    const packs = getProductEnabledPacks(product);
+                    const front = getProductDisplayPrice(product);
+                    const selectedGrams = quickWeights[product.id] ?? packs[0]?.grams ?? 500;
+                    const cutStyle = getCut(product);
+                    const inCart = getCartEntry(product.id, cutStyle);
+                    const estNet =
+                      product.cleanedYieldPct && product.cleanedYieldPct > 0
+                        ? Math.round((selectedGrams * product.cleanedYieldPct) / 100)
+                        : estimateNetYield(cutStyle, selectedGrams).netGrams;
+                    const unitLineTotal = computePackLineTotal(product, selectedGrams);
+                    const deliveryText =
+                      shop?.deliveryEnabled !== false
+                        ? `Delivery ₹${Math.max(0, Number(shop?.deliveryBaseFee || 0))}`
+                        : "Pickup only";
+
+                    return (
+                      <div
+                        key={product.id}
+                        className="overflow-hidden rounded-2xl bg-white ring-1 ring-[#EAE4DC] shadow-xs hover:shadow-md transition-shadow flex flex-col justify-between"
+                      >
+                        <div>
+                          <Link href={`/product/${encodeURIComponent(product.id)}`} className="block">
+                            <div className="relative aspect-[16/10] w-full overflow-hidden bg-[#FAF8F5]">
+                              <Image
+                                src={product.imageUrl || "/images/seer-fish.webp"}
+                                alt={product.name}
+                                fill
+                                sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 280px"
+                                className={`object-cover ${shopClosed ? "grayscale opacity-65" : ""}`}
+                              />
+                              <span
+                                className={`absolute top-2 left-2 rounded-full px-2 py-0.5 text-[10px] font-extrabold shadow-xs ${
+                                  shopClosed
+                                    ? "bg-[#14283F]/90 text-amber-200"
+                                    : "bg-[#16865B] text-white"
+                                }`}
+                              >
+                                {shopClosed ? "Currently closed" : "Open now"}
+                              </span>
+                            </div>
+                          </Link>
+
+                          <div className="p-2.5 sm:p-3 space-y-1.5">
+                            <Link href={`/product/${encodeURIComponent(product.id)}`} className="block">
+                              <h3 className="font-display text-xs sm:text-sm font-extrabold text-[#14283F] line-clamp-1">
+                                {product.name}
+                              </h3>
+                              <p className="text-[11px] font-semibold text-[#16865B] line-clamp-1">
+                                {product.tamilName}
+                              </p>
+                            </Link>
+                            <p className="text-[10px] text-slate-600 line-clamp-1">
+                              {shop?.name} • {deliveryText}
+                            </p>
+                            <p className="font-mono text-xs sm:text-sm font-extrabold text-[#14283F]">
+                              ₹{front.price}/{lang === "ta" ? front.unitTa : front.unitEn}
+                            </p>
+
+                            {/* Inline Weight & Cut Selectors */}
+                            <div className="grid grid-cols-1 gap-1 pt-0.5">
+                              {packs.length > 0 && (
+                                <select
+                                  aria-label={`Weight for ${product.name}`}
+                                  value={selectedGrams}
+                                  onChange={(e) =>
+                                    setQuickWeights((prev) => ({
+                                      ...prev,
+                                      [product.id]: Number(e.target.value),
+                                    }))
+                                  }
+                                  className="w-full min-h-[36px] rounded-xl bg-[#FAF8F5] px-2 text-[11px] font-bold text-[#14283F] ring-1 ring-slate-200"
+                                >
+                                  {packs.map((pk) => (
+                                    <option key={pk.grams} value={pk.grams}>
+                                      {pk.label} — ₹{pk.price}
+                                    </option>
+                                  ))}
+                                </select>
+                              )}
+                              {product.cutOptions.length > 0 && (
+                                <select
+                                  aria-label={`Cut style for ${product.name}`}
+                                  value={cutStyle}
+                                  onChange={(e) =>
+                                    setSelectedCuts((prev) => ({
+                                      ...prev,
+                                      [product.id]: e.target.value,
+                                    }))
+                                  }
+                                  className="w-full min-h-[36px] rounded-xl bg-[#FAF8F5] px-2 text-[11px] font-semibold text-[#14283F] ring-1 ring-slate-200"
+                                >
+                                  {product.cutOptions.map((c) => (
+                                    <option key={c} value={c}>
+                                      {c}
+                                    </option>
+                                  ))}
+                                </select>
+                              )}
+                            </div>
+
+                            <p className="text-[10px] font-semibold text-teal-800 leading-tight">
+                              {selectedGrams}g whole → ~{estNet}g cleaned
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="px-2.5 pb-2.5 sm:px-3 sm:pb-3 space-y-1.5">
+                          {shopClosed && !allowClosedPre ? (
+                            <div className="space-y-1">
+                              <button
+                                type="button"
+                                disabled
+                                className="w-full min-h-[40px] rounded-xl bg-slate-200 text-[11px] font-extrabold text-slate-600 cursor-not-allowed"
+                              >
+                                Currently Closed
+                              </button>
+                              {firstOpenShop && firstOpenShop.id !== shop?.id && (
+                                <Link
+                                  href={`/shop/${encodeURIComponent(firstOpenShop.slug)}`}
+                                  className="block text-center text-[10px] font-extrabold text-[#F36A21] hover:underline"
+                                >
+                                  Open: {firstOpenShop.name} →
+                                </Link>
+                              )}
+                            </div>
+                          ) : inCart ? (
+                            <div className="flex min-h-[40px] items-center justify-between rounded-xl bg-[#16865B] px-1 text-white">
+                              <button
+                                type="button"
+                                aria-label={`Decrease ${product.name}`}
+                                onClick={() =>
+                                  inCart.weightGrams <= 250
+                                    ? removeCartItem(product.id, cutStyle)
+                                    : updateCartWeight(product.id, cutStyle, inCart.weightGrams - 250)
+                                }
+                                className="min-h-[38px] min-w-[36px] flex items-center justify-center cursor-pointer"
+                              >
+                                <Minus className="h-3.5 w-3.5" />
+                              </button>
+                              <span className="font-mono text-xs font-extrabold">
+                                {inCart.weightGrams >= 1000
+                                  ? `${inCart.weightGrams / 1000}kg`
+                                  : `${inCart.weightGrams}g`}
+                              </span>
+                              <button
+                                type="button"
+                                aria-label={`Increase ${product.name}`}
+                                onClick={() =>
+                                  updateCartWeight(product.id, cutStyle, inCart.weightGrams + 250)
+                                }
+                                className="min-h-[38px] min-w-[36px] flex items-center justify-center cursor-pointer"
+                              >
+                                <Plus className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => addOrSetCartItem(product, selectedGrams)}
+                              className="w-full min-h-[40px] rounded-xl bg-[#F36A21] text-xs font-extrabold text-white hover:bg-[#D95614] cursor-pointer"
+                            >
+                              {shopClosed ? `PRE-BOOK • ₹${unitLineTotal}` : `ADD • ₹${unitLineTotal}`}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+
+            {/* ⭐ Popular Near You */}
+            {openShopsSorted.length > 0 && (
+              <section aria-label="Popular shops near you" className="space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="font-display text-lg sm:text-xl font-extrabold text-[#14283F] flex items-center gap-1.5">
+                    <Star className="h-5 w-5 text-[#F36A21] fill-[#F36A21]" />
+                    {lang === "ta" ? "அருகிலுள்ள பிரபல கடைகள்" : "Popular Near You"}
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() => setBillsOpen(true)}
+                    className="inline-flex items-center gap-1 text-xs font-extrabold text-[#14283F] hover:underline cursor-pointer"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5 text-[#16865B]" />
+                    {lang === "ta" ? "மீண்டும் ஆர்டர் / பில்கள்" : "My Bills & Reorder"}
+                  </button>
+                </div>
+                <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+                  {openShopsSorted.slice(0, 6).map(({ shop, avail }) => (
+                    <Link
+                      key={shop.id}
+                      href={`/shop/${encodeURIComponent(shop.slug)}`}
+                      className="rounded-2xl bg-white p-3.5 ring-1 ring-[#EAE4DC] shadow-xs hover:shadow-md flex items-center gap-3.5 transition"
+                    >
+                      <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-xl bg-[#FAF8F5]">
+                        <Image
+                          src={shop.coverImage || "/images/seer-fish.webp"}
+                          alt={shop.name}
+                          fill
+                          sizes="64px"
+                          className={`object-cover ${!avail.isOpen ? "grayscale opacity-65" : ""}`}
+                        />
+                      </div>
+                      <div className="min-w-0 flex-1 space-y-0.5">
+                        <p className="font-display text-sm font-extrabold text-[#14283F] truncate">
+                          {shop.name}
+                        </p>
+                        <p className="text-[11px] text-slate-600 truncate">
+                          {shop.area || "Coimbatore"} •{" "}
+                          {shop.deliveryEnabled !== false
+                            ? `Delivery ₹${Math.max(0, Number(shop.deliveryBaseFee || 0))}`
+                            : "Pickup only"}
+                        </p>
+                        <span
+                          className={`inline-flex items-center gap-1 text-[10px] font-extrabold ${
+                            avail.isOpen ? "text-[#16865B]" : "text-amber-800"
+                          }`}
+                        >
+                          <span
+                            className={`h-1.5 w-1.5 rounded-full ${
+                              avail.isOpen ? "bg-[#16865B]" : "bg-amber-600"
+                            }`}
+                          />
+                          {avail.isOpen
+                            ? "Open • Slots available"
+                            : `Currently closed · ${avail.nextOpenLabel}`}
+                        </span>
+                      </div>
+                    </Link>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {/* 🎁 Today's Offers & Delivery Slots Strip */}
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setBrowseAllMode(true);
+                  setShopFilter("Active Offers");
+                  setTimeout(() => document.getElementById("promo-carousel")?.scrollIntoView({ behavior: "smooth" }), 60);
+                }}
+                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-full bg-orange-50 px-4 text-xs font-extrabold text-[#F36A21] ring-1 ring-orange-200 hover:bg-orange-100 cursor-pointer"
+              >
+                <Tag className="h-3.5 w-3.5" /> Today&apos;s Offers
+              </button>
+              <button
+                type="button"
+                onClick={() => setBulkModalOpen(true)}
+                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-full bg-white px-4 text-xs font-extrabold text-[#14283F] ring-1 ring-[#EAE4DC] hover:bg-slate-50 cursor-pointer"
+              >
+                <ChefHat className="h-3.5 w-3.5 text-[#F36A21]" /> Catering / Bulk (5kg+)
+              </button>
+              <button
+                type="button"
+                onClick={() => setWalletModalOpen(true)}
+                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-full bg-emerald-50 px-4 text-xs font-extrabold text-[#16865B] ring-1 ring-emerald-200 hover:bg-emerald-100 cursor-pointer"
+              >
+                <Gift className="h-3.5 w-3.5" /> Referral Rewards
+              </button>
+              <Link
+                href="/track/search"
+                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-full bg-white px-4 text-xs font-extrabold text-[#14283F] ring-1 ring-[#EAE4DC] hover:bg-slate-50"
+              >
+                <Clock className="h-3.5 w-3.5 text-[#16865B]" /> Track Order
+              </Link>
+              <Link
+                href="/refund-policy"
+                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-full bg-white px-4 text-xs font-bold text-slate-700 ring-1 ring-[#EAE4DC] hover:bg-slate-50"
+              >
+                <ShieldCheck className="h-3.5 w-3.5 text-[#16865B]" /> Refund &amp; Freshness Guarantee
+              </Link>
+            </div>
+
+            {/* Subtle Coming Soon Strip (Moved BELOW shopping content) */}
+            <ComingSoonCategoriesStrip
+              lang={lang}
+              categories={initialCategories}
+              shops={shops}
+              products={products}
+            />
+          </div>
         )}
 
         {/* B. TOP PROMOTIONAL OFFER CAROUSEL TILES (Shown only after clicking into a shop, searching, or Offers) */}
@@ -2371,10 +2684,10 @@ export function MarketplaceApp({
       {/* F. FLOATING STICKY BOTTOM CART BAR */}
       {cart.length > 0 && (
         <div className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] md:bottom-4 inset-x-0 z-40 px-4 pointer-events-none">
-          <div className="mx-auto max-w-2xl pointer-events-auto rounded-2xl bg-[#15803D] px-4 py-2.5 text-white shadow-2xl flex items-center justify-between gap-4">
+          <div className="mx-auto max-w-2xl pointer-events-auto rounded-2xl bg-[#16865B] px-4 py-2.5 text-white shadow-2xl flex items-center justify-between gap-4">
             <div>
               <p className="text-sm font-extrabold">
-                {cart.length} {cart.length === 1 ? "Item" : "Items"} | Est. ₹{cartSubtotal}
+                {cart.length} {cart.length === 1 ? "Item" : "Items"} • ₹{cartSubtotal}
               </p>
               <p className="text-[11px] text-emerald-100">
                 {cartSavings > 0
@@ -2399,10 +2712,10 @@ export function MarketplaceApp({
                 }
                 setCartOpen(true);
               }}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-xs font-extrabold text-[#0F2942] shadow hover:bg-slate-50 cursor-pointer shrink-0"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-xs font-extrabold text-[#14283F] shadow hover:bg-slate-50 cursor-pointer shrink-0"
             >
-              <ShoppingBag className="h-3.5 w-3.5 text-[#FC8019]" />
-              {t.viewCartBill}
+              <ShoppingBag className="h-3.5 w-3.5 text-[#F36A21]" />
+              View Cart • ₹{cartSubtotal}
             </button>
           </div>
         </div>

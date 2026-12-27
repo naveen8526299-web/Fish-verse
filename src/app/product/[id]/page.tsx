@@ -13,6 +13,7 @@ import {
   isShopPubliclyIndexable,
 } from "@/lib/seo-config";
 import { getProductDisplayPrice, getProductEnabledPacks } from "@/lib/cart-utils";
+import { computeShopAvailability } from "@/lib/shop-availability";
 import { SeoPageViewTracker } from "@/components/seo/SeoPageViewTracker";
 import { ProductActionsClient } from "@/components/seo/ProductActionsClient";
 import { safeJsonLd } from "@/lib/security";
@@ -61,6 +62,17 @@ export default async function ProductSeoPage({
   const display = getProductDisplayPrice(product);
   const packs = getProductEnabledPacks(product);
   const shopReviews = state.reviews.filter((r) => r.shopId === shop.id);
+  const shopAvail = computeShopAvailability(shop, new Date());
+  const allowClosedPreorder =
+    shop.allowTomorrowPreorder !== false && shop.allowPreorderWhenClosed !== false;
+  const openAlt = !shopAvail.isOpen
+    ? state.shops.find(
+        (s) =>
+          s.id !== shop.id &&
+          isShopPubliclyIndexable(s) &&
+          computeShopAvailability(s, new Date()).isOpen
+      )
+    : undefined;
   const productLd = buildProductJsonLd(product, shop);
   const breadcrumbLd = buildBreadcrumbJsonLd([
     { name: "Home", url: `${LIVE_SITE_URL}/` },
@@ -69,7 +81,7 @@ export default async function ProductSeoPage({
   ]);
 
   return (
-    <main className="min-h-screen bg-[#F8FAFC] text-[#0F2942] pb-16">
+    <main className="min-h-screen bg-[#FAF8F5] text-[#14283F] pb-16">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: safeJsonLd(productLd) }}
@@ -87,68 +99,59 @@ export default async function ProductSeoPage({
         price={display.price}
         shopName={shop.name}
       />
-      <div className="mx-auto max-w-4xl px-4 py-6 sm:px-6 space-y-6">
+      <div className="mx-auto max-w-4xl px-4 py-4 sm:py-6 sm:px-6 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <Link
             href={`/shop/${encodeURIComponent(shop.slug)}`}
-            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-2xl bg-white px-4 text-sm font-extrabold text-[#0F2942] ring-1 ring-slate-200 hover:bg-slate-50"
+            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-2xl bg-white px-4 text-sm font-extrabold text-[#14283F] ring-1 ring-slate-200 hover:bg-slate-50"
           >
-            <ArrowLeft className="h-4 w-4" /> Back to {shop.name}
+            <ArrowLeft className="h-4 w-4" /> {shop.name}
           </Link>
-          <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-extrabold text-[#0F2942]">
+          <span className="rounded-full bg-white px-3 py-1 text-xs font-extrabold text-[#14283F] ring-1 ring-slate-200">
             {catMeta.emoji} {catMeta.labelEn}
           </span>
         </div>
 
-        <article className="grid gap-6 md:grid-cols-2 rounded-3xl bg-white p-5 sm:p-7 ring-1 ring-slate-200 shadow-sm">
-          <div className="relative h-64 sm:h-80 w-full overflow-hidden rounded-2xl bg-slate-100">
+        <article className="grid gap-4 sm:gap-6 md:grid-cols-[290px_1fr] rounded-3xl bg-white p-4 sm:p-6 ring-1 ring-[#EAE4DC] shadow-sm">
+          <div className="relative h-48 sm:h-64 md:h-[270px] w-full overflow-hidden rounded-2xl bg-[#FAF8F5]">
             <Image
               src={product.imageUrl || "/images/seer-fish.webp"}
               alt={`${product.name} (${product.tamilName})`}
               fill
               priority
-              sizes="(max-width: 768px) 100vw, 420px"
-              className="object-cover"
+              sizes="(max-width: 768px) 100vw, 290px"
+              className={`object-cover ${!product.inStock || !shopAvail.isOpen ? "grayscale opacity-75" : ""}`}
             />
           </div>
 
-          <div className="space-y-4">
+          <div className="space-y-3">
             <div>
-              <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-[#031628]">
+              <h1 className="font-display text-xl sm:text-2xl font-extrabold text-[#14283F] leading-tight">
                 {product.name}
               </h1>
-              <p className="text-lg font-bold text-[#0F766E]">{product.tamilName}</p>
+              <p className="text-base font-bold text-[#16865B]">{product.tamilName}</p>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <span className="font-mono text-2xl font-extrabold text-[#0F2942]">
+              <span className="font-mono text-2xl font-extrabold text-[#14283F]">
                 ₹{display.price} / {display.unitEn}
               </span>
               <span
-                className={`rounded-full px-3 py-1 text-xs font-extrabold ${
-                  product.inStock
-                    ? "bg-emerald-100 text-emerald-900"
-                    : "bg-rose-100 text-rose-900"
+                className={`rounded-full px-3 py-0.5 text-xs font-extrabold ${
+                  !product.inStock
+                    ? "bg-rose-100 text-rose-900"
+                    : !shopAvail.isOpen
+                    ? "bg-amber-100 text-amber-950"
+                    : "bg-emerald-100 text-[#16865B]"
                 }`}
               >
-                {product.inStock ? "In Stock" : "Sold Out"}
+                {!product.inStock
+                  ? "Sold Out"
+                  : !shopAvail.isOpen
+                  ? "Currently Closed"
+                  : "Open • In Stock"}
               </span>
             </div>
-
-            <div className="flex flex-wrap gap-2">
-              {packs.map((pk) => (
-                <span
-                  key={pk.grams}
-                  className="rounded-xl bg-slate-100 px-3 py-1.5 font-mono text-xs font-extrabold text-[#0F2942]"
-                >
-                  {pk.label}: ₹{pk.price}
-                </span>
-              ))}
-            </div>
-
-            <p className="text-sm text-slate-700 leading-relaxed">
-              {product.description || "Freshly cleaned and custom-cut to order."}
-            </p>
 
             <ProductActionsClient
               productId={product.id}
@@ -158,9 +161,18 @@ export default async function ProductSeoPage({
               shopSlug={shop.slug}
               shopName={shop.name}
               inStock={product.inStock}
+              shopIsOpen={shopAvail.isOpen}
+              nextOpenLabel={shopAvail.nextOpenLabel}
+              allowClosedPreorder={allowClosedPreorder}
+              openAlternativeShop={openAlt ? { slug: openAlt.slug, name: openAlt.name } : null}
+              cleanedYieldPct={product.cleanedYieldPct}
               packs={packs}
               cutOptions={product.cutOptions}
             />
+
+            <p className="text-xs text-slate-600 leading-relaxed pt-1">
+              {product.description || "Freshly cleaned and custom-cut to order."}
+            </p>
 
             <div className="rounded-2xl bg-sky-50/80 p-3.5 ring-1 ring-sky-200 text-xs text-sky-950 space-y-1">
               <p className="font-extrabold">Freshness, Storage &amp; Handling</p>
