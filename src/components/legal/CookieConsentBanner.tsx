@@ -94,7 +94,11 @@ export function CookieConsentBanner() {
                   : "Privacy & Cookie Choices"}
               </h2>
               <p className="text-[11px] sm:text-xs text-slate-600 mt-0.5 leading-snug">
-                {lang === "ta"
+                {manageOpen
+                  ? lang === "ta"
+                    ? "கீழே உள்ள விருப்பக் குக்கீகளைத் தேர்வு செய்யவும்."
+                    : "Choose which optional cookies you allow below."
+                  : lang === "ta"
                   ? "அத்தியாவசிய குக்கீகள் மட்டுமே ON. மற்றவை உங்கள் விருப்பப்படி."
                   : "Only necessary cookies are ON. Others stay OFF until you choose."}{" "}
                 <Link href="/cookies" className="font-bold text-[#031628] underline">

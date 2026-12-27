@@ -56,7 +56,7 @@ export function AppBackBar({
         </button>
 
         {(title || subtitle) && (
-          <div className="min-w-0 flex-1">
+          <div className="hidden sm:block min-w-0 flex-1">
             {title && (
               <p
                 className={`truncate font-display text-sm sm:text-base font-extrabold leading-[1.45] ${
