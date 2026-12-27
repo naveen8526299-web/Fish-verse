@@ -13,6 +13,7 @@ import {
   X,
 } from "lucide-react";
 import {
+  ALL_ITEM_CATEGORIES,
   ITEM_CATEGORY_META,
   type FishLibraryItem,
   type ItemCategory,
@@ -511,8 +512,8 @@ export function OwnerAddItemModal({
                 <label className="block text-base font-extrabold text-[#0F2942] mb-1.5">
                   {lang === "ta" ? "பிரிவைத் தேர்ந்தெடுக்கவும் *" : "Item Category *"}
                 </label>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                  {(["fish", "chicken", "mutton", "eggs_marinades"] as const).map((cat) => {
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  {ALL_ITEM_CATEGORIES.map((cat) => {
                     const meta = ITEM_CATEGORY_META[cat];
                     return (
                       <button
@@ -521,7 +522,11 @@ export function OwnerAddItemModal({
                         onClick={() => {
                           setItemCategory(cat);
                           setCutText(meta.defaultCuts.join(", "));
-                          if (cat === "chicken") setSkinOption("skinless");
+                          if (!previewUrl || previewUrl.startsWith("/images/")) {
+                            setImageUrl(meta.imageUrl);
+                            setPreviewUrl(meta.imageUrl);
+                          }
+                          if (cat === "chicken" || cat === "duck" || cat === "turkey") setSkinOption("skinless");
                           else setSkinOption("not_applicable");
                           if (cat === "eggs_marinades") {
                             setPackDraft((prev) => ({
@@ -535,18 +540,23 @@ export function OwnerAddItemModal({
                             }));
                           }
                         }}
-                        className={`min-h-[50px] rounded-2xl px-2 py-2 text-xs font-extrabold flex items-center justify-center gap-1 cursor-pointer ${
+                        className={`min-h-[48px] rounded-2xl px-2 py-2 text-xs font-extrabold flex items-center justify-center gap-1 cursor-pointer ${
                           itemCategory === cat
                             ? "bg-[#0F2942] text-white"
                             : "bg-slate-100 text-[#0F2942] ring-1 ring-slate-300"
                         }`}
                       >
                         <span>{meta.emoji}</span>
-                        <span>{lang === "ta" ? meta.labelTa : meta.labelEn.split(" ")[0]}</span>
+                        <span className="truncate">{lang === "ta" ? meta.labelTa : meta.labelEn}</span>
                       </button>
                     );
                   })}
                 </div>
+                {ITEM_CATEGORY_META[itemCategory].requiresComplianceApproval && (
+                  <p className="mt-2 rounded-xl bg-amber-50 p-2.5 text-xs font-bold text-amber-950 ring-1 ring-amber-300">
+                    Note: {ITEM_CATEGORY_META[itemCategory].labelEn} is a regulated category. Listings require Admin legal &amp; FSSAI approval before appearing publicly.
+                  </p>
+                )}
               </div>
 
               {itemCategory === "chicken" && (

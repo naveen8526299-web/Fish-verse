@@ -68,6 +68,7 @@ import type {
   WholesaleProfitBatch,
 } from "@/lib/marketplace-types";
 import {
+  ALL_ITEM_CATEGORIES,
   extractIndian10Digits,
   ITEM_CATEGORY_META,
   LIVE_SITE_URL,
@@ -98,6 +99,7 @@ import {
   OwnerLiveStockAndRateCardPanel,
 } from "./OwnerAnalyticsAndStockPanels";
 import { OwnerSeoPanel } from "./OwnerSeoPanel";
+import { OwnerAdsPanel } from "./OwnerAdsPanel";
 import { hasValidCoords } from "@/lib/marketplace-types";
 import {
   OwnerPaymentSettingsTab,
@@ -158,7 +160,7 @@ type OrdersSubTab =
   | "delivery"
   | "profit"
   | "leads";
-type ShopSubTab = "location" | "hours" | "slots" | "payments" | "team" | "offers" | "poster" | "messaging" | "seo";
+type ShopSubTab = "location" | "hours" | "slots" | "payments" | "team" | "offers" | "poster" | "messaging" | "seo" | "ads";
 type PosterTemplate = "ocean_blue" | "coral_flash" | "golden_feast";
 
 const POSTER_THEMES: Record<
@@ -210,6 +212,11 @@ export function OwnerPortalClient() {
   const [authCareWhatsapp, setAuthCareWhatsapp] = useState("");
   const [authCareHours, setAuthCareHours] = useState("6:30 AM – 8:30 PM IST");
   const [authSameCarePhone, setAuthSameCarePhone] = useState(true);
+  const [authShopCategories, setAuthShopCategories] = useState<ItemCategory[]>(["fish"]);
+  const [authDeliveryRadius, setAuthDeliveryRadius] = useState("10");
+  const [authDeliveryEnabled, setAuthDeliveryEnabled] = useState(true);
+  const [authAllowPickup, setAuthAllowPickup] = useState(true);
+  const [authFssai, setAuthFssai] = useState("");
   const [authLocation, setAuthLocation] = useState<ShopLocationValue>({
     lat: null,
     lng: null,
@@ -577,6 +584,11 @@ export function OwnerPortalClient() {
                 lng: authLocation.lng,
                 locationConfirmed: authLocation.locationConfirmed,
                 mapsUrl: authLocation.mapsUrl.trim(),
+                shopCategories: authShopCategories,
+                deliveryRadiusKm: Number(authDeliveryRadius) || 10,
+                deliveryEnabled: authDeliveryEnabled,
+                allowPickup: authAllowPickup,
+                fssaiNumber: authFssai.trim(),
               }
         ),
       });
@@ -717,9 +729,88 @@ export function OwnerPortalClient() {
                     required
                     value={authShopName}
                     onChange={(e) => setAuthShopName(e.target.value)}
-                    placeholder="Fish Shop Name"
+                    placeholder={lang === "ta" ? "கடையின் பெயர்" : "Shop Name"}
                     className="w-full min-h-[48px] rounded-xl bg-slate-50 px-3.5 py-2.5 text-base text-[#0F2942] ring-1 ring-slate-200"
                   />
+                  {/* Multi-Category Selection during Shop Onboarding */}
+                  <div className="rounded-xl bg-slate-50 p-3 ring-1 ring-slate-200 space-y-2">
+                    <p className="text-xs font-extrabold text-[#0F2942]">
+                      {lang === "ta"
+                        ? "உங்கள் கடை விற்கும் பிரிவுகள் (பலவற்றை தேர்வு செய்யலாம்) *"
+                        : "What does your shop sell? (Select 1 or more) *"}
+                    </p>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {ALL_ITEM_CATEGORIES.map((cat) => {
+                        const meta = ITEM_CATEGORY_META[cat];
+                        const checked = authShopCategories.includes(cat);
+                        return (
+                          <button
+                            key={cat}
+                            type="button"
+                            onClick={() => {
+                              setAuthShopCategories((prev) =>
+                                prev.includes(cat)
+                                  ? prev.length > 1
+                                    ? prev.filter((x) => x !== cat)
+                                    : prev
+                                  : [...prev, cat]
+                              );
+                            }}
+                            className={`min-h-[40px] rounded-xl px-2 py-1.5 text-[11px] font-extrabold text-left flex items-center gap-1.5 cursor-pointer ${
+                              checked
+                                ? "bg-[#0F2942] text-white"
+                                : "bg-white text-[#0F2942] ring-1 ring-slate-300"
+                            }`}
+                          >
+                            <span>{meta.emoji}</span>
+                            <span className="truncate">{lang === "ta" ? meta.labelTa : meta.labelEn}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {authShopCategories.includes("pigeon") && (
+                      <p className="text-[11px] font-bold text-amber-800">
+                        Note: Pigeon listings require Admin legal &amp; FSSAI review before going live.
+                      </p>
+                    )}
+                    <div className="grid grid-cols-2 gap-2 pt-1 text-xs">
+                      <label className="flex items-center gap-1.5 font-bold text-[#0F2942]">
+                        <input
+                          type="checkbox"
+                          checked={authDeliveryEnabled}
+                          onChange={(e) => setAuthDeliveryEnabled(e.target.checked)}
+                          className="h-4 w-4 accent-emerald-600"
+                        />
+                        Delivery
+                      </label>
+                      <label className="flex items-center gap-1.5 font-bold text-[#0F2942]">
+                        <input
+                          type="checkbox"
+                          checked={authAllowPickup}
+                          onChange={(e) => setAuthAllowPickup(e.target.checked)}
+                          className="h-4 w-4 accent-emerald-600"
+                        />
+                        Self-Pickup
+                      </label>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <input
+                        type="number"
+                        min={1}
+                        max={50}
+                        value={authDeliveryRadius}
+                        onChange={(e) => setAuthDeliveryRadius(e.target.value)}
+                        placeholder="Delivery radius (km)"
+                        className="min-h-[42px] rounded-lg bg-white px-2.5 text-xs font-mono text-[#0F2942] ring-1 ring-slate-300"
+                      />
+                      <input
+                        value={authFssai}
+                        onChange={(e) => setAuthFssai(e.target.value)}
+                        placeholder="FSSAI No. (optional)"
+                        className="min-h-[42px] rounded-lg bg-white px-2.5 text-xs font-mono text-[#0F2942] ring-1 ring-slate-300"
+                      />
+                    </div>
+                  </div>
                   <div className="space-y-1.5 rounded-xl bg-emerald-50/70 p-2.5 ring-1 ring-emerald-200">
                     <input
                       required
@@ -1692,7 +1783,7 @@ export function OwnerPortalClient() {
               </div>
 
               <div className="flex flex-wrap gap-2">
-                {(["all", "fish", "chicken", "mutton", "eggs_marinades"] as const).map((cat) => (
+                {(["all", ...ALL_ITEM_CATEGORIES] as const).map((cat) => (
                   <button
                     key={cat}
                     type="button"
@@ -2636,6 +2727,7 @@ export function OwnerPortalClient() {
                   { id: "poster", label: "Offer Poster", icon: Sparkles },
                   { id: "messaging", label: "WhatsApp & SMS Ads", icon: Megaphone },
                   { id: "seo", label: "SEO & Google", icon: Search },
+                  { id: "ads", label: "Ads & QR Website", icon: Megaphone },
                 ] as const
               ).map((sub) => {
                 const Icon = sub.icon;
@@ -2709,6 +2801,8 @@ export function OwnerPortalClient() {
                 onShopUpdated={(next) => setShops(next)}
               />
             )}
+
+            {shopSub === "ads" && <OwnerAdsPanel shop={myShop} />}
 
             {shopSub === "team" && (
               <div className="space-y-6">

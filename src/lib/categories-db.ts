@@ -1,0 +1,497 @@
+import crypto from "node:crypto";
+import { ensureAdminSchema, getAdminSql } from "@/lib/admin-db";
+import type { ItemCategory } from "@/lib/marketplace-types";
+
+export interface MarketplaceCategoryRow {
+  slug: string;
+  item_category: ItemCategory;
+  name_en: string;
+  name_ta: string;
+  emoji: string;
+  tagline_en: string;
+  tagline_ta: string;
+  image_url: string;
+  accent_color: string;
+  subcategories: string[];
+  default_cuts: string[];
+  allowed_cities: string[];
+  sort_order: number;
+  enabled_global: boolean;
+  requires_compliance_approval: boolean;
+  compliance_note: string | null;
+}
+
+export interface ShopCategoryApprovalRow {
+  id: string;
+  shop_id: string;
+  item_category: ItemCategory;
+  status: "pending_review" | "approved" | "rejected";
+  compliance_doc_url: string | null;
+  compliance_note: string | null;
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+  created_at: string;
+}
+
+export interface ShopAdRow {
+  id: string;
+  shop_id: string;
+  shop_name: string;
+  title: string;
+  subtitle: string;
+  banner_image: string | null;
+  placement: "homepage_banner" | "featured_shop" | "sponsored_product" | "category_banner";
+  target_category: string | null;
+  target_product_id: string | null;
+  cta_label: string;
+  coupon_code: string | null;
+  price_inr: number;
+  status: "pending" | "active" | "paused" | "rejected" | "expired";
+  starts_at: string;
+  ends_at: string;
+  admin_note: string | null;
+  created_at: string;
+}
+
+export const DEFAULT_MARKETPLACE_CATEGORIES: MarketplaceCategoryRow[] = [
+  {
+    slug: "fish",
+    item_category: "fish",
+    name_en: "Fish & Seafood",
+    name_ta: "மீன் & கடல் உணவு",
+    emoji: "🐟",
+    tagline_en: "Freshwater fish, sea fish, prawns, crabs, lobsters, squid & shellfish",
+    tagline_ta: "ஆற்று மீன், கடல் மீன், இறால், நண்டு & கணவாய்",
+    image_url: "/images/seer-fish.webp",
+    accent_color: "#0284C7",
+    subcategories: ["Freshwater fish", "Seawater fish", "Prawns", "Crabs", "Lobsters", "Squid", "Shellfish"],
+    default_cuts: ["Whole fish", "Cleaned fish", "Head removed", "Curry cut", "Fry slices", "Fillet"],
+    allowed_cities: ["coimbatore"],
+    sort_order: 1,
+    enabled_global: true,
+    requires_compliance_approval: false,
+    compliance_note: null,
+  },
+  {
+    slug: "chicken",
+    item_category: "chicken",
+    name_en: "Chicken",
+    name_ta: "சிக்கன் & நாட்டுக்கோழி",
+    emoji: "🍗",
+    tagline_en: "Broiler, Naatu Kozhi, skinless, whole, breast, legs, wings & boneless",
+    tagline_ta: "பிராய்லர், நாட்டுக்கோழி, போன்லெஸ் & லெக் பீஸ்",
+    image_url: "/images/cat-chicken.webp",
+    accent_color: "#D97706",
+    subcategories: [
+      "Broiler chicken",
+      "Country chicken / Nattu Kozhi",
+      "Skinless chicken",
+      "Whole chicken",
+      "Chicken breast",
+      "Chicken legs",
+      "Wings",
+      "Curry cut",
+      "Boneless chicken",
+    ],
+    default_cuts: ["Whole chicken", "Curry cut", "Boneless", "Skinless", "Breast pieces", "Biryani cut", "Drumsticks"],
+    allowed_cities: ["coimbatore"],
+    sort_order: 2,
+    enabled_global: true,
+    requires_compliance_approval: false,
+    compliance_note: null,
+  },
+  {
+    slug: "mutton",
+    item_category: "mutton",
+    name_en: "Goat & Mutton",
+    name_ta: "ஆட்டுக்கறி / மட்டன்",
+    emoji: "🥩",
+    tagline_en: "Goat meat, mutton, boneless, chops, liver, brain & soup bones",
+    tagline_ta: "ஆட்டுக்கறி, போன்லெஸ், சாப்ஸ், ஈரல் & சூப் எலும்பு",
+    image_url: "/images/cat-mutton.webp",
+    accent_color: "#BE123C",
+    subcategories: ["Goat meat", "Mutton", "Boneless mutton", "Mutton chops", "Liver", "Brain", "Intestines"],
+    default_cuts: ["Bone-in", "Boneless", "Curry cut", "Chops", "Keema / Mince", "Soup bones / Nalli"],
+    allowed_cities: ["coimbatore"],
+    sort_order: 3,
+    enabled_global: true,
+    requires_compliance_approval: false,
+    compliance_note: null,
+  },
+  {
+    slug: "pork",
+    item_category: "pork",
+    name_en: "Pork",
+    name_ta: "பன்றி இறைச்சி",
+    emoji: "🥓",
+    tagline_en: "Fresh pork, boneless, pork ribs, pork chops & pork belly",
+    tagline_ta: "புதிய பன்றி இறைச்சி, போன்லெஸ், ரிப்ஸ் & சாப்ஸ்",
+    image_url: "/images/cat-pork.webp",
+    accent_color: "#9F1239",
+    subcategories: ["Fresh pork", "Boneless pork", "Pork ribs", "Pork chops", "Pork belly"],
+    default_cuts: ["Bone-in", "Boneless", "Belly", "Ribs", "Chops", "Curry cut"],
+    allowed_cities: ["coimbatore"],
+    sort_order: 4,
+    enabled_global: true,
+    requires_compliance_approval: false,
+    compliance_note: "FSSAI & chilled hygiene handling required.",
+  },
+  {
+    slug: "pigeon",
+    item_category: "pigeon",
+    name_en: "Pigeon",
+    name_ta: "புறா இறைச்சி",
+    emoji: "🕊️",
+    tagline_en: "Whole & cleaned pigeon — restricted until admin & legal approval",
+    tagline_ta: "சட்டப்பூர்வ அனுமதி பெற்ற கடைகளில் மட்டும்",
+    image_url: "/images/cat-pigeon.webp",
+    accent_color: "#475569",
+    subcategories: ["Whole pigeon", "Cleaned pigeon"],
+    default_cuts: ["Whole cleaned", "Curry cut"],
+    allowed_cities: ["coimbatore"],
+    sort_order: 5,
+    // Regulated category: strictly OFF by default until admin verifies & enables!
+    enabled_global: false,
+    requires_compliance_approval: true,
+    compliance_note:
+      "Restricted category: requires explicit administrator approval and local legal/FSSAI verification before enabling or listing.",
+  },
+  {
+    slug: "duck",
+    item_category: "duck",
+    name_en: "Duck",
+    name_ta: "வாத்து இறைச்சி",
+    emoji: "🦆",
+    tagline_en: "Whole farm duck & tender duck meat cuts",
+    tagline_ta: "முழு வாத்து & சுவையான வாத்து கறி துண்டுகள்",
+    image_url: "/images/cat-duck.webp",
+    accent_color: "#0F766E",
+    subcategories: ["Whole duck", "Duck meat cuts"],
+    default_cuts: ["Whole cleaned", "Curry cut", "Skin-on cuts", "Skinless cuts"],
+    allowed_cities: ["coimbatore"],
+    sort_order: 6,
+    enabled_global: true,
+    requires_compliance_approval: false,
+    compliance_note: null,
+  },
+  {
+    slug: "quail",
+    item_category: "quail",
+    name_en: "Quail (Kaadai)",
+    name_ta: "காடை இறைச்சி",
+    emoji: "🐦",
+    tagline_en: "Whole quail, cleaned quail & speckled quail eggs",
+    tagline_ta: "முழு காடை, சுத்தம் செய்த காடை & காடை முட்டை",
+    image_url: "/images/cat-quail.webp",
+    accent_color: "#7C3AED",
+    subcategories: ["Whole quail", "Cleaned quail", "Quail eggs"],
+    default_cuts: ["Whole cleaned", "Split fry cut", "Curry cut"],
+    allowed_cities: ["coimbatore"],
+    sort_order: 7,
+    enabled_global: true,
+    requires_compliance_approval: false,
+    compliance_note: null,
+  },
+  {
+    slug: "turkey",
+    item_category: "turkey",
+    name_en: "Turkey",
+    name_ta: "வான்கோழி இறைச்சி",
+    emoji: "🦃",
+    tagline_en: "Whole lean turkey & custom turkey meat cuts",
+    tagline_ta: "வான்கோழி முழுது & துண்டு கறி",
+    image_url: "/images/cat-turkey.webp",
+    accent_color: "#B45309",
+    subcategories: ["Whole turkey", "Turkey meat cuts"],
+    default_cuts: ["Curry cut", "Boneless breast", "Drumsticks", "Whole cleaned"],
+    allowed_cities: ["coimbatore"],
+    sort_order: 8,
+    enabled_global: true,
+    requires_compliance_approval: false,
+    compliance_note: null,
+  },
+  {
+    slug: "eggs",
+    item_category: "eggs_marinades",
+    name_en: "Eggs & More",
+    name_ta: "முட்டை & மசாலா",
+    emoji: "🥚",
+    tagline_en: "Country chicken eggs, regular eggs, duck eggs, quail eggs & marinades",
+    tagline_ta: "நாட்டுக்கோழி, வெள்ளை, வாத்து & காடை முட்டைகள்",
+    image_url: "/images/cat-eggs.webp",
+    accent_color: "#15803D",
+    subcategories: ["Country chicken eggs", "Regular chicken eggs", "Duck eggs", "Quail eggs", "Marinades"],
+    default_cuts: ["6 pcs", "12 pcs", "30 pcs", "Standard Pack", "Ready to Fry"],
+    allowed_cities: ["coimbatore"],
+    sort_order: 9,
+    enabled_global: true,
+    requires_compliance_approval: false,
+    compliance_note: null,
+  },
+];
+
+let catsInitialized = false;
+let catsPromise: Promise<void> | null = null;
+
+export async function ensureCategoriesAndAdsSchema(): Promise<void> {
+  if (catsInitialized) return;
+  if (catsPromise) return catsPromise;
+
+  catsPromise = (async () => {
+    const sql = getAdminSql();
+    try {
+      const probe = await sql`
+        SELECT
+          (to_regclass('public.shop_advertisements') IS NOT NULL) AS has_ads,
+          (to_regclass('public.shop_category_approvals') IS NOT NULL) AS has_appr,
+          (SELECT COUNT(*)::int FROM marketplace_categories) AS cat_cnt
+      `;
+      const r = probe[0] as { has_ads?: boolean; has_appr?: boolean; cat_cnt?: number } | undefined;
+      if (r?.has_ads && r?.has_appr && Number(r.cat_cnt || 0) >= DEFAULT_MARKETPLACE_CATEGORIES.length) {
+        catsInitialized = true;
+        return;
+      }
+    } catch {
+      // Fresh DB — run DDL below
+    }
+
+    await ensureAdminSchema();
+    await sql`
+      CREATE TABLE IF NOT EXISTS marketplace_categories (
+        slug TEXT PRIMARY KEY,
+        item_category TEXT NOT NULL UNIQUE,
+        name_en TEXT NOT NULL,
+        name_ta TEXT NOT NULL,
+        emoji TEXT NOT NULL DEFAULT '🍽️',
+        tagline_en TEXT NOT NULL DEFAULT '',
+        tagline_ta TEXT NOT NULL DEFAULT '',
+        image_url TEXT NOT NULL,
+        accent_color TEXT NOT NULL DEFAULT '#0EA5E9',
+        subcategories_json JSONB NOT NULL DEFAULT '[]'::jsonb,
+        default_cuts_json JSONB NOT NULL DEFAULT '[]'::jsonb,
+        allowed_cities_json JSONB NOT NULL DEFAULT '["coimbatore"]'::jsonb,
+        sort_order INT NOT NULL DEFAULT 100,
+        enabled_global BOOLEAN NOT NULL DEFAULT TRUE,
+        requires_compliance_approval BOOLEAN NOT NULL DEFAULT FALSE,
+        compliance_note TEXT,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_by TEXT
+      )
+    `;
+
+    const seedRows = DEFAULT_MARKETPLACE_CATEGORIES.map((c) => ({
+      slug: c.slug,
+      item_category: c.item_category,
+      name_en: c.name_en,
+      name_ta: c.name_ta,
+      emoji: c.emoji,
+      tagline_en: c.tagline_en,
+      tagline_ta: c.tagline_ta,
+      image_url: c.image_url,
+      accent_color: c.accent_color,
+      subcategories_json: c.subcategories,
+      default_cuts_json: c.default_cuts,
+      allowed_cities_json: c.allowed_cities,
+      sort_order: c.sort_order,
+      enabled_global: c.enabled_global,
+      requires_compliance_approval: c.requires_compliance_approval,
+      compliance_note: c.compliance_note,
+    }));
+
+    await sql`
+      INSERT INTO marketplace_categories (
+        slug, item_category, name_en, name_ta, emoji, tagline_en, tagline_ta,
+        image_url, accent_color, subcategories_json, default_cuts_json,
+        allowed_cities_json, sort_order, enabled_global, requires_compliance_approval, compliance_note
+      )
+      SELECT
+        slug, item_category, name_en, name_ta, emoji, tagline_en, tagline_ta,
+        image_url, accent_color, subcategories_json, default_cuts_json,
+        allowed_cities_json, sort_order, enabled_global, requires_compliance_approval, compliance_note
+      FROM jsonb_to_recordset(${JSON.stringify(seedRows)}::jsonb)
+        AS x(
+          slug TEXT,
+          item_category TEXT,
+          name_en TEXT,
+          name_ta TEXT,
+          emoji TEXT,
+          tagline_en TEXT,
+          tagline_ta TEXT,
+          image_url TEXT,
+          accent_color TEXT,
+          subcategories_json JSONB,
+          default_cuts_json JSONB,
+          allowed_cities_json JSONB,
+          sort_order INT,
+          enabled_global BOOLEAN,
+          requires_compliance_approval BOOLEAN,
+          compliance_note TEXT
+        )
+      ON CONFLICT (slug) DO NOTHING
+    `;
+
+    await sql`
+      CREATE TABLE IF NOT EXISTS shop_category_approvals (
+        id TEXT PRIMARY KEY,
+        shop_id TEXT NOT NULL,
+        item_category TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'pending_review' CHECK (status IN ('pending_review','approved','rejected')),
+        compliance_doc_url TEXT,
+        compliance_note TEXT,
+        reviewed_by TEXT,
+        reviewed_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        UNIQUE (shop_id, item_category)
+      )
+    `;
+    await sql`CREATE INDEX IF NOT EXISTS idx_shop_cat_appr_status ON shop_category_approvals (status, item_category)`;
+
+    await sql`
+      CREATE TABLE IF NOT EXISTS shop_advertisements (
+        id TEXT PRIMARY KEY,
+        shop_id TEXT NOT NULL,
+        shop_name TEXT NOT NULL DEFAULT '',
+        title TEXT NOT NULL,
+        subtitle TEXT NOT NULL DEFAULT '',
+        banner_image TEXT,
+        placement TEXT NOT NULL DEFAULT 'featured_shop'
+          CHECK (placement IN ('homepage_banner','featured_shop','sponsored_product','category_banner')),
+        target_category TEXT,
+        target_product_id TEXT,
+        cta_label TEXT NOT NULL DEFAULT 'Shop Now',
+        coupon_code TEXT,
+        price_inr DOUBLE PRECISION NOT NULL DEFAULT 0 CHECK (price_inr >= 0),
+        status TEXT NOT NULL DEFAULT 'pending'
+          CHECK (status IN ('pending','active','paused','rejected','expired')),
+        starts_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        ends_at TIMESTAMPTZ NOT NULL DEFAULT (NOW() + INTERVAL '7 days'),
+        admin_note TEXT,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `;
+    await sql`CREATE INDEX IF NOT EXISTS idx_shop_ads_active ON shop_advertisements (status, placement, ends_at DESC)`;
+    await sql`CREATE INDEX IF NOT EXISTS idx_shop_ads_shop ON shop_advertisements (shop_id, created_at DESC)`;
+
+    catsInitialized = true;
+  })().catch((err) => {
+    catsPromise = null;
+    throw err;
+  });
+
+  return catsPromise;
+}
+
+function mapCategoryRow(r: Record<string, unknown>): MarketplaceCategoryRow {
+  return {
+    slug: String(r.slug),
+    item_category: String(r.item_category) as ItemCategory,
+    name_en: String(r.name_en),
+    name_ta: String(r.name_ta),
+    emoji: String(r.emoji || "🍽️"),
+    tagline_en: String(r.tagline_en || ""),
+    tagline_ta: String(r.tagline_ta || ""),
+    image_url: String(r.image_url),
+    accent_color: String(r.accent_color || "#0284C7"),
+    subcategories: Array.isArray(r.subcategories_json) ? (r.subcategories_json as string[]) : [],
+    default_cuts: Array.isArray(r.default_cuts_json) ? (r.default_cuts_json as string[]) : [],
+    allowed_cities: Array.isArray(r.allowed_cities_json) ? (r.allowed_cities_json as string[]) : ["coimbatore"],
+    sort_order: Number(r.sort_order || 100),
+    enabled_global: Boolean(r.enabled_global),
+    requires_compliance_approval: Boolean(r.requires_compliance_approval),
+    compliance_note: r.compliance_note ? String(r.compliance_note) : null,
+  };
+}
+
+export async function listMarketplaceCategories(opts?: {
+  includeDisabled?: boolean;
+  city?: string;
+}): Promise<MarketplaceCategoryRow[]> {
+  try {
+    await ensureCategoriesAndAdsSchema();
+    const sql = getAdminSql();
+    const rows = await sql`SELECT * FROM marketplace_categories ORDER BY sort_order ASC, name_en ASC`;
+    const all = rows.map((r) => mapCategoryRow(r as Record<string, unknown>));
+    const city = (opts?.city || "coimbatore").trim().toLowerCase();
+    return all.filter((c) => {
+      if (!opts?.includeDisabled && !c.enabled_global) return false;
+      if (!opts?.includeDisabled && city && c.allowed_cities.length > 0) {
+        return c.allowed_cities.some((ac) => ac.toLowerCase() === city);
+      }
+      return true;
+    });
+  } catch {
+    const city = (opts?.city || "coimbatore").trim().toLowerCase();
+    return DEFAULT_MARKETPLACE_CATEGORIES.filter((c) => {
+      if (!opts?.includeDisabled && !c.enabled_global) return false;
+      if (!opts?.includeDisabled && city) return c.allowed_cities.includes(city);
+      return true;
+    });
+  }
+}
+
+export async function listShopAds(opts?: {
+  activeOnly?: boolean;
+  shopId?: string;
+  placement?: string;
+  category?: string;
+}): Promise<ShopAdRow[]> {
+  await ensureCategoriesAndAdsSchema();
+  const sql = getAdminSql();
+  const rows = await sql`SELECT * FROM shop_advertisements ORDER BY created_at DESC LIMIT 200`;
+  const nowMs = Date.now();
+  return (rows as Array<Record<string, unknown>>)
+    .map((r) => ({
+      id: String(r.id),
+      shop_id: String(r.shop_id),
+      shop_name: String(r.shop_name || ""),
+      title: String(r.title || ""),
+      subtitle: String(r.subtitle || ""),
+      banner_image: r.banner_image ? String(r.banner_image) : null,
+      placement: String(r.placement) as ShopAdRow["placement"],
+      target_category: r.target_category ? String(r.target_category) : null,
+      target_product_id: r.target_product_id ? String(r.target_product_id) : null,
+      cta_label: String(r.cta_label || "Shop Now"),
+      coupon_code: r.coupon_code ? String(r.coupon_code) : null,
+      price_inr: Number(r.price_inr || 0),
+      status: String(r.status) as ShopAdRow["status"],
+      starts_at: String(r.starts_at),
+      ends_at: String(r.ends_at),
+      admin_note: r.admin_note ? String(r.admin_note) : null,
+      created_at: String(r.created_at),
+    }))
+    .filter((a) => {
+      if (opts?.shopId && a.shop_id !== opts.shopId) return false;
+      if (opts?.placement && a.placement !== opts.placement) return false;
+      if (opts?.category && a.target_category && a.target_category !== opts.category) return false;
+      if (opts?.activeOnly) {
+        if (a.status !== "active") return false;
+        if (new Date(a.ends_at).getTime() <= nowMs) return false;
+      }
+      return true;
+    });
+}
+
+export async function createShopCategoryApprovalRequest(params: {
+  shopId: string;
+  itemCategory: ItemCategory;
+  complianceDocUrl?: string | null;
+  complianceNote?: string | null;
+}): Promise<string> {
+  await ensureCategoriesAndAdsSchema();
+  const sql = getAdminSql();
+  const id = `sca_${crypto.randomUUID()}`;
+  await sql`
+    INSERT INTO shop_category_approvals (
+      id, shop_id, item_category, status, compliance_doc_url, compliance_note
+    ) VALUES (
+      ${id}, ${params.shopId}, ${params.itemCategory}, 'pending_review',
+      ${params.complianceDocUrl || null}, ${params.complianceNote || null}
+    )
+    ON CONFLICT (shop_id, item_category) DO UPDATE SET
+      status = 'pending_review',
+      compliance_doc_url = COALESCE(EXCLUDED.compliance_doc_url, shop_category_approvals.compliance_doc_url),
+      compliance_note = COALESCE(EXCLUDED.compliance_note, shop_category_approvals.compliance_note)
+  `;
+  return id;
+}

@@ -12,75 +12,179 @@ import type {
 } from "./time-slots";
 
 export type WaterType = "DAM FISH" | "SEA FISH";
-export type ItemCategory = "fish" | "chicken" | "mutton" | "eggs_marinades";
+export type ItemCategory =
+  | "fish"
+  | "chicken"
+  | "mutton"
+  | "pork"
+  | "pigeon"
+  | "duck"
+  | "quail"
+  | "turkey"
+  | "eggs_marinades";
+
+export const ALL_ITEM_CATEGORIES: ItemCategory[] = [
+  "fish",
+  "chicken",
+  "mutton",
+  "pork",
+  "pigeon",
+  "duck",
+  "quail",
+  "turkey",
+  "eggs_marinades",
+];
+
 export type SkinOption = "skinless" | "with_skin" | "not_applicable";
 export type SpecialistType = "dam" | "sea" | "both";
 
 export const ITEM_CATEGORY_META: Record<
   ItemCategory,
   {
+    slug: string;
     labelEn: string;
     labelTa: string;
     emoji: string;
+    imageUrl: string;
+    accentColor: string;
     defaultYieldPct: number;
     defaultCuts: string[];
     defaultUnit: "250g" | "500g" | "1kg";
     badgeClass: string;
+    requiresComplianceApproval?: boolean;
   }
 > = {
   fish: {
+    slug: "fish",
     labelEn: "Fish & Seafood",
-    labelTa: "மீன்",
+    labelTa: "மீன் & கடல் உணவு",
     emoji: "🐟",
+    imageUrl: "/images/seer-fish.webp",
+    accentColor: "#0284C7",
     defaultYieldPct: 70,
     defaultCuts: [
+      "Whole fish",
+      "Cleaned fish",
+      "Head removed",
       "Kulambu Cut (குழம்பு கட்)",
       "Fry Slices (வறுவல்)",
       "Biryani Cut (பிரியாணி)",
-      "Whole Cleaned (முழு மீன்)",
       "Fillet",
     ],
     defaultUnit: "1kg",
     badgeClass: "bg-sky-100 text-sky-900",
   },
   chicken: {
+    slug: "chicken",
     labelEn: "Chicken",
-    labelTa: "சிக்கன்",
+    labelTa: "சிக்கன் & நாட்டுக்கோழி",
     emoji: "🍗",
+    imageUrl: "/images/cat-chicken.webp",
+    accentColor: "#D97706",
     defaultYieldPct: 95,
     defaultCuts: [
       "Curry Cut - Skinless (குழம்பு கட்)",
       "Curry Cut - With Skin",
       "Biryani Cut (பிரியாணி கட்)",
       "Boneless Cubes (போன்லெஸ்)",
+      "Breast Pieces",
       "Drumsticks / Leg Piece",
-      "Whole Cleaned",
+      "Wings",
+      "Whole Chicken",
     ],
     defaultUnit: "500g",
     badgeClass: "bg-amber-100 text-amber-950",
   },
   mutton: {
-    labelEn: "Mutton",
-    labelTa: "மட்டன்",
+    slug: "mutton",
+    labelEn: "Goat & Mutton",
+    labelTa: "ஆட்டுக்கறி / மட்டன்",
     emoji: "🥩",
+    imageUrl: "/images/cat-mutton.webp",
+    accentColor: "#BE123C",
     defaultYieldPct: 96,
     defaultCuts: [
-      "Curry Cut with Bone (குழம்பு கட்)",
+      "Bone-in Curry Cut (குழம்பு கட்)",
       "Boneless (போன்லெஸ்)",
       "Keema / Mince (கொத்துக்கறி)",
+      "Chops",
       "Biryani Cut",
       "Soup Bones / Nalli (சூப் எலும்பு)",
-      "Chops",
+      "Liver / Brain",
     ],
     defaultUnit: "500g",
     badgeClass: "bg-rose-100 text-rose-950",
   },
+  pork: {
+    slug: "pork",
+    labelEn: "Pork",
+    labelTa: "பன்றி இறைச்சி",
+    emoji: "🥓",
+    imageUrl: "/images/cat-pork.webp",
+    accentColor: "#9F1239",
+    defaultYieldPct: 96,
+    defaultCuts: ["Bone-in", "Boneless", "Pork Belly", "Pork Ribs", "Pork Chops", "Curry Cut"],
+    defaultUnit: "500g",
+    badgeClass: "bg-pink-100 text-pink-950",
+  },
+  pigeon: {
+    slug: "pigeon",
+    labelEn: "Pigeon",
+    labelTa: "புறா இறைச்சி",
+    emoji: "🕊️",
+    imageUrl: "/images/cat-pigeon.webp",
+    accentColor: "#475569",
+    defaultYieldPct: 82,
+    defaultCuts: ["Whole Cleaned", "Curry Cut"],
+    defaultUnit: "500g",
+    badgeClass: "bg-slate-200 text-slate-900",
+    requiresComplianceApproval: true,
+  },
+  duck: {
+    slug: "duck",
+    labelEn: "Duck",
+    labelTa: "வாத்து இறைச்சி",
+    emoji: "🦆",
+    imageUrl: "/images/cat-duck.webp",
+    accentColor: "#0F766E",
+    defaultYieldPct: 88,
+    defaultCuts: ["Whole Cleaned", "Curry Cut", "Skin-on Cuts", "Skinless Cuts"],
+    defaultUnit: "1kg",
+    badgeClass: "bg-teal-100 text-teal-950",
+  },
+  quail: {
+    slug: "quail",
+    labelEn: "Quail (Kaadai)",
+    labelTa: "காடை இறைச்சி",
+    emoji: "🐦",
+    imageUrl: "/images/cat-quail.webp",
+    accentColor: "#7C3AED",
+    defaultYieldPct: 85,
+    defaultCuts: ["Whole Cleaned", "Split Fry Cut", "Curry Cut"],
+    defaultUnit: "500g",
+    badgeClass: "bg-violet-100 text-violet-950",
+  },
+  turkey: {
+    slug: "turkey",
+    labelEn: "Turkey",
+    labelTa: "வான்கோழி இறைச்சி",
+    emoji: "🦃",
+    imageUrl: "/images/cat-turkey.webp",
+    accentColor: "#B45309",
+    defaultYieldPct: 92,
+    defaultCuts: ["Curry Cut", "Boneless Breast", "Drumsticks", "Whole Cleaned"],
+    defaultUnit: "1kg",
+    badgeClass: "bg-orange-100 text-orange-950",
+  },
   eggs_marinades: {
+    slug: "eggs",
     labelEn: "Eggs & More",
-    labelTa: "முட்டை / மசாலா",
+    labelTa: "முட்டை & மசாலா",
     emoji: "🥚",
+    imageUrl: "/images/cat-eggs.webp",
+    accentColor: "#15803D",
     defaultYieldPct: 100,
-    defaultCuts: ["Standard Pack", "Ready to Fry", "Family Tray"],
+    defaultCuts: ["6 pcs", "12 pcs", "30 pcs", "Standard Pack", "Ready to Fry"],
     defaultUnit: "500g",
     badgeClass: "bg-emerald-100 text-emerald-950",
   },

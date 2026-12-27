@@ -59,16 +59,32 @@ function mapGoogleProductCategory(product: MarketplaceProduct): {
   productType: string;
 } {
   const cat = product.itemCategory || "fish";
-  if (cat === "chicken") {
+  if (cat === "chicken" || cat === "duck" || cat === "quail" || cat === "turkey" || cat === "pigeon") {
+    const label =
+      cat === "duck"
+        ? "Duck"
+        : cat === "quail"
+        ? "Quail (Kaadai)"
+        : cat === "turkey"
+        ? "Turkey"
+        : cat === "pigeon"
+        ? "Pigeon"
+        : "Chicken & Poultry";
     return {
       googleCategory: "Food, Beverages & Tobacco > Food Items > Meat, Seafood & Eggs > Meat",
-      productType: "Fresh Meat > Chicken & Poultry",
+      productType: `Fresh Meat > ${label}`,
     };
   }
   if (cat === "mutton") {
     return {
       googleCategory: "Food, Beverages & Tobacco > Food Items > Meat, Seafood & Eggs > Meat",
       productType: "Fresh Meat > Goat Mutton",
+    };
+  }
+  if (cat === "pork") {
+    return {
+      googleCategory: "Food, Beverages & Tobacco > Food Items > Meat, Seafood & Eggs > Meat",
+      productType: "Fresh Meat > Pork",
     };
   }
   if (cat === "eggs_marinades") {

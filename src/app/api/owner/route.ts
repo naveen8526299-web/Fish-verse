@@ -8,7 +8,13 @@ import {
   StaffMember,
   verifyPassword,
 } from "@/lib/marketplace";
-import { hasValidCoords } from "@/lib/marketplace-types";
+import {
+  ALL_ITEM_CATEGORIES,
+  hasValidCoords,
+  ITEM_CATEGORY_META,
+  type ItemCategory,
+} from "@/lib/marketplace-types";
+import { createShopCategoryApprovalRequest } from "@/lib/categories-db";
 import {
   attachOwnerSessionCookie,
   getAuthenticatedOwner,
@@ -278,14 +284,47 @@ export async function POST(request: Request) {
       const shopMapsUrl =
         submittedMapsUrl || `https://www.google.com/maps?q=${shopLat},${shopLng}`;
 
+      // Multi-category shop selection (restricted categories like pigeon require admin approval!)
+      const rawCats = Array.isArray(body.shopCategories)
+        ? (body.shopCategories as unknown[])
+            .map(String)
+            .filter((c): c is ItemCategory => ALL_ITEM_CATEGORIES.includes(c as ItemCategory))
+        : (["fish"] as ItemCategory[]);
+      const requestedCategories: ItemCategory[] = rawCats.length > 0 ? Array.from(new Set(rawCats)) : ["fish"];
+      const immediatelyAllowedCategories = requestedCategories.filter(
+        (c) => !ITEM_CATEGORY_META[c].requiresComplianceApproval
+      );
+      const restrictedRequested = requestedCategories.filter(
+        (c) => ITEM_CATEGORY_META[c].requiresComplianceApproval
+      );
+      const effectiveCategories: ItemCategory[] =
+        immediatelyAllowedCategories.length > 0 ? immediatelyAllowedCategories : ["fish"];
+      const primaryCategory = effectiveCategories[0];
+      const deliveryRadiusKm = Math.max(
+        1,
+        Math.min(50, Number(body.deliveryRadiusKm) || 12)
+      );
+      const deliveryEnabled =
+        typeof body.deliveryEnabled === "boolean" ? body.deliveryEnabled : true;
+      const allowPickup =
+        typeof body.allowPickup === "boolean" ? body.allowPickup : true;
+      const fssaiNumber = String(body.fssaiNumber || "").trim().slice(0, 30);
+      const coverImg = String(body.coverImage || "").trim().startsWith("/")
+        ? String(body.coverImage).trim()
+        : ITEM_CATEGORY_META[primaryCategory].imageUrl;
+      const shopTagline =
+        String(body.tagline || "").trim().slice(0, 140) ||
+        `Fresh ${effectiveCategories.map((c) => ITEM_CATEGORY_META[c].labelEn).join(", ")} delivered daily`;
+
       const newShop: MarketplaceShop = {
         id: shopId,
         slug,
         name: shopName,
-        tagline: "Fresh catch delivered daily",
-        specialty: "Dam Fish • Sea Fish • Hygienic Cut",
+        tagline: shopTagline,
+        specialty: effectiveCategories.map((c) => ITEM_CATEGORY_META[c].labelEn).join(" • "),
         specialistType: "both",
-        coverImage: "/images/seer-fish.webp",
+        shopCategories: effectiveCategories,
+        coverImage: coverImg,
         address: shopAddress,
         area: shopArea,
         landmark: shopLandmark,
@@ -299,7 +338,7 @@ export async function POST(request: Request) {
         customerCarePhone: validCare || undefined,
         customerCareWhatsapp: validCareWa || validCare || undefined,
         customerCareHours: String(body.customerCareHours || "6:30 AM – 8:30 PM IST").trim(),
-        fssaiNumber: "",
+        fssaiNumber,
         upiId: `${slug}@okicici`,
         upiPayeeName: shopName,
         upiEnabled: true,
@@ -307,18 +346,20 @@ export async function POST(request: Request) {
         razorpayMode: "test",
         codEnabled: true,
         codMaxLimit: 2500,
-        accentColor: "#10B981",
-        hours: "6:00 AM – 9:30 PM",
+        accentColor: ITEM_CATEGORY_META[primaryCategory].accentColor,
+        hours: String(body.hours || "6:30 AM – 9:00 PM").trim(),
         isOpen: true,
-        deliveryEnabled: true,
+        deliveryEnabled,
+        allowDelivery: deliveryEnabled,
+        allowPickup,
         isVerified: false,
         isSample: false,
         isDemo: false,
         status: "pending",
         hourlySlotCap: 12,
-        rating: 4.8,
-        reviewCount: 1,
-        maxDeliveryRadiusKm: 12,
+        rating: 0,
+        reviewCount: 0,
+        maxDeliveryRadiusKm: deliveryRadiusKm,
         deliveryBaseFee: 25,
         deliveryPerKmFee: 8,
         freeDeliveryMinBill: 699,
@@ -357,6 +398,16 @@ export async function POST(request: Request) {
           { error: "An account with this email already exists." },
           { status: 409 }
         );
+      }
+
+      if (restrictedRequested.length > 0) {
+        for (const cat of restrictedRequested) {
+          await createShopCategoryApprovalRequest({
+            shopId,
+            itemCategory: cat,
+            complianceNote: "Requested during shop onboarding; requires admin legal/FSSAI review.",
+          }).catch(() => {});
+        }
       }
 
       const res = NextResponse.json({

@@ -14,6 +14,7 @@ import {
 } from "@/lib/seo-config";
 import { getProductDisplayPrice, getProductEnabledPacks } from "@/lib/cart-utils";
 import { SeoPageViewTracker } from "@/components/seo/SeoPageViewTracker";
+import { ProductActionsClient } from "@/components/seo/ProductActionsClient";
 
 export const revalidate = 60;
 
@@ -58,6 +59,7 @@ export default async function ProductSeoPage({
   const catMeta = ITEM_CATEGORY_META[product.itemCategory || "fish"];
   const display = getProductDisplayPrice(product);
   const packs = getProductEnabledPacks(product);
+  const shopReviews = state.reviews.filter((r) => r.shopId === shop.id);
   const productLd = buildProductJsonLd(product, shop);
   const breadcrumbLd = buildBreadcrumbJsonLd([
     { name: "Home", url: `${LIVE_SITE_URL}/` },
@@ -147,18 +149,23 @@ export default async function ProductSeoPage({
               {product.description || "Freshly cleaned and custom-cut to order."}
             </p>
 
-            <div className="space-y-1">
-              <p className="text-xs font-extrabold uppercase text-slate-500">Available Cuts</p>
-              <div className="flex flex-wrap gap-1.5">
-                {product.cutOptions.map((c) => (
-                  <span
-                    key={c}
-                    className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-bold text-[#0F2942]"
-                  >
-                    {c}
-                  </span>
-                ))}
-              </div>
+            <ProductActionsClient
+              productId={product.id}
+              productName={product.name}
+              category={product.itemCategory || "fish"}
+              shopId={shop.id}
+              shopSlug={shop.slug}
+              shopName={shop.name}
+              inStock={product.inStock}
+              packs={packs}
+              cutOptions={product.cutOptions}
+            />
+
+            <div className="rounded-2xl bg-sky-50/80 p-3.5 ring-1 ring-sky-200 text-xs text-sky-950 space-y-1">
+              <p className="font-extrabold">Freshness, Storage &amp; Handling</p>
+              <p>
+                Chilled hygienic packing prepared after order confirmation. Refrigerate at 0–4°C upon arrival and cook within 24 hours for best freshness.
+              </p>
             </div>
 
             <div className="rounded-2xl bg-[#F8FAFC] p-3.5 ring-1 ring-slate-200 text-xs space-y-1">
@@ -180,15 +187,32 @@ export default async function ProductSeoPage({
                 </Link>
               </p>
             </div>
-
-            <Link
-              href={`/shop/${encodeURIComponent(shop.slug)}`}
-              className="inline-flex min-h-[52px] w-full items-center justify-center rounded-2xl bg-[#FC8019] px-5 text-base font-extrabold text-white shadow-md hover:bg-[#e56d0b]"
-            >
-              Order from {shop.name} →
-            </Link>
           </div>
         </article>
+
+        {/* Real Customer Reviews Only (Zero Fake Reviews) */}
+        <section className="rounded-3xl bg-white p-5 sm:p-6 ring-1 ring-slate-200 space-y-3">
+          <h2 className="font-display text-lg font-extrabold text-[#031628]">
+            Verified Customer Reviews for {shop.name} ({shopReviews.length})
+          </h2>
+          {shopReviews.length === 0 ? (
+            <p className="text-sm text-slate-600">
+              No customer reviews submitted yet. Be the first to review after placing an order.
+            </p>
+          ) : (
+            <div className="grid gap-3 sm:grid-cols-2">
+              {shopReviews.slice(0, 6).map((rev) => (
+                <div key={rev.id} className="rounded-2xl bg-slate-50 p-3.5 ring-1 ring-slate-200 text-xs space-y-1">
+                  <div className="flex items-center justify-between">
+                    <span className="font-extrabold text-[#031628]">{rev.customerName}</span>
+                    <span className="font-mono font-bold text-emerald-700">★ {rev.rating}/5</span>
+                  </div>
+                  <p className="text-slate-700">{rev.comment}</p>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
       </div>
     </main>
   );

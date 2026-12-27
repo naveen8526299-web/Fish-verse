@@ -1,5 +1,6 @@
 import type { MetadataRoute } from "next";
 import { readCachedFullPublicMarketplace } from "@/lib/marketplace";
+import { listMarketplaceCategories } from "@/lib/categories-db";
 import { LIVE_SITE_URL } from "@/lib/marketplace-types";
 import {
   COIMBATORE_LOCALITIES,
@@ -21,8 +22,19 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${LIVE_SITE_URL}/get-apps`, lastModified: now, changeFrequency: "monthly", priority: 0.6 },
   ];
 
-  // Channel A: Category SEO pages
-  const categoryRoutes: MetadataRoute.Sitemap = SEO_CATEGORIES.map((c) => ({
+  // Channel A: Enabled Category SEO pages only (excludes restricted/disabled categories like pigeon)
+  const enabledCats = await listMarketplaceCategories({
+    includeDisabled: false,
+    city: "coimbatore",
+  }).catch(() => []);
+  const enabledSlugs = new Set(enabledCats.map((c) => c.slug));
+  const categoryRoutes: MetadataRoute.Sitemap = SEO_CATEGORIES.filter((c) =>
+    enabledSlugs.size === 0
+      ? c.slug !== "pigeon"
+      : c.slug === "seafood"
+      ? enabledSlugs.has("fish")
+      : enabledSlugs.has(c.slug)
+  ).map((c) => ({
     url: `${LIVE_SITE_URL}/category/${c.slug}`,
     lastModified: now,
     changeFrequency: "daily",

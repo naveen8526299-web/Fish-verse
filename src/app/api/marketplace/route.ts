@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import {
+  ALL_ITEM_CATEGORIES,
   BulkInquiry,
   calculateEtaAndFee,
   CART_UPSELL_ADDONS,
@@ -15,6 +16,7 @@ import {
   formatIndianPhone,
   FreshnessClaim,
   isUuid,
+  type ItemCategory,
   MarketplaceOffer,
   MarketplaceOrder,
   MarketplaceProduct,
@@ -1895,12 +1897,11 @@ export async function PATCH(request: Request) {
       const displayUnit: "250g" | "500g" | "1kg" =
         body.displayUnit === "250g" || body.displayUnit === "500g" ? body.displayUnit : "1kg";
       const customPacks = sanitizeCustomPacks(body.customPacks);
-      const itemCategory: "fish" | "chicken" | "mutton" | "eggs_marinades" =
-        body.itemCategory === "chicken" ||
-        body.itemCategory === "mutton" ||
-        body.itemCategory === "eggs_marinades"
-          ? body.itemCategory
-          : "fish";
+      const itemCategory: ItemCategory = ALL_ITEM_CATEGORIES.includes(
+        body.itemCategory as ItemCategory
+      )
+        ? (body.itemCategory as ItemCategory)
+        : "fish";
       const subType = typeof body.subType === "string" ? body.subType.trim() || null : null;
       const skinOption: "skinless" | "with_skin" | "not_applicable" | undefined =
         body.skinOption === "skinless" ||
@@ -2113,11 +2114,8 @@ export async function PATCH(request: Request) {
             ...(Array.isArray(body.customPacks)
               ? { customPacks: sanitizeCustomPacks(body.customPacks) }
               : {}),
-            ...(body.itemCategory === "fish" ||
-            body.itemCategory === "chicken" ||
-            body.itemCategory === "mutton" ||
-            body.itemCategory === "eggs_marinades"
-              ? { itemCategory: body.itemCategory }
+            ...(ALL_ITEM_CATEGORIES.includes(body.itemCategory as ItemCategory)
+              ? { itemCategory: body.itemCategory as ItemCategory }
               : {}),
             ...(body.skinOption === "skinless" ||
             body.skinOption === "with_skin" ||
@@ -2397,8 +2395,8 @@ export async function PATCH(request: Request) {
               ? {
                   shopCategories: (body.shopCategories as unknown[])
                     .map(String)
-                    .filter((c): c is "fish" | "chicken" | "mutton" | "eggs_marinades" =>
-                      ["fish", "chicken", "mutton", "eggs_marinades"].includes(c)
+                    .filter((c): c is ItemCategory =>
+                      ALL_ITEM_CATEGORIES.includes(c as ItemCategory)
                     ),
                 }
               : {}),

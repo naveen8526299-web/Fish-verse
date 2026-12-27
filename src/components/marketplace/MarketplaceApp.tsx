@@ -90,6 +90,8 @@ import {
   getProductEnabledPacks,
 } from "@/lib/cart-utils";
 import { usePwaInstall } from "@/lib/use-pwa-install";
+import { CategoryHubSection } from "./CategoryHubSection";
+import type { MarketplaceCategoryRow, ShopAdRow } from "@/lib/categories-db";
 import {
   attachGtagConsentListener,
   trackAddToCart,
@@ -170,9 +172,13 @@ const QUICK_AREA_OPTIONS = [
 export function MarketplaceApp({
   initialShopSlug,
   initialData,
+  initialCategories,
+  initialAds,
 }: {
   initialShopSlug?: string;
   initialData?: PublicMarketplaceSnapshot;
+  initialCategories?: MarketplaceCategoryRow[];
+  initialAds?: ShopAdRow[];
 }) {
   const [shops, setShops] = useState<MarketplaceShop[]>(() => initialData?.shops ?? []);
   const [products, setProducts] = useState<MarketplaceProduct[]>(() => initialData?.products ?? []);
@@ -626,6 +632,22 @@ export function MarketplaceApp({
     return () => window.clearTimeout(tmr);
   }, [search]);
 
+  const deepLinkAddedRef = useRef(false);
+  useEffect(() => {
+    if (deepLinkAddedRef.current || typeof window === "undefined" || products.length === 0) return;
+    const qs = new URLSearchParams(window.location.search);
+    const addId = qs.get("add")?.trim();
+    if (!addId) return;
+    const prod = products.find((p) => p.id === addId);
+    if (!prod || !prod.inStock) return;
+    deepLinkAddedRef.current = true;
+    const wt = Math.max(100, Number(qs.get("weight")) || 500);
+    const cut = qs.get("cut")?.trim() || prod.cutOptions[0] || "Standard Cut";
+    setCart([{ product: prod, cutStyle: cut, weightGrams: wt }]);
+    if (qs.get("checkout") === "1") setCartOpen(true);
+    toast.success(`Added ${prod.name} to your cart!`);
+  }, [products]);
+
   const activeShop = shops.find((s) => s.id === selectedShopId) ?? null;
 
   // Smart LIFO history-synced overlay stack + exact scroll position restoration
@@ -954,6 +976,18 @@ export function MarketplaceApp({
       </header>
 
       <main className="flex-1 mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 space-y-8">
+        {/* NEW 9-CATEGORY PHOTOGRAPHIC SELECTION HUB (Shown on main homepage before picking a shop) */}
+        {!activeShop && (
+          <CategoryHubSection
+            lang={lang}
+            shops={shops}
+            products={products}
+            initialCategories={initialCategories}
+            initialAds={initialAds}
+            onSelectCategory={(cat) => setStoreCategory(cat)}
+          />
+        )}
+
         {/* LOCATION PERMISSION BANNER (ASK ONCE, NON-BLOCKING) + INLINE AREA PICKER / BLOCKED HELP */}
         {(!locationPrompted || showAreaSearchBox || locationBlockedState) && (
           <section

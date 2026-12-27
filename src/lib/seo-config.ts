@@ -10,11 +10,13 @@ import {
 } from "./marketplace-types";
 
 export interface SeoCategoryDef {
-  slug: "fish" | "seafood" | "chicken" | "mutton" | "eggs";
+  slug: "fish" | "seafood" | "chicken" | "mutton" | "pork" | "pigeon" | "duck" | "quail" | "turkey" | "eggs";
   itemCategory: ItemCategory;
   nameEn: string;
   nameTa: string;
   emoji: string;
+  imageUrl: string;
+  accentColor: string;
   headline: string;
   description: string;
   keywords: string[];
@@ -24,9 +26,11 @@ export const SEO_CATEGORIES: SeoCategoryDef[] = [
   {
     slug: "fish",
     itemCategory: "fish",
-    nameEn: "Fresh Fish",
-    nameTa: "புதிய மீன்",
+    nameEn: "Fish & Seafood",
+    nameTa: "மீன் & கடல் உணவு",
     emoji: "🐟",
+    imageUrl: "/images/seer-fish.webp",
+    accentColor: "#0284C7",
     headline: "Fresh Dam & Sea Fish Delivery in Coimbatore",
     description:
       "Order fresh Vanjaram, Sankara, Rohu, Catla, Viral, and Pomfret from verified local fish shops across Coimbatore with custom cuts and transparent gross-to-net weights.",
@@ -40,9 +44,11 @@ export const SEO_CATEGORIES: SeoCategoryDef[] = [
   {
     slug: "seafood",
     itemCategory: "fish",
-    nameEn: "Seafood, Prawns & Crab",
-    nameTa: "கடல் உணவு, இறால் & நண்டு",
+    nameEn: "Prawns, Crab & Squid",
+    nameTa: "இறால், நண்டு & கணவாய்",
     emoji: "🦐",
+    imageUrl: "/images/prawns-snapper.webp",
+    accentColor: "#0369A1",
     headline: "Fresh Seafood, Prawns, Crab & Squid in Coimbatore",
     description:
       "Discover cleaned Tiger Prawns, White Prawns, Blue Swimmer Crab (Nandu), and Squid (Kanava) from trusted Coimbatore seafood partners with ice-packed delivery.",
@@ -59,6 +65,8 @@ export const SEO_CATEGORIES: SeoCategoryDef[] = [
     nameEn: "Chicken & Naatu Kozhi",
     nameTa: "சிக்கன் & நாட்டுக்கோழி",
     emoji: "🍗",
+    imageUrl: "/images/cat-chicken.webp",
+    accentColor: "#D97706",
     headline: "Fresh Chicken & Naatu Kozhi Delivery in Coimbatore",
     description:
       "Shop fresh Broiler Chicken, Naatu Kozhi (Country Chicken), Boneless cubes, Drumsticks, and Wings cut to order by local Coimbatore shops.",
@@ -72,9 +80,11 @@ export const SEO_CATEGORIES: SeoCategoryDef[] = [
   {
     slug: "mutton",
     itemCategory: "mutton",
-    nameEn: "Goat Mutton",
+    nameEn: "Goat & Mutton",
     nameTa: "ஆட்டுக்கறி / மட்டன்",
     emoji: "🥩",
+    imageUrl: "/images/cat-mutton.webp",
+    accentColor: "#BE123C",
     headline: "Fresh Goat Mutton & Keema Shops in Coimbatore",
     description:
       "Order tender Goat Mutton curry cut, Boneless, Keema (Mince), Nalli soup bones, and Liver from approved local meat shops in Coimbatore.",
@@ -86,14 +96,81 @@ export const SEO_CATEGORIES: SeoCategoryDef[] = [
     ],
   },
   {
+    slug: "pork",
+    itemCategory: "pork",
+    nameEn: "Pork",
+    nameTa: "பன்றி இறைச்சி",
+    emoji: "🥓",
+    imageUrl: "/images/cat-pork.webp",
+    accentColor: "#9F1239",
+    headline: "Fresh Pork, Ribs, Chops & Belly Cuts in Coimbatore",
+    description:
+      "Browse approved local pork shops in Coimbatore offering fresh boneless pork, ribs, chops, and belly cuts prepared hygienically to order.",
+    keywords: ["fresh pork Coimbatore", "pork shop near me Coimbatore", "pork ribs belly Coimbatore"],
+  },
+  {
+    slug: "pigeon",
+    itemCategory: "pigeon",
+    nameEn: "Pigeon",
+    nameTa: "புறா இறைச்சி",
+    emoji: "🕊️",
+    imageUrl: "/images/cat-pigeon.webp",
+    accentColor: "#475569",
+    headline: "Specialty Pigeon Poultry — Admin Approved Only",
+    description:
+      "Regulated specialty poultry available exclusively from administrator-approved local shops where legally permitted in Coimbatore.",
+    keywords: ["pigeon meat Coimbatore", "pura kari Coimbatore"],
+  },
+  {
+    slug: "duck",
+    itemCategory: "duck",
+    nameEn: "Duck",
+    nameTa: "வாத்து இறைச்சி",
+    emoji: "🦆",
+    imageUrl: "/images/cat-duck.webp",
+    accentColor: "#0F766E",
+    headline: "Fresh Farm Duck & Custom Cuts in Coimbatore",
+    description:
+      "Order whole dressed farm duck and tender duck curry cuts from verified specialty poultry shops in Coimbatore.",
+    keywords: ["duck meat Coimbatore", "vathu kari Coimbatore"],
+  },
+  {
+    slug: "quail",
+    itemCategory: "quail",
+    nameEn: "Quail (Kaadai)",
+    nameTa: "காடை இறைச்சி",
+    emoji: "🐦",
+    imageUrl: "/images/cat-quail.webp",
+    accentColor: "#7C3AED",
+    headline: "Fresh Farm Quail (Kaadai) & Quail Eggs in Coimbatore",
+    description:
+      "Shop cleaned whole quail, split fry cuts, and farm quail eggs from local Coimbatore shops.",
+    keywords: ["kaadai meat Coimbatore", "fresh quail Coimbatore", "quail eggs Coimbatore"],
+  },
+  {
+    slug: "turkey",
+    itemCategory: "turkey",
+    nameEn: "Turkey",
+    nameTa: "வான்கோழி இறைச்சி",
+    emoji: "🦃",
+    imageUrl: "/images/cat-turkey.webp",
+    accentColor: "#B45309",
+    headline: "Fresh Turkey Breast & Meat Cuts in Coimbatore",
+    description:
+      "Order lean whole turkey, boneless breast, and drumsticks from specialty poultry shops in Coimbatore.",
+    keywords: ["turkey meat Coimbatore", "vaankozhi kari Coimbatore"],
+  },
+  {
     slug: "eggs",
     itemCategory: "eggs_marinades",
     nameEn: "Eggs & Marinades",
     nameTa: "முட்டை & மசாலா",
     emoji: "🥚",
-    headline: "Country Eggs, White Eggs & Masala Packs in Coimbatore",
+    imageUrl: "/images/cat-eggs.webp",
+    accentColor: "#15803D",
+    headline: "Country Eggs, White Eggs, Duck Eggs & Quail Eggs in Coimbatore",
     description:
-      "Buy fresh farm white eggs, country eggs (Naatu Kozhi Muttai), and ready-to-fry marinated packs in 6, 12, and 30 piece trays across Coimbatore.",
+      "Buy fresh farm white eggs, country eggs (Naatu Kozhi Muttai), duck eggs, quail eggs, and ready-to-fry marinated packs across Coimbatore.",
     keywords: [
       "egg shop near me Coimbatore",
       "country eggs Coimbatore",
