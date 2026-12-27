@@ -79,34 +79,43 @@ export function CookieConsentBanner() {
     <div
       role="region"
       aria-label={lang === "ta" ? "குக்கீ ஒப்புதல்" : "Cookie Consent"}
-      className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] md:bottom-3 inset-x-0 md:left-auto md:right-3 z-30 px-2.5 sm:px-3 md:px-0 md:w-[440px] md:max-w-[calc(100vw-1.5rem)] pointer-events-none"
+      className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] md:bottom-4 inset-x-0 md:left-auto md:right-4 z-50 px-2.5 sm:px-4 md:px-0 md:w-[400px] md:max-w-[calc(100vw-2rem)] pointer-events-none"
     >
-      <div className="mx-auto md:mx-0 max-w-lg pointer-events-auto rounded-2xl bg-[#14283F]/96 text-white shadow-xl ring-1 ring-white/15 px-3 py-2 sm:px-3.5 sm:py-2.5 space-y-2 backdrop-blur-md">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
-            <Cookie className="h-4 w-4 text-[#F36A21] shrink-0" />
-            <p className="text-[11px] sm:text-xs text-slate-100 leading-snug truncate sm:whitespace-normal">
-              {manageOpen
-                ? lang === "ta"
-                  ? "கீழே உள்ள விருப்பக் குக்கீகளைத் தேர்வு செய்யவும்."
-                  : "Choose which optional cookies you allow below."
-                : lang === "ta"
-                ? "அத்தியாவசிய குக்கீகள் மட்டுமே ON."
-                : "Essential cookies only until you choose."}{" "}
-              <Link href="/cookies" className="font-bold text-[#FDBA74] underline">
-                {lang === "ta" ? "கொள்கை" : "Policy"}
-              </Link>
-            </p>
+      <div className="mx-auto md:mx-0 max-w-lg pointer-events-auto rounded-2xl bg-white text-[#0F2942] shadow-2xl ring-1 ring-[#031628]/20 p-3 sm:p-3.5 space-y-2.5">
+        <div className="flex items-start justify-between gap-2">
+          <div className="flex items-start gap-2 min-w-0">
+            <span className="hidden sm:flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#031628] text-white">
+              <Cookie className="h-4 w-4 text-[#FC8019]" />
+            </span>
+            <div className="min-w-0">
+              <h2 className="font-display text-xs sm:text-sm font-extrabold text-[#031628]">
+                {lang === "ta"
+                  ? "குக்கீ & தனியுரிமை தேர்வுகள்"
+                  : "Privacy & Cookie Choices"}
+              </h2>
+              <p className="text-[11px] sm:text-xs text-slate-600 mt-0.5 leading-snug">
+                {manageOpen
+                  ? lang === "ta"
+                    ? "கீழே உள்ள விருப்பக் குக்கீகளைத் தேர்வு செய்யவும்."
+                    : "Choose which optional cookies you allow below."
+                  : lang === "ta"
+                  ? "அத்தியாவசிய குக்கீகள் மட்டுமே ON. மற்றவை உங்கள் விருப்பப்படி."
+                  : "Only necessary cookies are ON. Others stay OFF until you choose."}{" "}
+                <Link href="/cookies" className="font-bold text-[#031628] underline">
+                  {lang === "ta" ? "கொள்கை" : "Policy"}
+                </Link>
+              </p>
+            </div>
           </div>
 
-          <div className="flex items-center gap-1 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
               onClick={() => setLang(lang === "en" ? "ta" : "en")}
-              className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-white/10 px-2 text-[11px] font-bold text-white hover:bg-white/20 cursor-pointer"
+              className="inline-flex min-h-[44px] items-center gap-1 rounded-xl bg-slate-100 px-3 text-xs font-bold text-[#031628] hover:bg-slate-200 cursor-pointer"
               aria-label="Switch Cookie Banner Language"
             >
-              <Languages className="h-3 w-3" />
+              <Languages className="h-3.5 w-3.5" />
               {lang === "en" ? "தமிழ்" : "EN"}
             </button>
             {manageOpen && (
@@ -117,9 +126,9 @@ export function CookieConsentBanner() {
                   if (getSavedCookiePrefs()?.decided) setVisible(false);
                 }}
                 aria-label="Close preferences"
-                className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg bg-white/10 hover:bg-white/20 cursor-pointer"
+                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-slate-100 hover:bg-slate-200 cursor-pointer"
               >
-                <X className="h-3.5 w-3.5" />
+                <X className="h-4 w-4" />
               </button>
             )}
           </div>
@@ -207,8 +216,8 @@ export function CookieConsentBanner() {
           </div>
         )}
 
-        {/* Compact 3-button row */}
-        <div className="grid grid-cols-3 gap-1.5">
+        {/* Equal-prominence buttons — compact 3-column row even on mobile */}
+        <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
           <button
             type="button"
             disabled={saving}
@@ -218,9 +227,9 @@ export function CookieConsentBanner() {
                 manageOpen ? "cookie_settings" : "cookie_banner"
               )
             }
-            className="min-h-[36px] rounded-xl bg-white/10 px-2 py-1 text-[11px] font-bold text-white ring-1 ring-white/20 hover:bg-white/20 cursor-pointer disabled:opacity-60"
+            className="min-h-[44px] rounded-xl sm:rounded-2xl bg-[#031628] px-2 sm:px-4 py-1.5 text-[11px] sm:text-xs font-extrabold text-white ring-1 ring-[#031628] hover:bg-slate-800 cursor-pointer disabled:opacity-60"
           >
-            {lang === "ta" ? "நிராகரி" : "Essential"}
+            {lang === "ta" ? "நிராகரி" : "Reject"}
           </button>
 
           {manageOpen ? (
@@ -230,7 +239,7 @@ export function CookieConsentBanner() {
               onClick={() =>
                 void commit({ functional, analytics, marketing }, "cookie_settings")
               }
-              className="min-h-[36px] rounded-xl bg-white px-2 py-1 text-[11px] font-extrabold text-[#14283F] hover:bg-slate-100 cursor-pointer disabled:opacity-60"
+              className="min-h-[44px] rounded-xl sm:rounded-2xl bg-white px-2 sm:px-4 py-1.5 text-[11px] sm:text-xs font-extrabold text-[#031628] ring-2 ring-[#031628] hover:bg-slate-50 cursor-pointer disabled:opacity-60"
             >
               {lang === "ta" ? "சேமி" : "Save"}
             </button>
@@ -239,7 +248,7 @@ export function CookieConsentBanner() {
               type="button"
               disabled={saving}
               onClick={() => setManageOpen(true)}
-              className="min-h-[36px] rounded-xl bg-white/10 px-2 py-1 text-[11px] font-bold text-white ring-1 ring-white/20 hover:bg-white/20 cursor-pointer disabled:opacity-60"
+              className="min-h-[44px] rounded-xl sm:rounded-2xl bg-white px-2 sm:px-4 py-1.5 text-[11px] sm:text-xs font-extrabold text-[#031628] ring-2 ring-[#031628] hover:bg-slate-50 cursor-pointer disabled:opacity-60"
             >
               {lang === "ta" ? "நிர்வகி" : "Manage"}
             </button>
@@ -254,9 +263,9 @@ export function CookieConsentBanner() {
                 manageOpen ? "cookie_settings" : "cookie_banner"
               )
             }
-            className="min-h-[36px] rounded-xl bg-[#F36A21] px-2 py-1 text-[11px] font-extrabold text-white hover:bg-[#D95614] cursor-pointer disabled:opacity-60"
+            className="min-h-[44px] rounded-xl sm:rounded-2xl bg-[#031628] px-2 sm:px-4 py-1.5 text-[11px] sm:text-xs font-extrabold text-white ring-1 ring-[#031628] hover:bg-slate-800 cursor-pointer disabled:opacity-60"
           >
-            {lang === "ta" ? "ஏற்றுக்கொள்" : "Accept"}
+            {lang === "ta" ? "ஏற்றுக்கொள்" : "Accept All"}
           </button>
         </div>
       </div>
