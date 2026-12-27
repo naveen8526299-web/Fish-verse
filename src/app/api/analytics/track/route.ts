@@ -9,11 +9,20 @@ import {
 import { getAdminSession } from "@/lib/admin-auth";
 import { readMarketplace } from "@/lib/marketplace";
 import { getAuthenticatedOwner } from "@/lib/owner-auth";
+import { checkSharedRateLimit } from "@/lib/rate-limit";
+import { getClientIp, rateLimitExceededResponse } from "@/lib/security";
 
 const EVENT_SET = new Set<string>(ALLOWED_SEO_EVENTS);
 
 export async function POST(request: Request) {
   try {
+    const rlEv = await checkSharedRateLimit({
+      scope: "analytics_ev",
+      identifier: getClientIp(request),
+      maxHits: 60,
+      windowSeconds: 60,
+    });
+    if (!rlEv.allowed) return rateLimitExceededResponse(rlEv.retryAfterSec);
     const body = (await request.json()) as {
       eventType?: string;
       shopId?: string;

@@ -11,6 +11,12 @@ import { getAuthenticatedOwner } from "@/lib/owner-auth";
 import { readLiveStore, writeLiveStore } from "@/lib/store";
 import { StorageBucketName, uploadToSupabaseBucket } from "@/lib/supabase-storage";
 import { isNeonConfigured, saveNeonMediaAsset } from "@/lib/neon-db";
+import { checkSharedRateLimit } from "@/lib/rate-limit";
+import {
+  getClientIp,
+  rateLimitExceededResponse,
+  verifyImageMagicBytes,
+} from "@/lib/security";
 
 const ALLOWED_TYPES: Record<string, string> = {
   "image/jpeg": "jpg",
@@ -38,6 +44,14 @@ export async function POST(request: Request) {
         { status: 401 }
       );
     }
+
+    const rlUpload = await checkSharedRateLimit({
+      scope: "media_upload",
+      identifier: `${getClientIp(request)}:${owner?.id || adminSess?.user.id || "cust"}`,
+      maxHits: 30,
+      windowSeconds: 600,
+    });
+    if (!rlUpload.allowed) return rateLimitExceededResponse(rlUpload.retryAfterSec);
 
     const formData = await request.formData();
     const file = formData.get("file");
@@ -90,6 +104,10 @@ export async function POST(request: Request) {
 
     const filename = `${crypto.randomUUID()}.${ext}`;
     const buffer = Buffer.from(await file.arrayBuffer());
+    const sigCheck = verifyImageMagicBytes(buffer, file.type);
+    if (!sigCheck.ok) {
+      return NextResponse.json({ error: sigCheck.error }, { status: 400 });
+    }
     const sha256 = crypto.createHash("sha256").update(buffer).digest("hex");
 
     // Prefer Supabase Storage bucket when configured

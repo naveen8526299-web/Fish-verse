@@ -32,6 +32,12 @@ export function LegalFooterBar({
         <Link href="/permissions" className={linkClass}>
           {lang === "ta" ? "அனுமதிகள்" : "Permissions"}
         </Link>
+        <Link href="/subscription-policy" className={linkClass}>
+          {lang === "ta" ? "சந்தா கொள்கை" : "Subscription Policy"}
+        </Link>
+        <Link href="/ad-disclosure" className={linkClass}>
+          {lang === "ta" ? "விளம்பர வெளிப்பாடு" : "Ad Disclosure"}
+        </Link>
         <button
           type="button"
           onClick={() => openCookieSettingsModal()}

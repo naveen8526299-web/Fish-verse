@@ -5,6 +5,7 @@ import { Toaster } from "sonner";
 import { CookieConsentBanner } from "@/components/legal/CookieConsentBanner";
 import { NavigationHistoryProvider } from "@/components/navigation/NavigationHistoryProvider";
 import { LIVE_SITE_URL } from "@/lib/marketplace-types";
+import { safeJsonLd } from "@/lib/security";
 import "./globals.css";
 
 const jakarta = Plus_Jakarta_Sans({
@@ -169,7 +170,7 @@ export default function RootLayout({
       <body className="min-h-full flex flex-col bg-[#F8FAFC] text-[#0F2942] selection:bg-[#0EA5E9]/20 selection:text-[#031628]">
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+          dangerouslySetInnerHTML={{ __html: safeJsonLd(jsonLd) }}
         />
         {process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID?.trim() && (
           <>

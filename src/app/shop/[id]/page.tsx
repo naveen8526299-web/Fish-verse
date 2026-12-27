@@ -16,6 +16,7 @@ import {
   buildShopJsonLd,
   isShopPubliclyIndexable,
 } from "@/lib/seo-config";
+import { safeJsonLd } from "@/lib/security";
 
 export const revalidate = 30;
 
@@ -94,11 +95,11 @@ export default async function ShopByIdOrSlugPage({
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(shopLd) }}
+        dangerouslySetInnerHTML={{ __html: safeJsonLd(shopLd) }}
       />
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbLd) }}
+        dangerouslySetInnerHTML={{ __html: safeJsonLd(breadcrumbLd) }}
       />
       <MarketplaceApp initialShopSlug={shop.slug} initialData={initialData} />
     </>

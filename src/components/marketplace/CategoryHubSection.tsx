@@ -88,7 +88,7 @@ export function CategoryHubSection({
 
         {/* Photographic Category Grid */}
         <div className="mt-6 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
-          {categories.map((cat) => {
+          {categories.map((cat, idx) => {
             const matchingShops = shops.filter(
               (s) =>
                 s.status === "active" &&
@@ -110,6 +110,8 @@ export function CategoryHubSection({
                     src={cat.image_url}
                     alt={`${cat.name_en} (${cat.name_ta})`}
                     fill
+                    priority={idx < 2}
+                    loading={idx < 4 ? "eager" : "lazy"}
                     sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 280px"
                     className="object-cover transition-transform duration-500 group-hover:scale-105"
                   />
@@ -133,9 +135,13 @@ export function CategoryHubSection({
                   <div className="flex items-center justify-between pt-1 text-[11px] font-bold">
                     <span className="text-sky-200">
                       {matchingShops.length > 0
-                        ? `${matchingShops.length} shop${matchingShops.length > 1 ? "s" : ""}${
-                            matchingItems.length > 0 ? ` • ${matchingItems.length} in stock` : ""
-                          }`
+                        ? lang === "ta"
+                          ? `${matchingShops.length} கடை${matchingShops.length > 1 ? "கள்" : ""}${
+                              matchingItems.length > 0 ? ` • ${matchingItems.length} கையிருப்பில்` : ""
+                            }`
+                          : `${matchingShops.length} shop${matchingShops.length > 1 ? "s" : ""}${
+                              matchingItems.length > 0 ? ` • ${matchingItems.length} in stock` : ""
+                            }`
                         : lang === "ta"
                         ? "விரைவில் உங்கள் பகுதியில்"
                         : "Coming soon nearby"}

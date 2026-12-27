@@ -6,6 +6,8 @@ import { getAdminSession, requireAdmin, writeAuditLog } from "@/lib/admin-auth";
 import { readMarketplace } from "@/lib/marketplace";
 import { getAuthenticatedOwner } from "@/lib/owner-auth";
 import { sanitizeHttpsUrl } from "@/lib/sanitize";
+import { checkSharedRateLimit } from "@/lib/rate-limit";
+import { rateLimitExceededResponse } from "@/lib/security";
 
 export async function GET(request: Request) {
   const url = new URL(request.url);
@@ -67,6 +69,15 @@ export async function POST(request: Request) {
   };
 
   const shopId = isAdmin && body.shopId ? String(body.shopId) : owner!.shopId;
+  if (!isAdmin) {
+    const rlAds = await checkSharedRateLimit({
+      scope: "ads_create",
+      identifier: shopId,
+      maxHits: 10,
+      windowSeconds: 3600,
+    });
+    if (!rlAds.allowed) return rateLimitExceededResponse(rlAds.retryAfterSec);
+  }
   const shop = state.shops.find((s) => s.id === shopId);
   if (!shop) return NextResponse.json({ error: "Shop not found." }, { status: 404 });
 

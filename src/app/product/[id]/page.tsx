@@ -15,6 +15,7 @@ import {
 import { getProductDisplayPrice, getProductEnabledPacks } from "@/lib/cart-utils";
 import { SeoPageViewTracker } from "@/components/seo/SeoPageViewTracker";
 import { ProductActionsClient } from "@/components/seo/ProductActionsClient";
+import { safeJsonLd } from "@/lib/security";
 
 export const revalidate = 60;
 
@@ -71,11 +72,11 @@ export default async function ProductSeoPage({
     <main className="min-h-screen bg-[#F8FAFC] text-[#0F2942] pb-16">
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(productLd) }}
+        dangerouslySetInnerHTML={{ __html: safeJsonLd(productLd) }}
       />
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbLd) }}
+        dangerouslySetInnerHTML={{ __html: safeJsonLd(breadcrumbLd) }}
       />
       <SeoPageViewTracker
         mode="product"

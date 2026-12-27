@@ -23,6 +23,12 @@ import {
   type OtpChannel,
   verifyOtpChallenge,
 } from "@/lib/otp-service";
+import { checkSharedRateLimit } from "@/lib/rate-limit";
+import {
+  getClientIp,
+  rateLimitExceededResponse,
+  validateStrongPassword,
+} from "@/lib/security";
 
 /**
  * Customer Account Password Login / Signup + Forgot & Reset Password (OTP)
@@ -32,8 +38,16 @@ export async function POST(request: Request) {
   try {
     const body = (await request.json()) as Record<string, unknown>;
     const action = String(body.action || "");
+    const ip = getClientIp(request);
 
     if (action === "customer_signup") {
+      const rl = await checkSharedRateLimit({
+        scope: "customer_signup",
+        identifier: ip,
+        maxHits: 6,
+        windowSeconds: 3600,
+      });
+      if (!rl.allowed) return rateLimitExceededResponse(rl.retryAfterSec);
       if (!isNeonConfigured()) {
         return NextResponse.json(
           { error: "Database storage is not configured. Please use OTP sign-in or contact support." },
@@ -55,11 +69,9 @@ export async function POST(request: Request) {
           { status: 400 }
         );
       }
-      if (password.length < 6) {
-        return NextResponse.json(
-          { error: "Password must be at least 6 characters." },
-          { status: 400 }
-        );
+      const pwCheck = validateStrongPassword(password);
+      if (!pwCheck.ok) {
+        return NextResponse.json({ error: pwCheck.error }, { status: 400 });
       }
 
       const existingEmail = email ? await findNeonCustomerForLogin(email) : null;
@@ -110,18 +122,25 @@ export async function POST(request: Request) {
           { status: 400 }
         );
       }
+      const rlLogin = await checkSharedRateLimit({
+        scope: "customer_login",
+        identifier: `${ip}:${identifier.toLowerCase()}`,
+        maxHits: 10,
+        windowSeconds: 900,
+      });
+      if (!rlLogin.allowed) return rateLimitExceededResponse(rlLogin.retryAfterSec);
 
       const acct = await findNeonCustomerForLogin(identifier);
       if (!acct || !acct.passwordHash) {
         return NextResponse.json(
-          { error: "Invalid credentials, or no password set yet. Use OTP sign-in or Reset Password." },
+          { error: "Invalid email/mobile or password." },
           { status: 401 }
         );
       }
       const check = verifyPassword(password, acct.passwordHash);
       if (!check.valid) {
         return NextResponse.json(
-          { error: "Incorrect password. Try Forgot Password to reset it." },
+          { error: "Invalid email/mobile or password." },
           { status: 401 }
         );
       }
@@ -151,6 +170,13 @@ export async function POST(request: Request) {
     }
 
     if (action === "request_reset_otp") {
+      const rlOtp = await checkSharedRateLimit({
+        scope: "reset_otp_req",
+        identifier: ip,
+        maxHits: 5,
+        windowSeconds: 900,
+      });
+      if (!rlOtp.allowed) return rateLimitExceededResponse(rlOtp.retryAfterSec);
       const channelRaw = String(body.channel || "email");
       const channel: OtpChannel =
         channelRaw === "sms" || channelRaw === "whatsapp" ? channelRaw : "email";
@@ -199,7 +225,9 @@ export async function POST(request: Request) {
         destinationMasked: issued.maskedDestination,
         deliveryMode: issued.deliveryMode,
         provider: issued.provider,
-        ...(issued.previewOtp ? { devPreviewCode: issued.previewOtp } : {}),
+        ...(process.env.NODE_ENV !== "production" && issued.previewOtp
+          ? { devPreviewCode: issued.previewOtp }
+          : {}),
       });
     }
 
@@ -212,11 +240,17 @@ export async function POST(request: Request) {
       const code = String(body.code || "").trim();
       const newPassword = String(body.newPassword || "");
 
-      if (newPassword.length < 6) {
-        return NextResponse.json(
-          { error: "New password must be at least 6 characters." },
-          { status: 400 }
-        );
+      const rlConfirm = await checkSharedRateLimit({
+        scope: "reset_otp_confirm",
+        identifier: ip,
+        maxHits: 8,
+        windowSeconds: 900,
+      });
+      if (!rlConfirm.allowed) return rateLimitExceededResponse(rlConfirm.retryAfterSec);
+
+      const newPwCheck = validateStrongPassword(newPassword);
+      if (!newPwCheck.ok) {
+        return NextResponse.json({ error: newPwCheck.error }, { status: 400 });
       }
       if (!/^\d{6}$/.test(code)) {
         return NextResponse.json({ error: "Enter the 6-digit OTP code." }, { status: 400 });

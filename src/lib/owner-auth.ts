@@ -93,7 +93,7 @@ export async function requireOwnerForShop(
     return {
       ok: false,
       response: NextResponse.json(
-        { error: "Authentication required. Please sign in at /owner." },
+        { error: "Authentication required. Please sign in at /partner." },
         { status: 401 }
       ),
     };

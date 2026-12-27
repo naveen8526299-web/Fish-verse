@@ -224,6 +224,15 @@ export async function issueOtpChallenge(params: {
       }
     }
 
+    if (process.env.NODE_ENV === "production") {
+      return {
+        ok: false,
+        status: 503,
+        error:
+          "Email OTP delivery provider is not configured on the server yet. Please use password sign-in or contact FissoFish support (+91 93632 28912).",
+      };
+    }
+
     return {
       ok: true,
       maskedDestination: masked,
@@ -418,15 +427,23 @@ export async function issueOtpChallenge(params: {
           expiresInSeconds,
         };
       }
-      const errBody = await sRes.text();
       return {
         ok: false,
         status: 502,
-        error: `SMS webhook failed (${sRes.status}): ${errBody.slice(0, 140)}`,
+        error: "SMS delivery failed. Please try again shortly or use email sign-in.",
       };
     } catch {
-      return { ok: false, status: 502, error: "Could not reach SMS webhook URL." };
+      return { ok: false, status: 502, error: "Could not reach SMS gateway." };
     }
+  }
+
+  if (process.env.NODE_ENV === "production") {
+    return {
+      ok: false,
+      status: 503,
+      error:
+        "SMS / WhatsApp OTP delivery provider is not configured on the server yet. Please use email or password sign-in.",
+    };
   }
 
   return {

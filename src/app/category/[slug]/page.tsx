@@ -11,6 +11,7 @@ import {
 } from "@/lib/seo-config";
 import { SeoPageViewTracker } from "@/components/seo/SeoPageViewTracker";
 import { CategoryMarketplaceClient } from "@/components/marketplace/CategoryMarketplaceClient";
+import { safeJsonLd } from "@/lib/security";
 import Link from "next/link";
 import { MapPin } from "lucide-react";
 
@@ -101,7 +102,7 @@ export default async function CategorySeoPage({
     <main className="min-h-screen bg-[#F8FAFC] text-[#0F2942] pb-16">
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbLd) }}
+        dangerouslySetInnerHTML={{ __html: safeJsonLd(breadcrumbLd) }}
       />
       <SeoPageViewTracker mode="category" categorySlug={cat.slug} />
 

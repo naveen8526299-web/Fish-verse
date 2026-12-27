@@ -22,6 +22,12 @@ import {
   requireOwnerForShop,
 } from "@/lib/owner-auth";
 import { normalizeIndianMobile } from "@/lib/phone";
+import { checkSharedRateLimit } from "@/lib/rate-limit";
+import {
+  getClientIp,
+  rateLimitExceededResponse,
+  validateStrongPassword,
+} from "@/lib/security";
 
 const COOKIE_NAME = OWNER_COOKIE_NAME;
 const MAX_STAFF_PER_SHOP = 50;
@@ -65,6 +71,13 @@ export async function POST(request: Request) {
     if (action === "login") {
       const email = String(body.email || "").trim().toLowerCase();
       const password = String(body.password || "");
+      const rlLogin = await checkSharedRateLimit({
+        scope: "owner_login",
+        identifier: `${getClientIp(request)}:${email}`,
+        maxHits: 8,
+        windowSeconds: 900,
+      });
+      if (!rlLogin.allowed) return rateLimitExceededResponse(rlLogin.retryAfterSec);
 
       const matchedOwner = state.owners.find((o) => o.email.toLowerCase() === email);
       const ownerCheck = matchedOwner ? verifyPassword(password, matchedOwner.passwordHash) : null;
@@ -130,11 +143,15 @@ export async function POST(request: Request) {
           ? rawRole
           : "BILLING";
 
-      if (name.length < 2 || !email.includes("@") || password.length < 6) {
+      const staffPwCheck = validateStrongPassword(password);
+      if (name.length < 2 || !email.includes("@")) {
         return NextResponse.json(
-          { error: "Staff name, valid email, and 6+ character password are required." },
+          { error: "Staff name and valid email are required." },
           { status: 400 }
         );
+      }
+      if (!staffPwCheck.ok) {
+        return NextResponse.json({ error: staffPwCheck.error }, { status: 400 });
       }
 
       let errorMsg: string | null = null;
@@ -211,15 +228,27 @@ export async function POST(request: Request) {
     }
 
     if (action === "signup") {
+      const rlSignup = await checkSharedRateLimit({
+        scope: "owner_signup",
+        identifier: getClientIp(request),
+        maxHits: 5,
+        windowSeconds: 3600,
+      });
+      if (!rlSignup.allowed) return rateLimitExceededResponse(rlSignup.retryAfterSec);
+
       const email = String(body.email || "").trim().toLowerCase();
       const password = String(body.password || "");
       const ownerName = String(body.name || "").trim();
       const shopName = String(body.shopName || "").trim();
-      if (!email || password.length < 6 || !ownerName || !shopName) {
+      if (!email || !ownerName || !shopName) {
         return NextResponse.json(
-          { error: "Name, shop name, email, and 6+ char password are required." },
+          { error: "Name, shop name, and email are required." },
           { status: 400 }
         );
+      }
+      const signupPwCheck = validateStrongPassword(password);
+      if (!signupPwCheck.ok) {
+        return NextResponse.json({ error: signupPwCheck.error }, { status: 400 });
       }
       if (state.owners.some((o) => o.email.toLowerCase() === email)) {
         return NextResponse.json(

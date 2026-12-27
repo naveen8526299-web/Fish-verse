@@ -24,6 +24,8 @@ import {
   verifyOtpChallenge,
 } from "@/lib/otp-service";
 import { attachOwnerSessionCookie, getAuthenticatedOwner } from "@/lib/owner-auth";
+import { checkSharedRateLimit } from "@/lib/rate-limit";
+import { getClientIp, rateLimitExceededResponse } from "@/lib/security";
 
 function findOwnerOrWorker(
   state: MarketplaceState,
@@ -210,6 +212,13 @@ export async function POST(request: Request) {
     const state = await readMarketplace();
 
     if (action === "send") {
+      const rlSend = await checkSharedRateLimit({
+        scope: "otp_send",
+        identifier: `${getClientIp(request)}:${destination}`,
+        maxHits: 5,
+        windowSeconds: 900,
+      });
+      if (!rlSend.allowed) return rateLimitExceededResponse(rlSend.retryAfterSec);
       if (purpose === "owner_login") {
         const match = findOwnerOrWorker(state, channel, destination);
         if (!match.found) {
@@ -251,6 +260,13 @@ export async function POST(request: Request) {
     }
 
     if (action === "verify") {
+      const rlVerify = await checkSharedRateLimit({
+        scope: "otp_verify",
+        identifier: `${getClientIp(request)}:${destination}`,
+        maxHits: 10,
+        windowSeconds: 900,
+      });
+      if (!rlVerify.allowed) return rateLimitExceededResponse(rlVerify.retryAfterSec);
       const code = String(body.code || "");
       const check = await verifyOtpChallenge({ destination, purpose, code });
       if (!check.ok) {

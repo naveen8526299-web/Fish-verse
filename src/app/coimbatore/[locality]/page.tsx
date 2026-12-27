@@ -4,6 +4,7 @@ import Image from "next/image";
 import { notFound } from "next/navigation";
 import { ArrowLeft, MapPin, Store } from "lucide-react";
 import { SeoPageViewTracker } from "@/components/seo/SeoPageViewTracker";
+import { safeJsonLd } from "@/lib/security";
 import { readCachedFullPublicMarketplace } from "@/lib/marketplace";
 import {
   getShopCategoriesList,
@@ -83,7 +84,7 @@ export default async function CoimbatoreLocalityPage({
     <main className="min-h-screen bg-[#F8FAFC] text-[#0F2942] pb-16">
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbLd) }}
+        dangerouslySetInnerHTML={{ __html: safeJsonLd(breadcrumbLd) }}
       />
       <SeoPageViewTracker mode="locality" categorySlug={loc.slug} />
       <header className="bg-[#031628] text-white">

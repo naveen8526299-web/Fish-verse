@@ -33,7 +33,7 @@ export default function NotFoundPage() {
             Browse Categories
           </p>
           <div className="flex flex-wrap gap-2">
-            {SEO_CATEGORIES.map((c) => (
+            {SEO_CATEGORIES.filter((c) => c.slug !== "pigeon").map((c) => (
               <Link
                 key={c.slug}
                 href={`/category/${c.slug}`}

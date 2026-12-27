@@ -64,6 +64,8 @@ export async function GET(
           status: 200,
           headers: {
             "Content-Type": neonMedia.contentType || mime,
+            "X-Content-Type-Options": "nosniff",
+            "Content-Disposition": "inline",
             "Cache-Control": isPrivate
               ? "private, no-store"
               : "public, max-age=31536000, immutable",
@@ -99,6 +101,8 @@ export async function GET(
         status: 200,
         headers: {
           "Content-Type": mime,
+          "X-Content-Type-Options": "nosniff",
+          "Content-Disposition": "inline",
           "Cache-Control": candidate.isPrivate
             ? "private, no-store"
             : "public, max-age=31536000, immutable",
