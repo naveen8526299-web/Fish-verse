@@ -250,6 +250,7 @@ export function MarketplaceApp({
   const [search, setSearch] = useState("");
   const [activeCategory, setActiveCategory] = useState<string>("All");
   const [storeCategory, setStoreCategory] = useState<"all" | ItemCategory>("all");
+  const [browseAllMode, setBrowseAllMode] = useState(false);
   const [fishGuideOpen, setFishGuideOpen] = useState(false);
   const navHist = useNavigationHistory();
   const [shopFilter, setShopFilter] = useState<(typeof SHOP_FILTERS)[number]>("All Shops");
@@ -838,7 +839,7 @@ export function MarketplaceApp({
   );
 
   return (
-    <div className="min-h-screen overflow-x-hidden bg-[#F8FAFC] text-[#0F2942] pb-36 md:pb-16 flex flex-col">
+    <div className="min-h-screen overflow-x-hidden bg-[#FFFDF9] text-[#1C1917] pb-36 md:pb-16 flex flex-col">
       {/* A. STICKY SWIGGY-STYLE TOP HEADER */}
       <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/95 backdrop-blur-md shadow-xs">
         <div className="mx-auto max-w-7xl px-3 sm:px-6 py-2.5 flex flex-wrap items-center gap-2 sm:gap-3 justify-between">
@@ -936,8 +937,11 @@ export function MarketplaceApp({
               type="button"
               onClick={() => {
                 setSelectedShopId(null);
+                setBrowseAllMode(true);
                 setShopFilter("Active Offers");
-                document.getElementById("promo-carousel")?.scrollIntoView({ behavior: "smooth" });
+                setTimeout(() => {
+                  document.getElementById("promo-carousel")?.scrollIntoView({ behavior: "smooth" });
+                }, 60);
               }}
               aria-label={t.offers}
               title={t.offers}
@@ -1140,7 +1144,9 @@ export function MarketplaceApp({
           </section>
         )}
 
-        {/* B. TOP PROMOTIONAL OFFER CAROUSEL TILES */}
+        {/* B. TOP PROMOTIONAL OFFER CAROUSEL TILES (Shown only after clicking into a shop, searching, or Offers) */}
+        {(Boolean(activeShop) || search.trim().length > 0 || browseAllMode) && (
+          <>
         {activeShop?.rushModeUntil &&
           new Date(activeShop.rushModeUntil).getTime() > nowMs && (
             <div className="rounded-2xl bg-amber-50 border border-amber-300 px-4 py-3 flex items-center justify-between gap-3 text-xs text-amber-900">
@@ -2252,6 +2258,8 @@ export function MarketplaceApp({
             </div>
           )}
         </section>
+          </>
+        )}
       </main>
 
       {/* SUBTLE FOOTER WITH ANDROID/IOS APP DOWNLOAD & PARTNER LOGIN */}

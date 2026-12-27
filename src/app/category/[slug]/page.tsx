@@ -99,7 +99,7 @@ export default async function CategorySeoPage({
   ]);
 
   return (
-    <main className="min-h-screen bg-[#F8FAFC] text-[#0F2942] pb-16">
+    <main className="min-h-screen bg-[#FFFDF9] text-[#1C1917] pb-16">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: safeJsonLd(breadcrumbLd) }}

@@ -6,6 +6,7 @@ import Image from "next/image";
 import {
   ArrowLeft,
   CheckCircle2,
+  Clock,
   MapPin,
   Megaphone,
   Search,
@@ -23,6 +24,23 @@ import {
 import { computeShopAvailability } from "@/lib/shop-availability";
 import type { SeoCategoryDef } from "@/lib/seo-config";
 import type { ShopAdRow } from "@/lib/categories-db";
+
+// Warm, appetizing, daylight palettes per category (Swiggy × Licious aesthetic)
+const CATEGORY_THEMES: Record<
+  string,
+  { from: string; badgeBg: string; badgeText: string; accent: string; softBg: string; cta: string }
+> = {
+  fish: { from: "#EBF7FF", badgeBg: "#E0F2FE", badgeText: "#0369A1", accent: "#0369A1", softBg: "#F0F9FF", cta: "#D11243" },
+  seafood: { from: "#E6F4FA", badgeBg: "#CFFAFE", badgeText: "#0E7490", accent: "#0E7490", softBg: "#ECFEFF", cta: "#D11243" },
+  chicken: { from: "#FFF4E8", badgeBg: "#FFEDD5", badgeText: "#C2410C", accent: "#C2410C", softBg: "#FFF7ED", cta: "#C2410C" },
+  mutton: { from: "#FFF0F3", badgeBg: "#FFE4E6", badgeText: "#BE123C", accent: "#BE123C", softBg: "#FFF1F2", cta: "#BE123C" },
+  pork: { from: "#FDF2F5", badgeBg: "#FCE7F3", badgeText: "#9D174D", accent: "#9D174D", softBg: "#FDF2F8", cta: "#9D174D" },
+  duck: { from: "#ECFDF5", badgeBg: "#CCFBF1", badgeText: "#0F766E", accent: "#0F766E", softBg: "#F0FDFA", cta: "#0F766E" },
+  quail: { from: "#F5F3FF", badgeBg: "#EDE9FE", badgeText: "#6D28D9", accent: "#6D28D9", softBg: "#F5F3FF", cta: "#6D28D9" },
+  turkey: { from: "#FFFBEB", badgeBg: "#FEF3C7", badgeText: "#B45309", accent: "#B45309", softBg: "#FFFBEB", cta: "#B45309" },
+  eggs: { from: "#F0FDF4", badgeBg: "#DCFCE7", badgeText: "#15803D", accent: "#15803D", softBg: "#F0FDF4", cta: "#15803D" },
+  pigeon: { from: "#F1F5F9", badgeBg: "#E2E8F0", badgeText: "#334155", accent: "#334155", softBg: "#F8FAFC", cta: "#334155" },
+};
 
 export function CategoryMarketplaceClient({
   category,
@@ -44,6 +62,7 @@ export function CategoryMarketplaceClient({
   const [maxPrice, setMaxPrice] = useState<number>(0);
   const [sortBy, setSortBy] = useState<"default" | "price_asc" | "price_desc" | "rating">("default");
 
+  const theme = CATEGORY_THEMES[category.slug] || CATEGORY_THEMES.fish;
   const now = useMemo(() => new Date(), []);
 
   const filteredShops = useMemo(() => {
@@ -102,72 +121,126 @@ export function CategoryMarketplaceClient({
 
   return (
     <>
-      {/* Category Banner */}
-      <header className="relative overflow-hidden bg-[#031628] text-white">
-        <Image
-          src={category.imageUrl}
-          alt={category.nameEn}
-          fill
-          priority
-          sizes="100vw"
-          className="object-cover opacity-30"
-        />
-        <div className="relative mx-auto max-w-6xl px-4 py-7 sm:px-6 space-y-4">
-          <Link
-            href="/"
-            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-white/15 backdrop-blur px-3.5 text-sm font-bold text-white hover:bg-white/25"
-          >
-            <ArrowLeft className="h-4 w-4" /> All Categories
-          </Link>
-          <div className="space-y-2">
-            <span
-              className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-extrabold text-white"
-              style={{ backgroundColor: category.accentColor }}
+      {/* Daylight Warm Category Hero (Licious × Swiggy real food-app look) */}
+      <header
+        className="border-b border-[#EAE4DC]"
+        style={{ background: `linear-gradient(180deg, ${theme.from} 0%, #FFFDF9 100%)` }}
+      >
+        <div className="mx-auto max-w-6xl px-4 pt-5 pb-6 sm:px-6 space-y-5">
+          {/* Top Breadcrumb + Back */}
+          <div className="flex items-center justify-between gap-2">
+            <Link
+              href="/"
+              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-full bg-white px-4 text-sm font-extrabold text-[#1C1917] ring-1 ring-[#EAE4DC] shadow-xs hover:bg-[#FFF8F4]"
             >
-              {category.emoji} {category.nameTa}
+              <ArrowLeft className="h-4 w-4" /> All Categories
+            </Link>
+            <span className="text-xs font-bold text-[#57534E]">
+              FissoFish • Coimbatore
             </span>
-            <h1 className="font-display text-2xl sm:text-4xl font-extrabold">{category.headline}</h1>
-            <p className="max-w-2xl text-sm sm:text-base text-slate-200 leading-relaxed">
-              {category.description}
-            </p>
           </div>
 
-          {/* Switch categories without returning to homepage */}
-          <nav aria-label="Switch category" className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
-            {allCategories.map((other) => (
-              <Link
-                key={other.slug}
-                href={`/category/${other.slug}`}
-                className={`shrink-0 rounded-full px-3.5 py-2 text-xs font-extrabold transition ${
-                  other.slug === category.slug
-                    ? "bg-white text-[#031628] shadow"
-                    : "bg-white/10 text-slate-100 hover:bg-white/20"
-                }`}
+          {/* Split Hero Content + Framed Real Photograph */}
+          <div className="grid gap-5 md:grid-cols-[1.25fr_1fr] items-center">
+            <div className="space-y-2.5">
+              <span
+                className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-extrabold"
+                style={{ backgroundColor: theme.badgeBg, color: theme.badgeText }}
               >
-                {other.emoji} {other.nameEn}
-              </Link>
-            ))}
+                {category.emoji} {category.nameTa}
+              </span>
+              <h1 className="font-display text-2xl sm:text-4xl font-extrabold tracking-tight text-[#1C1917] leading-tight">
+                {category.headline}
+              </h1>
+              <p className="text-sm sm:text-base text-[#57534E] leading-relaxed max-w-xl">
+                {category.description}
+              </p>
+              <div className="flex flex-wrap gap-2 pt-1 text-xs font-bold text-[#1C1917]">
+                <span className="rounded-full bg-white px-3 py-1 ring-1 ring-[#EAE4DC]">
+                  {filteredShops.length} Shop{filteredShops.length === 1 ? "" : "s"}
+                </span>
+                <span className="rounded-full bg-white px-3 py-1 ring-1 ring-[#EAE4DC]">
+                  {filteredProducts.length} Item{filteredProducts.length === 1 ? "" : "s"}
+                </span>
+                <span className="rounded-full bg-[#ECFDF5] px-3 py-1 text-[#047857]">
+                  Cut Fresh to Order
+                </span>
+              </div>
+            </div>
+
+            <div className="relative aspect-[16/10] w-full overflow-hidden rounded-3xl shadow-[0_14px_34px_rgba(28,25,23,0.12)] ring-4 ring-white">
+              <Image
+                src={category.imageUrl}
+                alt={category.nameEn}
+                fill
+                priority
+                sizes="(max-width: 768px) 100vw, 480px"
+                className="object-cover"
+              />
+            </div>
+          </div>
+
+          {/* Swiggy-Style Circular Photo Category Switcher */}
+          <nav aria-label="Switch category" className="flex gap-3 overflow-x-auto no-scrollbar pt-1 pb-1">
+            {allCategories.map((other) => {
+              const active = other.slug === category.slug;
+              return (
+                <Link
+                  key={other.slug}
+                  href={`/category/${other.slug}`}
+                  className="group shrink-0 flex flex-col items-center gap-1.5 w-[78px] text-center"
+                >
+                  <span
+                    className={`relative h-14 w-14 overflow-hidden rounded-full bg-white transition-all ${
+                      active
+                        ? "ring-2 ring-offset-2 shadow-md scale-105"
+                        : "ring-1 ring-[#EAE4DC] opacity-90 group-hover:opacity-100"
+                    }`}
+                    style={
+                      active
+                        ? ({ "--tw-ring-color": theme.accent } as React.CSSProperties)
+                        : undefined
+                    }
+                  >
+                    <Image
+                      src={other.imageUrl}
+                      alt={other.nameEn}
+                      fill
+                      sizes="56px"
+                      className="object-cover"
+                    />
+                  </span>
+                  <span
+                    className={`text-[11px] leading-tight line-clamp-1 ${
+                      active ? "font-extrabold text-[#1C1917]" : "font-semibold text-[#57534E]"
+                    }`}
+                  >
+                    {other.nameEn.split(" ")[0]}
+                  </span>
+                </Link>
+              );
+            })}
           </nav>
         </div>
       </header>
 
-      <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 space-y-7">
-        {/* Sponsored Category Banner */}
+      <div className="mx-auto max-w-6xl px-4 py-7 sm:px-6 space-y-8">
+        {/* Clearly Labeled Sponsored Category Banner */}
         {ads.length > 0 && (
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-3.5 sm:grid-cols-2">
             {ads.map((ad) => (
               <div
                 key={ad.id}
-                className="rounded-2xl bg-gradient-to-r from-[#0B2742] to-[#123A5A] p-4 text-white ring-1 ring-amber-400/40 flex items-center justify-between gap-3"
+                className="rounded-3xl bg-white p-4 ring-1 ring-amber-300 shadow-sm flex items-center justify-between gap-3"
               >
                 <div className="space-y-1">
-                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-400 px-2 py-0.5 text-[10px] font-extrabold text-[#031628] uppercase">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-extrabold text-amber-950 uppercase">
                     <Megaphone className="h-3 w-3" /> Sponsored • {ad.shop_name}
                   </span>
-                  <h2 className="font-display text-base font-extrabold">{ad.title}</h2>
-                  {ad.subtitle && <p className="text-xs text-slate-200">{ad.subtitle}</p>}
+                  <h2 className="font-display text-base font-extrabold text-[#1C1917]">{ad.title}</h2>
+                  {ad.subtitle && <p className="text-xs text-[#57534E]">{ad.subtitle}</p>}
                 </div>
-                <span className="shrink-0 rounded-xl bg-[#FC8019] px-3 py-2 text-xs font-extrabold text-white">
+                <span className="shrink-0 rounded-full bg-[#D11243] px-4 py-2 text-xs font-extrabold text-white">
                   {ad.cta_label}
                 </span>
               </div>
@@ -175,23 +248,23 @@ export function CategoryMarketplaceClient({
           </div>
         )}
 
-        {/* Search & Interactive Filter Bar */}
-        <section className="rounded-3xl bg-white p-4 ring-1 ring-slate-200 shadow-xs space-y-3">
+        {/* Warm Daylight Search & Filter Bar */}
+        <section className="rounded-3xl bg-white p-4 ring-1 ring-[#EAE4DC] shadow-[0_4px_18px_rgba(28,25,23,0.04)] space-y-3">
           <div className="flex flex-col sm:flex-row gap-2.5">
             <div className="relative flex-1">
-              <Search className="absolute left-3.5 top-3 h-4 w-4 text-slate-500" />
+              <Search className="absolute left-3.5 top-3.5 h-4 w-4 text-[#78716C]" />
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder={`Search ${category.nameEn.toLowerCase()} items or shops...`}
-                className="w-full min-h-[44px] rounded-xl bg-slate-50 pl-10 pr-3 text-sm text-[#0F2942] ring-1 ring-slate-200 focus:outline-none focus:ring-2 focus:ring-[#FC8019]"
+                placeholder={`Search ${category.nameEn.toLowerCase()} cuts, Tamil names, or shops...`}
+                className="w-full min-h-[46px] rounded-2xl bg-[#FAF7F2] pl-10 pr-4 text-sm text-[#1C1917] ring-1 ring-[#EAE4DC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#D11243]"
               />
             </div>
             <select
               aria-label="Sort products and shops"
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
-              className="min-h-[44px] rounded-xl bg-slate-50 px-3 text-xs font-bold text-[#0F2942] ring-1 ring-slate-200"
+              className="h-[46px] leading-none rounded-2xl bg-[#FAF7F2] px-4 text-xs font-extrabold text-[#1C1917] ring-1 ring-[#EAE4DC] focus:outline-none focus:ring-2 focus:ring-[#D11243]"
             >
               <option value="default">Sort: Recommended</option>
               <option value="price_asc">Price: Low to High</option>
@@ -200,24 +273,29 @@ export function CategoryMarketplaceClient({
             </select>
           </div>
           <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="inline-flex items-center gap-1 font-extrabold text-slate-600">
-              <SlidersHorizontal className="h-3.5 w-3.5" /> Filters:
+            <span className="inline-flex items-center gap-1 font-extrabold text-[#57534E]">
+              <SlidersHorizontal className="h-3.5 w-3.5" /> Filter:
             </span>
             <button
               type="button"
               onClick={() => setInStockOnly((v) => !v)}
-              className={`min-h-[36px] rounded-full px-3 font-bold cursor-pointer ${
-                inStockOnly ? "bg-emerald-600 text-white" : "bg-slate-100 text-[#0F2942]"
+              className={`min-h-[38px] rounded-full px-3.5 font-bold cursor-pointer transition ${
+                inStockOnly
+                  ? "bg-[#047857] text-white"
+                  : "bg-[#FAF7F2] text-[#1C1917] ring-1 ring-[#EAE4DC]"
               }`}
             >
-              In Stock Only
+              In Stock
             </button>
             <button
               type="button"
               onClick={() => setOpenNowOnly((v) => !v)}
-              className={`min-h-[36px] rounded-full px-3 font-bold cursor-pointer ${
-                openNowOnly ? "bg-sky-700 text-white" : "bg-slate-100 text-[#0F2942]"
+              className={`min-h-[38px] rounded-full px-3.5 font-bold cursor-pointer transition ${
+                openNowOnly
+                  ? "text-white"
+                  : "bg-[#FAF7F2] text-[#1C1917] ring-1 ring-[#EAE4DC]"
               }`}
+              style={openNowOnly ? { backgroundColor: theme.accent } : undefined}
             >
               Open Now
             </button>
@@ -226,8 +304,10 @@ export function CategoryMarketplaceClient({
                 key={f}
                 type="button"
                 onClick={() => setFulfillment(f)}
-                className={`min-h-[36px] rounded-full px-3 font-bold capitalize cursor-pointer ${
-                  fulfillment === f ? "bg-[#0F2942] text-white" : "bg-slate-100 text-[#0F2942]"
+                className={`min-h-[38px] rounded-full px-3.5 font-bold capitalize cursor-pointer transition ${
+                  fulfillment === f
+                    ? "bg-[#1C1917] text-white"
+                    : "bg-[#FAF7F2] text-[#1C1917] ring-1 ring-[#EAE4DC]"
                 }`}
               >
                 {f === "all" ? "Delivery & Pickup" : f}
@@ -238,9 +318,12 @@ export function CategoryMarketplaceClient({
                 key={cap}
                 type="button"
                 onClick={() => setMaxPrice(cap)}
-                className={`min-h-[36px] rounded-full px-3 font-bold cursor-pointer ${
-                  maxPrice === cap ? "bg-[#FC8019] text-white" : "bg-slate-100 text-[#0F2942]"
+                className={`min-h-[38px] rounded-full px-3.5 font-bold cursor-pointer transition ${
+                  maxPrice === cap
+                    ? "text-white"
+                    : "bg-[#FAF7F2] text-[#1C1917] ring-1 ring-[#EAE4DC]"
                 }`}
+                style={maxPrice === cap ? { backgroundColor: theme.cta } : undefined}
               >
                 {cap === 0 ? "Any Price" : `≤ ₹${cap}`}
               </button>
@@ -248,25 +331,101 @@ export function CategoryMarketplaceClient({
           </div>
         </section>
 
-        {/* Shops Selling This Category */}
-        <section className="space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="font-display text-xl font-extrabold text-[#031628] flex items-center gap-2">
-              <Store className="h-5 w-5 text-[#FC8019]" />
-              {category.nameEn} Shops ({filteredShops.length})
+        {/* Licious-Style Product Cards First for Delicious Browse */}
+        {filteredProducts.length > 0 && (
+          <section className="space-y-4">
+            <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#1C1917]">
+              Fresh {category.nameEn} Cuts ({filteredProducts.length})
             </h2>
-          </div>
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              {filteredProducts.map(({ product, shop, display }) => (
+                <Link
+                  key={product.id}
+                  href={`/product/${encodeURIComponent(product.id)}`}
+                  className="group overflow-hidden rounded-3xl bg-white ring-1 ring-[#EAE4DC] shadow-[0_6px_22px_rgba(28,25,23,0.05)] hover:shadow-[0_14px_30px_rgba(28,25,23,0.10)] transition-all duration-200 hover:-translate-y-0.5 flex flex-col"
+                >
+                  <div className="relative aspect-[16/10] w-full overflow-hidden bg-[#FAF7F2]">
+                    <Image
+                      src={product.imageUrl || category.imageUrl}
+                      alt={`${product.name} (${product.tamilName || ""})`}
+                      fill
+                      sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 280px"
+                      className="object-cover transition-transform duration-300 group-hover:scale-105"
+                    />
+                    {!product.inStock ? (
+                      <span className="absolute inset-0 flex items-center justify-center bg-black/55 text-xs font-extrabold tracking-wider text-white">
+                        SOLD OUT
+                      </span>
+                    ) : (
+                      <span
+                        className="absolute bottom-2.5 right-2.5 rounded-xl bg-white px-3.5 py-1.5 text-xs font-extrabold shadow-md ring-1 ring-[#EAE4DC] group-hover:text-white transition-colors"
+                        style={{ color: theme.cta }}
+                      >
+                        <span className="group-hover:hidden">VIEW +</span>
+                        <span
+                          className="hidden group-hover:inline -mx-3.5 -my-1.5 rounded-xl px-3.5 py-1.5"
+                          style={{ backgroundColor: theme.cta, color: "#fff" }}
+                        >
+                          ORDER →
+                        </span>
+                      </span>
+                    )}
+                    <span className="absolute top-2.5 left-2.5 rounded-full bg-white/95 px-2.5 py-0.5 text-[10px] font-extrabold text-[#1C1917] shadow-xs">
+                      {display.unitEn}
+                    </span>
+                  </div>
+
+                  <div className="p-4 flex-1 flex flex-col justify-between gap-2">
+                    <div>
+                      <h3 className="font-display text-base font-extrabold text-[#1C1917] line-clamp-1">
+                        {product.name}
+                      </h3>
+                      <p className="text-xs font-bold line-clamp-1" style={{ color: theme.accent }}>
+                        {product.tamilName}
+                      </p>
+                      <p className="mt-1 text-[11px] text-[#57534E] line-clamp-1">
+                        {shop?.name || "Verified Partner"}
+                      </p>
+                    </div>
+                    <div className="flex items-center justify-between pt-2 border-t border-[#F4EFE8]">
+                      <span className="font-mono text-base font-extrabold text-[#1C1917]">
+                        ₹{display.price}
+                      </span>
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-[10px] font-extrabold ${
+                          product.inStock
+                            ? "bg-[#ECFDF5] text-[#047857]"
+                            : "bg-[#FFF1F2] text-[#BE123C]"
+                        }`}
+                      >
+                        {product.inStock ? "IN STOCK" : "OUT OF STOCK"}
+                      </span>
+                    </div>
+                  </div>
+                </Link>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* Swiggy-Style Partner Shops Grid */}
+        <section className="space-y-4">
+          <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#1C1917] flex items-center gap-2">
+            <Store className="h-5 w-5" style={{ color: theme.accent }} />
+            Trusted {category.nameEn} Shops ({filteredShops.length})
+          </h2>
           {filteredShops.length === 0 ? (
-            <div className="rounded-3xl bg-white p-8 text-center ring-1 ring-slate-200 space-y-2">
-              <p className="font-display text-base font-extrabold text-[#0F2942]">
-                No live shops match your filters for {category.nameEn} yet.
+            <div className="rounded-3xl bg-white p-8 text-center ring-1 ring-[#EAE4DC] shadow-xs space-y-3">
+              <p className="font-display text-lg font-extrabold text-[#1C1917]">
+                No live {category.nameEn.toLowerCase()} shops match your filters yet.
               </p>
-              <p className="text-sm text-slate-600">
-                Own a {category.nameEn.toLowerCase()} shop in Coimbatore? Register on FissoFish Partner to launch your own storefront.
+              <p className="text-sm text-[#57534E] max-w-md mx-auto">
+                Own a {category.nameEn.toLowerCase()} shop in Coimbatore? Launch your own branded storefront and receive direct orders on FissoFish.
               </p>
               <Link
                 href="/partner"
-                className="inline-flex min-h-[44px] items-center rounded-xl bg-[#0F2942] px-5 text-sm font-extrabold text-white"
+                className="inline-flex min-h-[48px] items-center rounded-full px-6 text-sm font-extrabold text-white shadow-sm"
+                style={{ backgroundColor: theme.cta }}
               >
                 Register Shop on FissoFish →
               </Link>
@@ -277,124 +436,71 @@ export function CategoryMarketplaceClient({
                 <Link
                   key={shop.id}
                   href={`/shop/${encodeURIComponent(shop.slug)}`}
-                  className="rounded-3xl bg-white p-4 ring-1 ring-slate-200 hover:ring-[#FC8019] shadow-xs transition space-y-3"
+                  className="group overflow-hidden rounded-3xl bg-white ring-1 ring-[#EAE4DC] shadow-[0_6px_22px_rgba(28,25,23,0.05)] hover:shadow-[0_14px_30px_rgba(28,25,23,0.10)] transition-all duration-200 hover:-translate-y-0.5 flex flex-col"
                 >
-                  <div className="relative h-40 w-full overflow-hidden rounded-2xl bg-slate-100">
+                  <div className="relative h-44 w-full overflow-hidden bg-[#FAF7F2]">
                     <Image
                       src={shop.coverImage || category.imageUrl}
                       alt={shop.name}
                       fill
-                      sizes="(max-width: 640px) 100vw, 360px"
-                      className="object-cover"
+                      sizes="(max-width: 640px) 100vw, 380px"
+                      className="object-cover transition-transform duration-300 group-hover:scale-105"
                     />
                     <span
-                      className={`absolute top-2.5 right-2.5 rounded-full px-2.5 py-0.5 text-[10px] font-extrabold ${
+                      className={`absolute top-3 right-3 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-extrabold shadow ${
                         avail.isOpen
-                          ? "bg-emerald-600 text-white"
-                          : "bg-rose-600 text-white"
+                          ? "bg-[#047857] text-white"
+                          : "bg-[#BE123C] text-white"
                       }`}
                     >
-                      {avail.isOpen ? "OPEN" : "CLOSED"}
+                      <span className="h-1.5 w-1.5 rounded-full bg-white" />
+                      {avail.isOpen ? "OPEN NOW" : "CLOSED"}
                     </span>
                   </div>
-                  <div className="space-y-1">
+                  <div className="p-4 space-y-2 flex-1">
                     <div className="flex items-center justify-between gap-2">
-                      <h3 className="font-display text-base font-extrabold text-[#031628] truncate">
+                      <h3 className="font-display text-lg font-extrabold text-[#1C1917] truncate">
                         {shop.name}
                       </h3>
                       {shop.reviewCount > 0 && shop.rating > 0 && (
-                        <span className="inline-flex items-center gap-0.5 rounded-lg bg-emerald-50 px-2 py-0.5 text-xs font-extrabold text-emerald-800 shrink-0">
-                          <Star className="h-3 w-3 fill-emerald-600 text-emerald-600" />
+                        <span className="inline-flex items-center gap-0.5 rounded-lg bg-[#047857] px-2 py-0.5 text-xs font-extrabold text-white shrink-0">
+                          <Star className="h-3 w-3 fill-white" />
                           {shop.rating.toFixed(1)}
                         </span>
                       )}
                     </div>
-                    <p className="text-xs text-slate-600 flex items-center gap-1">
-                      <MapPin className="h-3.5 w-3.5 text-[#0F766E] shrink-0" />
+                    <p className="text-xs text-[#57534E] flex items-center gap-1">
+                      <MapPin className="h-3.5 w-3.5 shrink-0" style={{ color: theme.accent }} />
                       {shop.area || shop.city || "Coimbatore"}
+                      {shop.hours ? (
+                        <span className="inline-flex items-center gap-1 ml-2 text-[#78716C]">
+                          <Clock className="h-3 w-3" /> {shop.hours}
+                        </span>
+                      ) : null}
                     </p>
-                    <div className="flex flex-wrap gap-1 pt-1">
+                    <div className="flex flex-wrap gap-1.5 pt-1">
                       {shop.deliveryEnabled !== false && (
-                        <span className="rounded-md bg-sky-50 px-2 py-0.5 text-[10px] font-bold text-sky-900">
+                        <span
+                          className="rounded-full px-2.5 py-0.5 text-[10px] font-bold"
+                          style={{ backgroundColor: theme.badgeBg, color: theme.badgeText }}
+                        >
                           Delivery
                         </span>
                       )}
                       {shop.allowPickup !== false && (
-                        <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-[#0F2942]">
+                        <span className="rounded-full bg-[#FAF7F2] px-2.5 py-0.5 text-[10px] font-bold text-[#1C1917] ring-1 ring-[#EAE4DC]">
                           Self-Pickup
                         </span>
                       )}
                       {shop.isVerified && (
-                        <span className="inline-flex items-center gap-0.5 rounded-md bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
+                        <span className="inline-flex items-center gap-0.5 rounded-full bg-[#ECFDF5] px-2.5 py-0.5 text-[10px] font-bold text-[#047857]">
                           <CheckCircle2 className="h-3 w-3" /> Verified
                         </span>
                       )}
                     </div>
-                    <p className="text-[11px] font-bold text-slate-500 pt-0.5">
+                    <p className="text-[11px] font-semibold text-[#78716C] pt-1">
                       {cats.map((c) => `${ITEM_CATEGORY_META[c].emoji} ${ITEM_CATEGORY_META[c].labelEn}`).join(" • ")}
                     </p>
-                  </div>
-                </Link>
-              ))}
-            </div>
-          )}
-        </section>
-
-        {/* Available Products Grid */}
-        <section className="space-y-4">
-          <h2 className="font-display text-xl font-extrabold text-[#031628]">
-            Products ({filteredProducts.length})
-          </h2>
-          {filteredProducts.length === 0 ? (
-            <p className="rounded-2xl bg-white p-5 text-sm text-slate-600 ring-1 ring-slate-200">
-              No products match the selected filters right now.
-            </p>
-          ) : (
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              {filteredProducts.map(({ product, shop, display }) => (
-                <Link
-                  key={product.id}
-                  href={`/product/${encodeURIComponent(product.id)}`}
-                  className="rounded-2xl bg-white p-3 ring-1 ring-slate-200 hover:ring-[#FC8019] shadow-xs space-y-2 transition"
-                >
-                  <div className="relative h-36 w-full overflow-hidden rounded-xl bg-slate-100">
-                    <Image
-                      src={product.imageUrl || category.imageUrl}
-                      alt={`${product.name} (${product.tamilName || ""})`}
-                      fill
-                      sizes="(max-width: 640px) 100vw, 260px"
-                      className="object-cover"
-                    />
-                    {!product.inStock && (
-                      <span className="absolute inset-0 flex items-center justify-center bg-slate-900/55 text-xs font-extrabold text-white">
-                        SOLD OUT
-                      </span>
-                    )}
-                  </div>
-                  <div>
-                    <h3 className="font-display text-sm font-extrabold text-[#031628] line-clamp-1">
-                      {product.name}
-                    </h3>
-                    <p className="text-xs font-semibold text-[#0F766E] line-clamp-1">
-                      {product.tamilName}
-                    </p>
-                    <p className="text-[11px] text-slate-500 line-clamp-1">
-                      {shop?.name || "Verified Partner"}
-                    </p>
-                  </div>
-                  <div className="flex items-center justify-between pt-1">
-                    <span className="font-mono text-sm font-extrabold text-[#0F2942]">
-                      ₹{display.price} / {display.unitEn}
-                    </span>
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                        product.inStock
-                          ? "bg-emerald-100 text-emerald-900"
-                          : "bg-rose-100 text-rose-900"
-                      }`}
-                    >
-                      {product.inStock ? "In Stock" : "Out"}
-                    </span>
                   </div>
                 </Link>
               ))}
