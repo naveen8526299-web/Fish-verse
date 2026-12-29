@@ -914,7 +914,7 @@ export function OwnerPortalClient() {
                   <button
                     type="button"
                     onClick={() => setAuthMode("reset")}
-                    className="min-h-[40px] text-xs font-extrabold text-[#C2410C] hover:underline cursor-pointer"
+                    className="min-h-[44px] inline-flex items-center text-xs font-extrabold text-[#C2410C] hover:underline cursor-pointer"
                   >
                     {lang === "ta" ? "கடவுச்சொல் மறந்துவிட்டதா / மாற்றவா?" : "Forgot / Reset Password?"}
                   </button>

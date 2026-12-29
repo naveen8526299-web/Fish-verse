@@ -970,7 +970,7 @@ export function MarketplaceApp({
                 type="button"
                 onClick={() => openInstallFor(env.os === "ios" ? "ios" : "android")}
                 aria-label="Get App — Download for Android and iOS"
-                className="inline-flex min-h-[44px] items-center gap-1 rounded-full bg-[#E7EFE9] px-2.5 sm:px-3 py-2 text-xs font-bold text-[#205651] ring-1 ring-[#DCE3DD] hover:bg-[#d8e5dc] cursor-pointer"
+                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 rounded-full bg-[#E7EFE9] px-2.5 sm:px-3 py-2 text-xs font-bold text-[#205651] ring-1 ring-[#DCE3DD] hover:bg-[#d8e5dc] cursor-pointer"
               >
                 <Download className="h-3.5 w-3.5" />
                 <span className="hidden sm:inline xl:hidden">App</span>
@@ -1108,9 +1108,9 @@ export function MarketplaceApp({
                     type="button"
                     aria-label="Dismiss location notice"
                     onClick={() => setLocationBlockedState(null)}
-                    className="rounded-full p-1 text-amber-900 hover:bg-amber-200/60 cursor-pointer"
+                    className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-full text-amber-900 hover:bg-amber-200/60 cursor-pointer shrink-0"
                   >
-                    <X className="h-3.5 w-3.5" />
+                    <X className="h-4 w-4" />
                   </button>
                 </div>
                 <p className="text-xs">
@@ -1270,7 +1270,7 @@ export function MarketplaceApp({
               <button
                 type="button"
                 onClick={() => setFishGuideOpen(true)}
-                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-full bg-[#E7EFE9] px-3.5 text-xs font-extrabold text-[#102B2E] ring-1 ring-[#DCE3DD] hover:bg-[#d8e5dc] cursor-pointer"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-[#E7EFE9] px-3.5 text-xs font-extrabold text-[#102B2E] ring-1 ring-[#DCE3DD] hover:bg-[#d8e5dc] cursor-pointer"
               >
                 <BookOpen className="h-4 w-4 text-[#205651]" />
                 {lang === "ta" ? "மீன் விவரம்" : "Fish Guide"}
@@ -1752,7 +1752,7 @@ export function MarketplaceApp({
                     <button
                       type="button"
                       onClick={() => setDirectionsShop(activeShop)}
-                      className="inline-flex min-h-[42px] items-center gap-1 rounded-xl bg-[#E7EFE9]/70 px-3 text-xs font-bold text-[#102B2E] cursor-pointer whitespace-nowrap"
+                      className="inline-flex min-h-[44px] items-center gap-1 rounded-xl bg-[#E7EFE9]/70 px-3 text-xs font-bold text-[#102B2E] cursor-pointer whitespace-nowrap"
                     >
                       <Navigation className="h-3.5 w-3.5 text-[#205651]" /> Maps
                     </button>
@@ -1763,7 +1763,7 @@ export function MarketplaceApp({
                 <button
                   type="button"
                   onClick={() => setReviewModalOpen(true)}
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-[#E7EFE9] px-3.5 py-2 text-xs font-bold text-[#205651] ring-1 ring-[#15803D]/25 cursor-pointer"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-[#E7EFE9] px-3.5 py-2 text-xs font-bold text-[#205651] ring-1 ring-[#15803D]/25 cursor-pointer"
                 >
                   <MessageSquarePlus className="h-3.5 w-3.5" /> Write a Review
                 </button>
@@ -2060,7 +2060,7 @@ export function MarketplaceApp({
                           onClick={() =>
                             setSelectedCuts((prev) => ({ ...prev, [product.id]: cut }))
                           }
-                          className={`min-h-[42px] sm:min-h-[34px] rounded-xl px-3.5 py-2 sm:py-1.5 text-xs font-bold transition-colors cursor-pointer ${
+                          className={`min-h-[44px] rounded-xl px-3.5 py-2 text-xs font-bold transition-colors cursor-pointer ${
                             cutStyle === cut
                               ? "bg-[#102B2E] text-white"
                               : "bg-[#E7EFE9]/70 text-slate-700 hover:bg-[#DCE6DF]"
@@ -2092,7 +2092,7 @@ export function MarketplaceApp({
                                   [product.id]: activePref ? "" : pref,
                                 }))
                               }
-                              className={`min-h-[40px] sm:min-h-[32px] rounded-xl px-3 py-1.5 text-xs font-bold cursor-pointer ${
+                              className={`min-h-[44px] rounded-xl px-3 py-2 text-xs font-bold cursor-pointer ${
                                 activePref
                                   ? "bg-[#205651] text-white"
                                   : "bg-[#E7EFE9]/70 text-slate-700 hover:bg-[#DCE6DF]"
@@ -2132,7 +2132,7 @@ export function MarketplaceApp({
                               key={pk.grams}
                               type="button"
                               onClick={() => addOrSetCartItem(product, pk.grams)}
-                              className="min-h-[42px] rounded-xl bg-white px-3 py-1.5 text-xs font-extrabold text-[#102B2E] ring-1 ring-[#DCE3DD] hover:bg-[#FC8019] hover:text-white cursor-pointer"
+                              className="min-h-[44px] rounded-xl bg-white px-3 py-2 text-xs font-extrabold text-[#102B2E] ring-1 ring-[#DCE3DD] hover:bg-[#205651] hover:text-white cursor-pointer"
                             >
                               {pk.label} (₹{pk.price})
                             </button>
@@ -2151,7 +2151,7 @@ export function MarketplaceApp({
                                 [product.id]: e.target.value,
                               }))
                             }
-                            className="w-36 rounded-lg bg-white px-2.5 py-1 text-xs ring-1 ring-[#DCE3DD]"
+                            className="w-40 min-h-[44px] rounded-lg bg-white px-3 py-2 text-base sm:text-xs ring-1 ring-[#DCE3DD]"
                           />
                           <button
                             type="button"
@@ -2159,7 +2159,7 @@ export function MarketplaceApp({
                               const kg = Number(customWeightInput[product.id] || 0);
                               if (kg >= 0.2) addOrSetCartItem(product, Math.round(kg * 1000));
                             }}
-                            className="rounded-lg bg-[#205651] px-3 py-1 text-xs font-bold text-white cursor-pointer"
+                            className="min-h-[44px] min-w-[56px] rounded-lg bg-[#205651] px-4 py-2 text-xs font-bold text-white cursor-pointer"
                           >
                             Set
                           </button>
@@ -2463,28 +2463,28 @@ export function MarketplaceApp({
                 </p>
               </div>
             </div>
-            <div className="flex flex-wrap items-center gap-4 text-xs font-semibold">
-              <Link href="/get-apps" className="hover:text-white">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-semibold">
+              <Link href="/get-apps" className="inline-flex min-h-[44px] items-center hover:text-white">
                 Install App
               </Link>
-              <Link href="/track/search" className="hover:text-white">
+              <Link href="/track/search" className="inline-flex min-h-[44px] items-center hover:text-white">
                 Track Order
               </Link>
-              <Link href="/terms" className="hover:text-white">
+              <Link href="/terms" className="inline-flex min-h-[44px] items-center hover:text-white">
                 Terms
               </Link>
-              <Link href="/privacy" className="hover:text-white">
+              <Link href="/privacy" className="inline-flex min-h-[44px] items-center hover:text-white">
                 Privacy Policy
               </Link>
-              <Link href="/partner-terms" className="hover:text-white">
+              <Link href="/partner-terms" className="inline-flex min-h-[44px] items-center hover:text-white">
                 Partner Agreement
               </Link>
-              <Link href="/contact" className="hover:text-white">
+              <Link href="/contact" className="inline-flex min-h-[44px] items-center hover:text-white">
                 Contact
               </Link>
               <Link
                 href="/partner/"
-                className="rounded-full bg-[#E7EFE9]0/20 px-4 py-2 text-[#E7EFE9] ring-1 ring-[#E7EFE9]/30 hover:bg-[#E7EFE9]0/30 font-bold"
+                className="inline-flex min-h-[44px] items-center rounded-full bg-[#205651]/45 px-4 py-2 text-[#E7EFE9] ring-1 ring-[#E7EFE9]/35 hover:bg-[#205651]/70 font-bold"
               >
                 Own a fish shop? Join Fisso Partner →
               </Link>

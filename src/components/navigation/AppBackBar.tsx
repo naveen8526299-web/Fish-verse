@@ -85,7 +85,7 @@ export function AppBackBar({
           <Link
             href={homeHref}
             aria-label={resolvedHomeLabel}
-            className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-3 text-xs sm:text-sm font-extrabold leading-[1.5] ${
+            className={`inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-xl px-3 text-xs sm:text-sm font-extrabold leading-[1.5] ${
               isDark
                 ? "bg-white/10 text-cyan-200 ring-1 ring-white/15 hover:bg-white/15"
                 : "bg-orange-50 text-[#C2410C] ring-1 ring-orange-200 hover:bg-orange-100"

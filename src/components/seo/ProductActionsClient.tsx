@@ -95,10 +95,10 @@ export function ProductActionsClient({
                   key={c}
                   type="button"
                   onClick={() => setSelectedCut(c)}
-                  className={`min-h-[38px] rounded-lg px-3 text-xs font-bold transition cursor-pointer ${
+                  className={`min-h-[44px] rounded-lg px-3.5 text-xs font-bold transition cursor-pointer ${
                     active
-                      ? "bg-[#0F766E] text-white"
-                      : "bg-slate-100 text-[#0F2942] hover:bg-slate-200"
+                      ? "bg-[#205651] text-white"
+                      : "bg-slate-100 text-[#102B2E] hover:bg-slate-200"
                   }`}
                 >
                   {c}

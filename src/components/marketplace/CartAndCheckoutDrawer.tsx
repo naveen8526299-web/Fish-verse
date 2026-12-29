@@ -975,9 +975,9 @@ export function CartAndCheckoutDrawer({
                                         item.weightGrams - 250
                                       )
                                 }
-                                className="px-2 py-1 text-[#15803D] cursor-pointer"
+                                className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center text-[#15803D] cursor-pointer"
                               >
-                                <Minus className="h-3 w-3" />
+                                <Minus className="h-4 w-4" />
                               </button>
                               <span className="px-1.5 font-mono text-xs font-bold text-[#15803D]">
                                 {item.weightGrams >= 1000
@@ -994,12 +994,12 @@ export function CartAndCheckoutDrawer({
                                     item.weightGrams + 250
                                   )
                                 }
-                                className="px-2 py-1 text-[#15803D] cursor-pointer"
+                                className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center text-[#15803D] cursor-pointer"
                               >
-                                <Plus className="h-3 w-3" />
+                                <Plus className="h-4 w-4" />
                               </button>
                             </div>
-                            <div className="flex items-center gap-2">
+                            <div className="flex items-center gap-1">
                               <span className="font-mono text-sm font-extrabold text-[#0F2942]">
                                 ₹{lineTotal}
                               </span>
@@ -1007,9 +1007,9 @@ export function CartAndCheckoutDrawer({
                                 type="button"
                                 aria-label="Remove item"
                                 onClick={() => onRemoveItem(item.product.id, item.cutStyle)}
-                                className="text-slate-400 hover:text-rose-500 cursor-pointer"
+                                className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl text-[#2E4649] hover:bg-rose-50 hover:text-rose-700 cursor-pointer"
                               >
-                                <Trash2 className="h-3.5 w-3.5" />
+                                <Trash2 className="h-4 w-4" />
                               </button>
                             </div>
                           </div>
@@ -1068,10 +1068,10 @@ export function CartAndCheckoutDrawer({
                       <button
                         type="button"
                         onClick={() => setPreOrderTomorrow((v) => !v)}
-                        className={`rounded-full px-3 py-1 text-[11px] font-bold cursor-pointer ${
+                        className={`min-h-[44px] rounded-full px-4 py-2 text-xs font-bold cursor-pointer ${
                           preOrderTomorrow
-                            ? "bg-[#0F2942] text-white"
-                            : "bg-slate-100 text-slate-700"
+                            ? "bg-[#102B2E] text-white"
+                            : "bg-slate-100 text-[#102B2E]"
                         }`}
                       >
                         {preOrderTomorrow ? "Tomorrow Active" : "Pre-Order"}
@@ -1105,10 +1105,10 @@ export function CartAndCheckoutDrawer({
                             onClick={() =>
                               setSubFrequency(opt.id as "" | "weekly_sunday" | "twice_weekly")
                             }
-                            className={`rounded-lg py-1.5 font-bold cursor-pointer ${
+                            className={`min-h-[44px] rounded-xl px-1.5 py-2 text-xs font-bold cursor-pointer ${
                               subFrequency === opt.id
-                                ? "bg-teal-700 text-white"
-                                : "bg-slate-100 text-slate-600"
+                                ? "bg-[#205651] text-white"
+                                : "bg-slate-100 text-[#2E4649]"
                             }`}
                           >
                             {opt.label}
@@ -1170,7 +1170,7 @@ export function CartAndCheckoutDrawer({
                       <button
                         type="button"
                         onClick={() => setShowOffersModal((v) => !v)}
-                        className="text-xs font-bold text-[#C2410C] hover:underline cursor-pointer"
+                        className="inline-flex min-h-[44px] items-center px-2 text-xs font-bold text-[#205651] hover:underline cursor-pointer"
                       >
                         {showOffersModal ? "Hide" : "Browse Offers"}
                       </button>
@@ -1713,7 +1713,7 @@ export function CartAndCheckoutDrawer({
                           href="/food-safety"
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="block font-bold text-[#0F2942] underline"
+                          className="inline-flex min-h-[44px] items-center font-bold text-[#102B2E] underline"
                         >
                           View Seller Disclosures &amp; Ranking Parameters →
                         </a>

@@ -140,7 +140,7 @@ export default async function ProductSeoPage({
               {loyaltyRules.enabled && (
                 <Link
                   href="/rewards"
-                  className="rounded-full bg-[#E7EFE9] px-3 py-1 text-xs font-bold text-[#205651] hover:underline"
+                  className="inline-flex min-h-[44px] items-center rounded-full bg-[#E7EFE9] px-3.5 py-1 text-xs font-bold text-[#205651] hover:underline"
                 >
                   Earn ~{calculateEarnPoints({ orderSubtotal: display.price, rules: loyaltyRules })} Rewards pts
                 </Link>
@@ -201,7 +201,7 @@ export default async function ProductSeoPage({
                   ? `Local delivery from ₹${Math.max(0, Number(shop.deliveryBaseFee || 0))} (same-day / pre-order slot) • Self-pickup available`
                   : "Shop self-pickup available"}
                 {" • "}
-                <Link href="/refund-policy" className="font-bold text-[#031628] underline">
+                <Link href="/refund-policy" className="inline-flex min-h-[44px] items-center font-bold text-[#031628] underline">
                   Perishable refund policy
                 </Link>
               </p>
