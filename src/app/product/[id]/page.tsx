@@ -175,9 +175,15 @@ export default async function ProductSeoPage({
             />
 
             <div className="rounded-2xl bg-sky-50/80 p-3.5 ring-1 ring-sky-200 text-xs text-sky-950 space-y-1">
-              <p className="font-extrabold">Freshness, Storage &amp; Handling</p>
+              <p className="font-extrabold">Storage &amp; Seller Handling Notes</p>
+              {product.caughtTimeNote && (
+                <p className="font-semibold text-[#102B2E]">
+                  Seller note: {product.caughtTimeNote}
+                  {product.catchOrigin ? ` • Source: ${product.catchOrigin}` : ""}
+                </p>
+              )}
               <p>
-                Chilled hygienic packing prepared after order confirmation. Refrigerate at 0–4°C upon arrival and cook within 24 hours for best freshness.
+                Refrigerate at 0–4°C upon arrival and cook promptly for best quality. Ask the seller directly for batch catch timing if needed.
               </p>
             </div>
 

@@ -69,7 +69,6 @@ import type {
 } from "@/lib/marketplace-types";
 import {
   calculateEtaAndFee,
-  DEFAULT_LOCATION,
   estimateNetYield,
   getShopCategoriesList,
   ITEM_CATEGORY_META,
@@ -212,20 +211,30 @@ export function MarketplaceApp({
 
   const [location, setLocation] = useState<SelectedLocation>(() => {
     const p = initialData?.customerPrefs;
-    const areaLabel = p?.areaLabel || DEFAULT_LOCATION.shortLabel;
-    const lat = typeof p?.lat === "number" ? p.lat : DEFAULT_LOCATION.lat;
-    const lng = typeof p?.lng === "number" ? p.lng : DEFAULT_LOCATION.lng;
+    const hasSaved = Boolean(p?.areaLabel && typeof p?.lat === "number" && typeof p?.lng === "number");
+    const areaLabel = hasSaved ? String(p!.areaLabel) : "Choose your location";
+    const lat = hasSaved ? Number(p!.lat) : undefined;
+    const lng = hasSaved ? Number(p!.lng) : undefined;
     return {
       label: areaLabel,
-      area: areaLabel,
-      pincode: p?.pincode || DEFAULT_LOCATION.pincode,
-      address: p?.areaLabel || DEFAULT_LOCATION.areaLabel,
-      lat,
-      lng,
-      mapsUrl: `https://maps.google.com/?q=${lat.toFixed(6)},${lng.toFixed(6)}`,
+      area: hasSaved ? areaLabel : "",
+      pincode: hasSaved ? p?.pincode || "" : "",
+      address: hasSaved ? areaLabel : "",
+      lat: lat ?? 0,
+      lng: lng ?? 0,
+      mapsUrl: hasSaved && lat !== undefined && lng !== undefined
+        ? `https://maps.google.com/?q=${lat.toFixed(6)},${lng.toFixed(6)}`
+        : "",
       slot: "Express Delivery",
     };
   });
+  const [hasUserLocation, setHasUserLocation] = useState<boolean>(() =>
+    Boolean(
+      initialData?.customerPrefs?.areaLabel &&
+        typeof initialData?.customerPrefs?.lat === "number" &&
+        typeof initialData?.customerPrefs?.lng === "number"
+    )
+  );
   const [locationPrompted, setLocationPrompted] = useState<boolean>(
     () => Boolean(initialData?.customerPrefs?.locationPrompted)
   );
@@ -396,6 +405,7 @@ export function MarketplaceApp({
       }));
       setLocationPrompted(true);
       setLocationSortByNearest(true);
+      setHasUserLocation(true);
       setShowAreaSearchBox(false);
       setLocationBlockedState(null);
       void persistCustomerPrefs({
@@ -747,14 +757,78 @@ export function MarketplaceApp({
     );
   };
 
+  // Swiggy-style silent auto-location detect ONLY if browser permission is ALREADY granted
+  const autoDetectAttemptedRef = useRef(false);
+  useEffect(() => {
+    if (hasUserLocation || autoDetectAttemptedRef.current) return;
+    if (typeof navigator === "undefined" || !navigator.permissions?.query) return;
+    autoDetectAttemptedRef.current = true;
+    navigator.permissions
+      .query({ name: "geolocation" as PermissionName })
+      .then((perm) => {
+        if (perm.state === "granted") {
+          void handleRequestOpenLocation();
+        }
+      })
+      .catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasUserLocation]);
+
+  // Separate genuine Shop ratings vs Product ratings (NEVER show fake default 4.8!)
+  const realReviewStats = (() => {
+    const shopMap = new Map<string, { sum: number; count: number }>();
+    const prodMap = new Map<string, { sum: number; count: number }>();
+    for (const rev of reviews) {
+      if (rev.isSample || !rev.rating || rev.rating <= 0) continue;
+      if (rev.shopId) {
+        const cur = shopMap.get(rev.shopId) || { sum: 0, count: 0 };
+        cur.sum += Number(rev.rating);
+        cur.count += 1;
+        shopMap.set(rev.shopId, cur);
+      }
+      if (rev.productId) {
+        const cur = prodMap.get(rev.productId) || { sum: 0, count: 0 };
+        cur.sum += Number(rev.rating);
+        cur.count += 1;
+        prodMap.set(rev.productId, cur);
+      }
+    }
+    return { shopMap, prodMap };
+  })();
+
+  const getShopRatingInfo = (shopId: string) => {
+    const st = realReviewStats.shopMap.get(shopId);
+    if (!st || st.count === 0) return { avg: null as number | null, count: 0 };
+    return { avg: Math.round((st.sum / st.count) * 10) / 10, count: st.count };
+  };
+
+  const getProductRatingInfo = (productId: string) => {
+    const st = realReviewStats.prodMap.get(productId);
+    if (!st || st.count === 0) return { avg: null as number | null, count: 0 };
+    return { avg: Math.round((st.sum / st.count) * 10) / 10, count: st.count };
+  };
+
   // Filter shops
   const filteredShops = shops
-    .map((shop) => ({
-      shop,
-      avail: computeShopAvailability(shop, new Date(nowMs)),
-      ...calculateEtaAndFee(shop, location.lat, location.lng),
-      shopOffer: offers.find((o) => o.shopId === shop.id && o.active),
-    }))
+    .map((shop) => {
+      const eta = hasUserLocation
+        ? calculateEtaAndFee(shop, location.lat, location.lng)
+        : {
+            distanceKm: 0,
+            etaMins: 0,
+            deliveryFee: shop.deliveryBaseFee,
+            outOfZone: false,
+            freeDeliveryApplied: false,
+            coordsAvailable: false,
+            pickupOnly: shop.deliveryEnabled === false,
+          };
+      return {
+        shop,
+        avail: computeShopAvailability(shop, new Date(nowMs)),
+        ...eta,
+        shopOffer: offers.find((o) => o.shopId === shop.id && o.active),
+      };
+    })
     .filter(({ shop, shopOffer }) => {
       if (storeCategory !== "all") {
         const shopCats = getShopCategoriesList(shop);
@@ -766,7 +840,10 @@ export function MarketplaceApp({
       }
       if (shopFilter === "Dam Fish Specialists" && shop.specialistType === "sea") return false;
       if (shopFilter === "Sea Fish Specialists" && shop.specialistType === "dam") return false;
-      if (shopFilter === "Rating 4.5+" && shop.rating < 4.5) return false;
+      if (shopFilter === "Rating 4.5+") {
+        const sr = getShopRatingInfo(shop.id);
+        if (!sr.avg || sr.avg < 4.5) return false;
+      }
       if (shopFilter === "Active Offers" && !shopOffer) return false;
 
       if (activeCategory !== "All") {
@@ -799,7 +876,7 @@ export function MarketplaceApp({
         if (a.coordsAvailable !== b.coordsAvailable) return a.coordsAvailable ? -1 : 1;
         if (a.coordsAvailable && b.coordsAvailable) return a.distanceKm - b.distanceKm;
       }
-      return b.shop.rating - a.shop.rating;
+      return (getShopRatingInfo(b.shop.id).avg || 0) - (getShopRatingInfo(a.shop.id).avg || 0);
     });
 
   // Filter menu items (for active shop or global search/category view)
@@ -1420,24 +1497,10 @@ export function MarketplaceApp({
                 <div className="flex flex-wrap justify-center gap-2.5">
                   <button
                     type="button"
-                    onClick={() => {
-                      setLocation({
-                        label: DEFAULT_LOCATION.shortLabel,
-                        area: DEFAULT_LOCATION.shortLabel,
-                        pincode: DEFAULT_LOCATION.pincode,
-                        address: DEFAULT_LOCATION.areaLabel,
-                        lat: DEFAULT_LOCATION.lat,
-                        lng: DEFAULT_LOCATION.lng,
-                        mapsUrl: `https://maps.google.com/?q=${DEFAULT_LOCATION.lat.toFixed(6)},${DEFAULT_LOCATION.lng.toFixed(6)}`,
-                        slot: "Express Delivery",
-                      });
-                      setShopFilter("All Shops");
-                      setActiveCategory("All");
-                      setSearch("");
-                    }}
+                    onClick={() => setLocationModalOpen(true)}
                     className="inline-flex min-h-[44px] items-center rounded-xl bg-[#102B2E] px-4 py-2 text-xs font-extrabold text-white cursor-pointer"
                   >
-                    Change Location to Gandhipuram
+                    {lang === "ta" ? "இருப்பிடத்தைத் தேர்ந்தெடு" : "Choose Your Location"}
                   </button>
                   <button
                     type="button"
@@ -1566,9 +1629,21 @@ export function MarketplaceApp({
                             <h3 className="font-display text-base font-extrabold text-[#102B2E] group-hover:text-[#205651] transition-colors">
                               {shop.name}
                             </h3>
-                            <span className="inline-flex items-center gap-0.5 rounded-lg bg-[#205651] px-1.5 py-0.5 text-xs font-bold text-white shrink-0">
-                              <Star className="h-3 w-3 fill-white" /> {shop.rating}
-                            </span>
+                            {(() => {
+                              const sr = getShopRatingInfo(shop.id);
+                              if (!sr.avg) {
+                                return (
+                                  <span className="inline-flex items-center rounded-lg bg-[#E7EFE9] px-2 py-0.5 text-xs font-bold text-[#205651] shrink-0">
+                                    New
+                                  </span>
+                                );
+                              }
+                              return (
+                                <span className="inline-flex items-center gap-0.5 rounded-lg bg-[#205651] px-1.5 py-0.5 text-xs font-bold text-white shrink-0">
+                                  <Star className="h-3 w-3 fill-white" /> {sr.avg}
+                                </span>
+                              );
+                            })()}
                           </div>
                           <p className="text-xs font-semibold text-[#102B2E]/80 flex items-center gap-1.5">
                             {canDeliver ? (
@@ -1753,16 +1828,31 @@ export function MarketplaceApp({
                     </a>
                   </div>
                 </div>
-                <div className="rounded-2xl bg-[#F8F7F2] px-4 py-3 ring-1 ring-[#DCE3DD] self-start sm:self-center text-left sm:text-right shrink-0">
-                  <span className="inline-flex items-center gap-1 rounded-lg bg-[#205651] px-2 py-0.5 text-xs font-bold text-white">
-                    <Star className="h-3.5 w-3.5 fill-white" /> {activeShop.rating}
-                  </span>
-                  <p className="text-xs text-[#2E4649] mt-1">
-                    {activeShop.reviewCount} {activeShop.reviewCount === 1 ? "rating" : "ratings"}
-                    {activeShop.isSample ? ` • ${t.sampleBadge}` : ""}
-                    {activeShop.deliveryEnabled === false ? ` • ${t.pickupOnly}` : ""}
-                  </p>
-                </div>
+                {(() => {
+                  const sr = getShopRatingInfo(activeShop.id);
+                  return (
+                    <div className="rounded-2xl bg-[#F8F7F2] px-4 py-3 ring-1 ring-[#DCE3DD] self-start sm:self-center text-left sm:text-right shrink-0">
+                      {sr.avg ? (
+                        <span className="inline-flex items-center gap-1 rounded-lg bg-[#205651] px-2 py-0.5 text-xs font-bold text-white">
+                          <Star className="h-3.5 w-3.5 fill-white" /> {sr.avg}
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center rounded-lg bg-[#E7EFE9] px-2 py-0.5 text-xs font-bold text-[#205651]">
+                          {lang === "ta" ? "புதிய கடை" : "No reviews yet"}
+                        </span>
+                      )}
+                      <p className="text-xs text-[#2E4649] mt-1">
+                        {sr.count > 0
+                          ? `${sr.count} ${sr.count === 1 ? "verified shop rating" : "verified shop ratings"}`
+                          : lang === "ta"
+                          ? "முதல் மதிப்பீட்டைப் பகிரவும்"
+                          : "Be the first to review"}
+                        {activeShop.isSample ? ` • ${t.sampleBadge}` : ""}
+                        {activeShop.deliveryEnabled === false ? ` • ${t.pickupOnly}` : ""}
+                      </p>
+                    </div>
+                  );
+                })()}
               </div>
             </div>
                 </>
@@ -1872,7 +1962,7 @@ export function MarketplaceApp({
                             {t.sampleBadge}
                           </span>
                         )}
-                        {product.caughtToday && product.inStock && (
+                        {product.caughtToday && product.caughtTimeNote && product.inStock && (
                           <span className="rounded-md bg-[#E7EFE9] px-2 py-0.5 text-xs font-extrabold uppercase tracking-wider text-[#205651] ring-1 ring-[#DCE3DD]">
                             CAUGHT TODAY
                           </span>
@@ -1890,12 +1980,13 @@ export function MarketplaceApp({
                         )}
                       </div>
 
-                    {/* Licious / FreshToHome Trust & Catch Origin Strip */}
-                    <p className="inline-flex items-center gap-1 text-xs font-semibold text-[#205651] bg-[#E7EFE9]/75 px-2 py-0.5 rounded-md">
-                      <ShieldCheck className="h-3 w-3 shrink-0" />
-                      {product.caughtTimeNote || "5:30 AM Catch • 0–4°C Ice-Packed • Zero Chemicals"}
-                      {product.catchOrigin ? ` • ${product.catchOrigin}` : ""}
-                    </p>
+                    {/* Seller-supplied batch freshness note ONLY (never hardcoded generic claims) */}
+                    {(product.caughtTimeNote || product.catchOrigin) && (
+                      <p className="inline-flex items-center gap-1 text-xs font-semibold text-[#205651] bg-[#E7EFE9]/75 px-2 py-0.5 rounded-md">
+                        <ShieldCheck className="h-3 w-3 shrink-0" />
+                        {[product.caughtTimeNote, product.catchOrigin].filter(Boolean).join(" • ")}
+                      </p>
+                    )}
 
                     <div>
                       <h3 className="font-display text-base sm:text-lg font-extrabold text-[#102B2E]">
@@ -1909,13 +2000,22 @@ export function MarketplaceApp({
                     {(() => {
                       const front = getProductDisplayPrice(product);
                       const enabledPacks = getProductEnabledPacks(product);
+                      const pr = getProductRatingInfo(product.id);
                       return (
                         <div className="space-y-1.5">
                           <div className="flex flex-wrap items-center gap-2 text-xs">
-                            <span className="inline-flex items-center gap-0.5 font-bold text-[#205651]">
-                              <Star className="h-3.5 w-3.5 fill-[#205651]" /> {product.rating}
-                            </span>
-                            <span className="text-[#2E4649]">({product.ratingCount})</span>
+                            {pr.avg ? (
+                              <>
+                                <span className="inline-flex items-center gap-0.5 font-bold text-[#205651]">
+                                  <Star className="h-3.5 w-3.5 fill-[#205651]" /> {pr.avg}
+                                </span>
+                                <span className="text-[#2E4649]">({pr.count})</span>
+                              </>
+                            ) : (
+                              <span className="rounded bg-[#F8F7F2] px-1.5 py-0.5 text-xs font-semibold text-[#2E4649] ring-1 ring-[#DCE3DD]">
+                                {lang === "ta" ? "புதியது" : "No reviews yet"}
+                              </span>
+                            )}
                             <span className="font-mono text-sm font-extrabold text-[#102B2E] ml-1">
                               ₹{front.price} / {lang === "ta" ? front.unitTa : front.unitEn}
                             </span>
@@ -1932,6 +2032,11 @@ export function MarketplaceApp({
                               ))}
                             </div>
                           )}
+                          <p className="text-xs text-[#2E4649]">
+                            {lang === "ta"
+                              ? "சுத்தம் செய்த பின் நிகர எடை கட்டிங் அடிப்படையில் மாறுபடும் (~65–75%)."
+                              : "Cleaned net weight varies ~65–75% by cut; bill is based on selected gross pack."}
+                          </p>
                         </div>
                       );
                     })()}
@@ -2549,6 +2654,7 @@ export function MarketplaceApp({
           onSelect={(loc) => {
             setLocation(loc);
             setLocationSortByNearest(true);
+            setHasUserLocation(true);
             setLocationPrompted(true);
             setLocationBlockedState(null);
             void persistCustomerPrefs({
@@ -2586,6 +2692,7 @@ export function MarketplaceApp({
           onSelectLocation={(loc) => {
             setLocation(loc);
             setLocationSortByNearest(true);
+            setHasUserLocation(true);
           }}
           onOpenLocationPicker={() => {
             setCartOpen(false);
