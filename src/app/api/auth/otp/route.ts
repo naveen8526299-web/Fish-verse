@@ -25,7 +25,7 @@ import {
 } from "@/lib/otp-service";
 import { attachOwnerSessionCookie, getAuthenticatedOwner } from "@/lib/owner-auth";
 import { checkSharedRateLimit } from "@/lib/rate-limit";
-import { getClientIp, rateLimitExceededResponse } from "@/lib/security";
+import { getClientIp, rateLimitExceededResponse, validateStrongPassword } from "@/lib/security";
 
 function findOwnerOrWorker(
   state: MarketplaceState,
@@ -221,22 +221,21 @@ export async function POST(request: Request) {
       if (!rlSend.allowed) return rateLimitExceededResponse(rlSend.retryAfterSec);
       if (purpose === "owner_login") {
         const match = findOwnerOrWorker(state, channel, destination);
-        if (!match.found) {
-          return NextResponse.json(
-            {
-              error:
-                channel === "email"
-                  ? "No Shop Owner or Staff Worker account matches that email. Register your shop or ask your Owner to add you."
-                  : "No Shop Owner or Staff Worker account matches that mobile number.",
-            },
-            { status: 404 }
-          );
-        }
-        if (match.paused) {
+        if (match.found && match.paused) {
           return NextResponse.json(
             { error: "This staff worker account is currently paused by the Shop Owner." },
             { status: 403 }
           );
+        }
+        // Prevent account enumeration: return neutral response if account not found
+        if (!match.found) {
+          return NextResponse.json({
+            ok: true,
+            maskedDestination: destination.includes("@") ? "your email" : "your mobile",
+            deliveryMode: "live",
+            provider: "neutral",
+            expiresInSeconds: 600,
+          });
         }
       }
 
@@ -275,21 +274,14 @@ export async function POST(request: Request) {
 
       if (purpose === "customer_login") {
         const customerSession = await getCustomerSession();
-        const extraPhone =
-          channel === "email"
-            ? extractIndian10Digits(String(body.phone || "")) || undefined
-            : destination;
-        const extraEmail =
-          channel === "email"
-            ? destination
-            : typeof body.email === "string" && body.email.includes("@")
-            ? body.email.trim().toLowerCase()
-            : undefined;
+        // SECURITY: Only persist & trust the destination that was actually OTP-verified!
+        const verifiedPhone = channel !== "email" ? destination : undefined;
+        const verifiedEmail = channel === "email" ? destination : undefined;
         const fullName = String(body.name || "").trim() || "Customer";
 
         const savedCustomer = await upsertVerifiedCustomerAccount({
-          phone10: extraPhone,
-          email: extraEmail,
+          phone10: verifiedPhone,
+          email: verifiedEmail,
           fullName,
           emailVerified: channel === "email",
           phoneVerified: channel !== "email",
@@ -307,8 +299,8 @@ export async function POST(request: Request) {
           },
         });
         attachCustomerSessionCookie(res, customerSession, {
-          phone: savedCustomer.phone10 || extraPhone,
-          email: savedCustomer.email || extraEmail,
+          phone: savedCustomer.phoneVerified ? savedCustomer.phone10 || undefined : undefined,
+          email: savedCustomer.emailVerified ? savedCustomer.email || undefined : undefined,
           customerName: savedCustomer.fullName,
         });
         return res;
@@ -345,6 +337,12 @@ export async function POST(request: Request) {
             ? destination
             : String(body.email || "").trim().toLowerCase();
         const passwordInput = String(body.password || "");
+        if (passwordInput) {
+          const pwCheck = validateStrongPassword(passwordInput);
+          if (!pwCheck.ok) {
+            return NextResponse.json({ error: pwCheck.error }, { status: 400 });
+          }
+        }
 
         if (ownerName.length < 2 || shopName.length < 2 || !emailInput.includes("@")) {
           return NextResponse.json(
@@ -406,7 +404,7 @@ export async function POST(request: Request) {
           codMaxLimit: 2500,
           accentColor: "#10B981",
           hours: "6:00 AM – 9:30 PM",
-          isOpen: true,
+          isOpen: false,
           deliveryEnabled: true,
           isVerified: false,
           isSample: false,

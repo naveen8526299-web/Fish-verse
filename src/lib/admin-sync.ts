@@ -8,7 +8,7 @@ function mapOrderStatus(status: string): string {
   if (s.includes("out for delivery")) return "out_for_delivery";
   if (s.includes("ready")) return "packed";
   if (s.includes("cutting") || s.includes("cleaning")) return "cutting";
-  if (s.includes("cancel")) return "cancelled";
+  if (s.includes("cancel") || s.includes("reject")) return "cancelled";
   return "placed";
 }
 
@@ -16,7 +16,7 @@ function mapPaymentStatus(status: string): string {
   const s = (status || "").toUpperCase();
   if (s === "PAID") return "paid";
   if (s === "FAILED" || s.includes("FAIL")) return "failed";
-  if (s === "REFUNDED") return "refunded";
+  if (s === "REFUNDED" || s === "PARTIALLY_REFUNDED") return "refunded";
   if (s === "PARTIAL") return "partial";
   return "pending";
 }
@@ -102,7 +102,7 @@ export async function syncMarketplaceIntoAdminOps(): Promise<{
         ${s.id}, ${s.slug}, ${s.name}, ${s.name}, ${s.phone || ""},
         ${s.area || ""}, ${s.city || ""}, ${s.pincode || ""},
         ${s.address || ""}, ${valid ? Number(s.lat) : null}, ${valid ? Number(s.lng) : null},
-        ${status}, 'trialing', ${Number(s.rating || 4.8)},
+        ${status}, 'trialing', ${Number(s.rating || 0)},
         ${shopOrderCount.get(s.id) || 0}, ${Math.round(shopRevenue.get(s.id) || 0)},
         ${s.fssaiNumber || ""}, FALSE, ${Boolean(s.isOpen)}
       )
@@ -147,13 +147,28 @@ export async function syncMarketplaceIntoAdminOps(): Promise<{
     `;
   }
 
+  // Lookup active plan commission % per shop so reconciliation never hardcodes 8% on delivery+tip
+  const commRows = await sql`
+    SELECT s.shop_id, COALESCE(p.commission_pct, 8)::float AS commission_pct
+    FROM admin_subscriptions s
+    LEFT JOIN admin_plans p ON p.id = s.plan_id
+    WHERE s.status IN ('active', 'trialing')
+  `.catch(() => [] as Array<Record<string, unknown>>);
+  const commByShop = new Map<string, number>();
+  for (const r of commRows) {
+    commByShop.set(String(r.shop_id), Number(r.commission_pct ?? 8));
+  }
+
   // 2. Sync real orders
   for (const o of realOrders) {
     const phone10 = extractIndian10Digits(o.customerPhone || "") || (o.customerPhone || "").replace(/\D/g, "").slice(-10) || "0000000000";
     const itemsJson = JSON.stringify(o.items || []);
     const grandTotal = Number(o.grandTotal || 0);
     const deliveryFee = Number(o.deliveryFee || 0);
-    const platformFee = Math.round(grandTotal * 0.08);
+    const tip = Number(o.deliveryTip || 0);
+    const commissionableSubtotal = Math.max(0, grandTotal - deliveryFee - tip);
+    const shopCommPct = commByShop.get(o.shopId) ?? 8;
+    const platformFee = Math.round((commissionableSubtotal * shopCommPct) / 100);
     const createdAt = o.createdAt || new Date().toISOString();
     await sql`
       INSERT INTO admin_ops_orders (

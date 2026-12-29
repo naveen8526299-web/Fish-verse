@@ -95,6 +95,7 @@ export async function fetchLivePorterQuote(params: {
         "x-api-key": secrets.porterApiKey,
         "Content-Type": "application/json",
       },
+      signal: AbortSignal.timeout(8000),
       body: JSON.stringify({
         pickup_details: { lat: params.pickupLat, lng: params.pickupLng },
         drop_details: { lat: params.dropLat, lng: params.dropLng },
@@ -377,6 +378,7 @@ export async function executeProviderBooking(params: {
           "x-api-key": secrets.porterApiKey,
           "Content-Type": "application/json",
         },
+        signal: AbortSignal.timeout(10000),
         body: JSON.stringify({
           request_id: `${order.invoiceNumber}-${bookingId.slice(0, 6)}`,
           delivery_instructions: {
@@ -515,6 +517,7 @@ export async function fetchPorterOrderStatus(externalOrderId: string): Promise<{
   try {
     const res = await fetch(`${secrets.porterBaseUrl}/v1/orders/${encodeURIComponent(externalOrderId)}`, {
       headers: { "x-api-key": secrets.porterApiKey },
+      signal: AbortSignal.timeout(8000),
     });
     const data = (await res.json()) as {
       status?: string;
@@ -560,6 +563,7 @@ export async function cancelPorterOrder(
           "x-api-key": secrets.porterApiKey,
           "Content-Type": "application/json",
         },
+        signal: AbortSignal.timeout(8000),
         body: JSON.stringify({}),
       }
     );

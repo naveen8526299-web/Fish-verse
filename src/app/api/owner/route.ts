@@ -377,7 +377,7 @@ export async function POST(request: Request) {
         codMaxLimit: 2500,
         accentColor: ITEM_CATEGORY_META[primaryCategory].accentColor,
         hours: String(body.hours || "6:30 AM – 9:00 PM").trim(),
-        isOpen: true,
+        isOpen: false,
         deliveryEnabled,
         allowDelivery: deliveryEnabled,
         allowPickup,

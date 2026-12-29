@@ -68,6 +68,7 @@ export async function razorpayApiRequest<T = Record<string, unknown>>(
       "Content-Type": "application/json",
     },
     body: options.body ? JSON.stringify(options.body) : undefined,
+    signal: AbortSignal.timeout(10000),
   });
   const data = (await res.json()) as T;
   return { ok: res.ok, status: res.status, data };
@@ -96,6 +97,7 @@ export async function proxySupabaseEdgeFunction(
         apikey: anonKey,
       },
       body: JSON.stringify(body),
+      signal: AbortSignal.timeout(10000),
     });
     const data = await res.json();
     return { used: true, status: res.status, data };
@@ -119,14 +121,44 @@ export async function settleRazorpayPaymentOnState(params: {
   event: PaymentEventLog;
   error?: string;
 }> {
-  const { order, razorpayPaymentId, razorpaySignature, keyId, keySecret, actor } = params;
+  const { state, order, razorpayPaymentId, razorpaySignature, keyId, keySecret, actor } = params;
   const expectedPaise = order.expectedAmountPaise || Math.round(order.grandTotal * 100);
+
+  // SECURITY: Prevent cross-order payment ID replay (one paid receipt reused on another order)
+  const reusedOnOther = state.orders.find(
+    (o) => o.id !== order.id && o.razorpayPaymentId === razorpayPaymentId
+  );
+  if (reusedOnOther) {
+    const ev = makePaymentEvent({
+      orderId: order.id,
+      shopId: order.shopId,
+      invoiceNumber: order.invoiceNumber,
+      eventType: "payment_replay_rejected",
+      paymentMethod: "RAZORPAY",
+      status: "FAILED",
+      expectedAmountPaise: expectedPaise,
+      receivedAmountPaise: 0,
+      mismatchFlag: true,
+      providerRef: razorpayPaymentId,
+      actor,
+      notes: "Rejected: Razorpay payment ID already belongs to another order.",
+    });
+    return {
+      ok: false,
+      status: "FAILED",
+      order: { ...order, rejectionReason: "Payment reference already used on another order." },
+      event: ev,
+      error: "Payment reference already used on another order.",
+    };
+  }
 
   const lookup = await razorpayApiRequest<{
     id: string;
+    order_id?: string;
     status: string;
     amount: number;
     currency: string;
+    notes?: Record<string, string>;
     error?: { description?: string };
   }>(`/payments/${encodeURIComponent(razorpayPaymentId)}`, {
     method: "GET",
@@ -159,6 +191,55 @@ export async function settleRazorpayPaymentOnState(params: {
   }
 
   let payment = lookup.data;
+
+  // SECURITY: Verify gateway payment actually belongs to THIS order (blocks replay across orders/shops)
+  if (order.razorpayOrderId && payment.order_id && payment.order_id !== order.razorpayOrderId) {
+    const ev = makePaymentEvent({
+      orderId: order.id,
+      shopId: order.shopId,
+      invoiceNumber: order.invoiceNumber,
+      eventType: "payment_order_mismatch",
+      paymentMethod: "RAZORPAY",
+      status: "FAILED",
+      expectedAmountPaise: expectedPaise,
+      receivedAmountPaise: 0,
+      mismatchFlag: true,
+      providerRef: razorpayPaymentId,
+      actor,
+      notes: "Gateway payment order_id does not match order.razorpayOrderId.",
+    });
+    return {
+      ok: false,
+      status: "FAILED",
+      order: { ...order, rejectionReason: "Payment does not match this order." },
+      event: ev,
+      error: "Payment does not match this order.",
+    };
+  }
+  if (payment.notes?.order_id && payment.notes.order_id !== order.id) {
+    const ev = makePaymentEvent({
+      orderId: order.id,
+      shopId: order.shopId,
+      invoiceNumber: order.invoiceNumber,
+      eventType: "payment_order_notes_mismatch",
+      paymentMethod: "RAZORPAY",
+      status: "FAILED",
+      expectedAmountPaise: expectedPaise,
+      receivedAmountPaise: 0,
+      mismatchFlag: true,
+      providerRef: razorpayPaymentId,
+      actor,
+      notes: "Gateway payment notes.order_id does not match target order.",
+    });
+    return {
+      ok: false,
+      status: "FAILED",
+      order: { ...order, rejectionReason: "Payment reference mismatch." },
+      event: ev,
+      error: "Payment reference mismatch.",
+    };
+  }
+
   if (payment.status === "authorized") {
     const cap = await razorpayApiRequest<typeof payment>(
       `/payments/${encodeURIComponent(razorpayPaymentId)}/capture`,
@@ -233,9 +314,54 @@ export async function settleRazorpayPaymentOnState(params: {
     };
   }
 
+  const grandTotalPaise = Math.round(Number(order.grandTotal || 0) * 100);
+  const isTokenSettlement =
+    order.paymentPlan === "advance_token" &&
+    (order.advanceTokenAmount ?? 0) > 0 &&
+    (order.advancePaidAmount ?? 0) <= 0 &&
+    paidPaise >= expectedPaise &&
+    paidPaise < grandTotalPaise;
+
+  if (isTokenSettlement) {
+    const paidInr = Math.round(paidPaise / 100);
+    const tokenOrder: MarketplaceOrder = {
+      ...order,
+      paymentStatus: "PARTIAL",
+      paymentStage: "token_paid",
+      paidAmountPaise: paidPaise,
+      amountPaid: paidInr,
+      advancePaidAmount: paidInr,
+      balanceDueAmount: Math.max(0, Number(order.grandTotal) - paidInr),
+      tokenHoldExpiresAt: null,
+      razorpayPaymentId,
+      razorpaySignature,
+      verifiedBy: actor,
+      verifiedAt: new Date().toISOString(),
+      rejectionReason: undefined,
+    };
+    const ev = makePaymentEvent({
+      orderId: order.id,
+      shopId: order.shopId,
+      invoiceNumber: order.invoiceNumber,
+      eventType: "razorpay_token_captured",
+      paymentMethod: "RAZORPAY",
+      status: "PARTIAL",
+      expectedAmountPaise: expectedPaise,
+      receivedAmountPaise: paidPaise,
+      mismatchFlag: false,
+      providerRef: razorpayPaymentId,
+      actor,
+      notes: `Advance token ₹${paidInr} verified; remaining balance ₹${tokenOrder.balanceDueAmount}.`,
+    });
+    return { ok: true, status: "PARTIAL", order: tokenOrder, event: ev };
+  }
+
   const paidOrder: MarketplaceOrder = {
     ...order,
     paymentStatus: "PAID",
+    paymentStage: "fully_paid",
+    balanceDueAmount: 0,
+    tokenHoldExpiresAt: null,
     paidAmountPaise: paidPaise,
     amountPaid: Math.round(paidPaise / 100),
     razorpayPaymentId,

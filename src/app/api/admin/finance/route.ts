@@ -3,6 +3,9 @@ import { NextResponse } from "next/server";
 import { ensureAdminSchema, getAdminSql } from "@/lib/admin-db";
 import { requireAdmin, writeAuditLog } from "@/lib/admin-auth";
 import { syncMarketplaceIntoAdminOps } from "@/lib/admin-sync";
+import { mutateMarketplace, readMarketplace } from "@/lib/marketplace";
+import { reverseOrderRewardsIdempotent } from "@/lib/loyalty-db";
+import { getRazorpayServerSecrets, makePaymentEvent, razorpayApiRequest } from "@/lib/razorpay-server";
 
 export async function GET(request: Request) {
   const auth = await requireAdmin(request, "finance", "view");
@@ -328,23 +331,39 @@ export async function POST(request: Request) {
       SELECT
         o.shop_id,
         o.shop_name,
-        COALESCE(SUM(o.grand_total), 0)::float AS gross_gmv,
+        COALESCE(SUM(GREATEST(0, o.grand_total - o.delivery_fee)), 0)::float AS gross_gmv,
         COALESCE(p.commission_pct, 8)::float AS commission_pct,
         BOOL_OR(o.is_demo) AS is_demo
       FROM admin_ops_orders o
       LEFT JOIN admin_subscriptions s ON s.shop_id = o.shop_id AND s.status IN ('active','trialing')
       LEFT JOIN admin_plans p ON p.id = s.plan_id
-      WHERE o.order_status != 'cancelled' AND o.is_demo = FALSE
+      WHERE o.order_status = 'delivered' AND o.payment_status = 'paid' AND o.is_demo = FALSE
       GROUP BY o.shop_id, o.shop_name, p.commission_pct
-      HAVING SUM(o.grand_total) > 0
+      HAVING SUM(GREATEST(0, o.grand_total - o.delivery_fee)) > 0
     `;
 
     let created = 0;
+    let skippedDuplicates = 0;
     for (const r of rows) {
+      const dup = await sql`
+        SELECT id FROM admin_payouts
+        WHERE shop_id = ${String(r.shop_id)} AND period_label = ${periodLabel}
+        LIMIT 1
+      `;
+      if (dup.length > 0) {
+        skippedDuplicates += 1;
+        continue;
+      }
+      const refAgg = await sql`
+        SELECT COALESCE(SUM(amount_inr), 0)::float AS refunded
+        FROM admin_refund_requests
+        WHERE shop_name = ${String(r.shop_name)} AND status = 'processed' AND is_demo = FALSE
+      `;
+      const refunded = Math.round(Number(refAgg[0]?.refunded || 0));
       const gross = Math.round(Number(r.gross_gmv || 0));
       const commPct = Number(r.commission_pct ?? 8);
       const commission = Math.round((gross * commPct) / 100);
-      const net = Math.max(0, gross - commission);
+      const net = Math.max(0, gross - commission - refunded);
       const id = `pay_${crypto.randomUUID()}`;
       await sql`
         INSERT INTO admin_payouts (
@@ -365,19 +384,131 @@ export async function POST(request: Request) {
       action: "payout_batch_generate",
       resource: "finance",
       entityId: periodLabel,
-      newValue: { periodLabel, created },
+      newValue: { periodLabel, created, skippedDuplicates },
       ipAddress: auth.ip,
       userAgent: auth.userAgent,
     });
-    return NextResponse.json({ ok: true, created });
+    return NextResponse.json({ ok: true, created, skippedDuplicates });
   }
 
   if (body.action === "refund_decision" && body.refundId && body.decision) {
+    const refRows = await sql`SELECT * FROM admin_refund_requests WHERE id = ${body.refundId} LIMIT 1`;
+    if (refRows.length === 0) {
+      return NextResponse.json({ error: "Refund request not found." }, { status: 404 });
+    }
+    const refRow = refRows[0];
+    const currentStatus = String(refRow.status || "");
+
+    const allowedNext: Record<string, string[]> = {
+      pending: ["approved", "rejected"],
+      approved: ["processed", "rejected"],
+      rejected: [],
+      processed: [],
+    };
+    if (!allowedNext[currentStatus]?.includes(body.decision)) {
+      return NextResponse.json(
+        { error: `Invalid refund transition: ${currentStatus} -> ${body.decision}.` },
+        { status: 409 }
+      );
+    }
+
+    let gatewayRef = String(body.paymentRef || "").trim();
+    if (body.decision === "processed") {
+      const mp = await readMarketplace();
+      const order = mp.orders.find((o) => o.id === String(refRow.order_id));
+
+      // For Razorpay-paid orders, execute real gateway refund (never fake processed!)
+      if (order?.razorpayPaymentId) {
+        const { keyId, keySecret } = getRazorpayServerSecrets();
+        if (!keyId || !keySecret) {
+          return NextResponse.json(
+            {
+              error:
+                "Razorpay server keys are not configured. Cannot issue automated gateway refund for a Razorpay order.",
+            },
+            { status: 503 }
+          );
+        }
+        const refundPaise = Math.round(Number(refRow.amount_inr || 0) * 100);
+        const rzpRef = await razorpayApiRequest<{ id?: string; status?: string; error?: { description?: string } }>(
+          `/payments/${encodeURIComponent(order.razorpayPaymentId)}/refund`,
+          {
+            method: "POST",
+            keyId,
+            keySecret,
+            body: {
+              amount: refundPaise,
+              notes: { refund_request_id: body.refundId, order_id: order.id },
+            },
+          }
+        );
+        if (!rzpRef.ok || !rzpRef.data?.id) {
+          return NextResponse.json(
+            { error: rzpRef.data?.error?.description || "Razorpay refund API failed." },
+            { status: 502 }
+          );
+        }
+        gatewayRef = rzpRef.data.id;
+      } else if (!gatewayRef) {
+        return NextResponse.json(
+          { error: "Provide a bank/UPI refund UTR reference (paymentRef) before marking processed." },
+          { status: 400 }
+        );
+      }
+
+      if (order) {
+        const isFull = Number(refRow.amount_inr || 0) >= Number(order.grandTotal || 0);
+        const nextPayStatus = order.razorpayPaymentId
+          ? ("REFUND_PENDING" as const)
+          : isFull
+          ? ("REFUNDED" as const)
+          : ("PARTIALLY_REFUNDED" as const);
+        const ev = makePaymentEvent({
+          orderId: order.id,
+          shopId: order.shopId,
+          invoiceNumber: order.invoiceNumber,
+          eventType: "admin_refund_initiated",
+          paymentMethod: order.paymentMethod,
+          status: nextPayStatus,
+          expectedAmountPaise: Math.round(Number(order.grandTotal) * 100),
+          receivedAmountPaise: Math.round(Number(refRow.amount_inr || 0) * 100),
+          mismatchFlag: false,
+          providerRef: gatewayRef,
+          actor: auth.user.email,
+          notes: body.decisionNote || `Refund ${gatewayRef}`,
+        });
+        await mutateMarketplace((latest) => ({
+          ...latest,
+          orders: latest.orders.map((o) =>
+            o.id !== order.id
+              ? o
+              : {
+                  ...o,
+                  paymentStatus: nextPayStatus,
+                  ...(isFull && !order.razorpayPaymentId ? { paymentStage: "fully_refunded" as const } : {}),
+                }
+          ),
+          paymentEvents: [ev, ...latest.paymentEvents],
+        }));
+        if (!order.razorpayPaymentId) {
+          const ratio = order.grandTotal > 0 ? Math.min(1, Number(refRow.amount_inr) / order.grandTotal) : 1;
+          await reverseOrderRewardsIdempotent({
+            orderId: order.id,
+            customerPhone: order.customerPhone,
+            reason: `Admin UPI refund processed (${gatewayRef})`,
+            refundRatio: ratio,
+            actorUserId: auth.user.id,
+          }).catch(() => {});
+        }
+      }
+    }
+
     await sql`
       UPDATE admin_refund_requests
       SET status = ${body.decision}, decided_by = ${auth.user.email},
-          decision_note = ${body.decisionNote || null}, updated_at = NOW()
-      WHERE id = ${body.refundId}
+          decision_note = ${[body.decisionNote, gatewayRef ? `Ref: ${gatewayRef}` : ""].filter(Boolean).join(" | ") || null},
+          updated_at = NOW()
+      WHERE id = ${body.refundId} AND status = ${currentStatus}
     `;
     await writeAuditLog({
       actorUserId: auth.user.id,
@@ -386,11 +517,13 @@ export async function POST(request: Request) {
       action: `refund_${body.decision}`,
       resource: "finance",
       entityId: body.refundId,
+      oldValue: { status: currentStatus },
+      newValue: { status: body.decision, gatewayRef: gatewayRef || null },
       reason: body.decisionNote || null,
       ipAddress: auth.ip,
       userAgent: auth.userAgent,
     });
-    return NextResponse.json({ ok: true });
+    return NextResponse.json({ ok: true, gatewayRef: gatewayRef || null });
   }
 
   if (body.action === "payout_status" && body.payoutId && body.status) {

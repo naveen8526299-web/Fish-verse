@@ -4,7 +4,7 @@ import path from "node:path";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { getAdminSession } from "@/lib/admin-auth";
-import { CUSTOMER_COOKIE_NAME, decodeCustomerSession } from "@/lib/customer-session";
+import { CUSTOMER_COOKIE_NAME, decodeCustomerSession, doesOrderBelongToCustomer } from "@/lib/customer-session";
 import { getDataPath } from "@/lib/data-dir";
 import { readMarketplace } from "@/lib/marketplace";
 import { getAuthenticatedOwner } from "@/lib/owner-auth";
@@ -63,6 +63,9 @@ export async function POST(request: Request) {
         ? rawBucket
         : "shop-assets";
     let scopeId = String(formData.get("shopId") || "public").replace(/[^a-zA-Z0-9_-]/g, "");
+    const rawOrderId = String(formData.get("orderId") || "").trim();
+    let linkedOrderId: string | null = null;
+    let uploaderOwnerId: string | null = null;
 
     const isShopWriteBucket = bucket === "shop-assets" || bucket === "parcel-proofs";
     if (isShopWriteBucket) {
@@ -80,7 +83,30 @@ export async function POST(request: Request) {
           );
         }
         scopeId = owner.shopId;
+        uploaderOwnerId = owner.id;
+      } else if (adminSess) {
+        uploaderOwnerId = adminSess.user.id;
       }
+    } else if (customerSess && !owner && !isAdmin) {
+      uploaderOwnerId = customerSess.customerId;
+      if (rawOrderId) {
+        const order = state.orders.find((o) => o.id === rawOrderId);
+        if (!order || !doesOrderBelongToCustomer(order, customerSess)) {
+          return NextResponse.json(
+            { error: "Forbidden: you can only upload proofs for your own orders." },
+            { status: 403 }
+          );
+        }
+        linkedOrderId = order.id;
+        scopeId = order.shopId;
+      } else {
+        scopeId = `cust_${customerSess.customerId.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 32)}`;
+      }
+    } else if (owner) {
+      uploaderOwnerId = owner.id;
+      scopeId = owner.shopId;
+    } else if (adminSess) {
+      uploaderOwnerId = adminSess.user.id;
     }
 
     if (!(file instanceof File)) {
@@ -135,6 +161,9 @@ export async function POST(request: Request) {
         contentType: file.type,
         buffer,
         sha256,
+        ownerId: uploaderOwnerId,
+        shopId: bucket === "shop-assets" || owner ? scopeId : linkedOrderId ? scopeId : null,
+        orderId: linkedOrderId,
       });
       const finalName = savedInNeon.filename;
       return NextResponse.json({

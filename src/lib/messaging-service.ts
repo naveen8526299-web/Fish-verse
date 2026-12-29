@@ -104,6 +104,7 @@ export async function sendWhatsAppOrSmsMessage(params: {
               Authorization: `Bearer ${waToken}`,
               "Content-Type": "application/json",
             },
+            signal: AbortSignal.timeout(8000),
             body: JSON.stringify(bodyPayload),
           }
         );
@@ -150,6 +151,7 @@ export async function sendWhatsAppOrSmsMessage(params: {
             authorization: fast2smsKey,
             "Content-Type": "application/json",
           },
+          signal: AbortSignal.timeout(8000),
           body: JSON.stringify({
             route: "q",
             message: params.message.slice(0, 480),
@@ -208,6 +210,7 @@ export async function sendWhatsAppOrSmsMessage(params: {
               Authorization: `Basic ${auth}`,
               "Content-Type": "application/x-www-form-urlencoded",
             },
+            signal: AbortSignal.timeout(8000),
             body: form.toString(),
           }
         );
@@ -232,6 +235,7 @@ export async function sendWhatsAppOrSmsMessage(params: {
         const res = await fetch(hookUrl, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
+          signal: AbortSignal.timeout(8000),
           body: JSON.stringify({ to: `+91${phone10}`, message: params.message }),
         });
         if (res.ok) {

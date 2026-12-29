@@ -98,11 +98,11 @@ export async function POST(request: Request) {
           email: saved.email,
           phone10: saved.phone10,
         },
+        note: "Verify your phone or email via OTP to view historical guest orders.",
       });
+      // SECURITY: Do NOT bind unverified phone/email into verifiedPhones/verifiedEmails on signup!
       attachCustomerSessionCookie(res, currentSession, {
         customerName: saved.fullName,
-        email: saved.email,
-        phone: saved.phone10 || undefined,
       });
       return res;
     }
@@ -161,10 +161,11 @@ export async function POST(request: Request) {
           phone10: acct.phone10,
         },
       });
+      // SECURITY: Only put verified email/phone into session verified arrays
       attachCustomerSessionCookie(res, currentSession, {
         customerName: acct.fullName,
-        email: acct.email,
-        phone: acct.phone10 || undefined,
+        email: acct.emailVerified ? acct.email : undefined,
+        phone: acct.phoneVerified ? acct.phone10 || undefined : undefined,
       });
       return res;
     }
@@ -195,6 +196,14 @@ export async function POST(request: Request) {
           { status: 400 }
         );
       }
+
+      const rlDest = await checkSharedRateLimit({
+        scope: "reset_otp_dest",
+        identifier: normalized,
+        maxHits: 4,
+        windowSeconds: 900,
+      });
+      if (!rlDest.allowed) return rateLimitExceededResponse(rlDest.retryAfterSec);
 
       const issued = await issueOtpChallenge({
         channel,
@@ -315,16 +324,10 @@ export async function POST(request: Request) {
           return { ...latest, owners, staffMembers };
         });
 
-        if (!matched && !state.owners.length) {
-          return NextResponse.json(
-            { error: "No Partner account found for that contact." },
-            { status: 404 }
-          );
-        }
         if (!matched) {
           return NextResponse.json(
-            { error: "No Partner or Staff account matched that email/mobile number." },
-            { status: 404 }
+            { error: "Could not complete password reset for that contact. Check your code and contact." },
+            { status: 400 }
           );
         }
 

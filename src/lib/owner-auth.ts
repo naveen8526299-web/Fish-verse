@@ -9,10 +9,7 @@ export const OWNER_COOKIE_NAME = "fv_owner_id";
 function getOwnerCookieSecret(): string {
   return resolveServerSecret("owner-session", [
     process.env.OWNER_SESSION_SECRET,
-    process.env.CUSTOMER_SESSION_SECRET,
-    process.env.ADMIN_SESSION_SECRET,
     process.env.DATABASE_URL,
-    process.env.SUPABASE_SERVICE_ROLE_KEY,
   ]);
 }
 

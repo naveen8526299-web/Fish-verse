@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { readMarketplace } from "@/lib/marketplace";
 import { getAuthenticatedOwner } from "@/lib/owner-auth";
 import { getAdminSession } from "@/lib/admin-auth";
-import { listNeonMessages, saveNeonMessage } from "@/lib/neon-db";
+import { listNeonMessages, listOptedOutPhones, saveNeonMessage } from "@/lib/neon-db";
 import {
   getMessagingProviderStatus,
   sendWhatsAppOrSmsMessage,
@@ -95,10 +95,13 @@ export async function POST(request: Request) {
         byPhone.set(p10, cur);
       }
 
+      const optedOut = await listOptedOutPhones().catch(() => new Set<string>());
       const aud = body.audience || "all";
-      const targets = Array.from(byPhone.values()).filter((c) =>
-        aud === "vip" ? c.count >= 5 : aud === "repeat" ? c.count >= 2 : true
-      );
+      const targets = Array.from(byPhone.values())
+        .filter((c) => !optedOut.has(c.phone10))
+        .filter((c) =>
+          aud === "vip" ? c.count >= 5 : aud === "repeat" ? c.count >= 2 : true
+        );
 
       const shopUrl = shop ? `${LIVE_SITE_URL}/s/${shop.slug}` : LIVE_SITE_URL;
       const templateName = process.env.WHATSAPP_TEMPLATE_OFFER?.trim() || undefined;

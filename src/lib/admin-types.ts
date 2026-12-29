@@ -137,8 +137,8 @@ export function maskPhoneNumber(phone: string): string {
 }
 
 export function maskStreetAddress(address: string, area: string, pincode: string): string {
-  const safeArea = (area || "Gandhipuram").trim();
-  const safePin = (pincode || "641012").trim();
+  const safeArea = (area || "Local Area").trim();
+  const safePin = (pincode || "—").trim();
   if (!address) return `••••, ${safeArea}, ${safePin}`;
   return `••••, ${safeArea}, ${safePin}`;
 }

@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
+import { doesOrderBelongToCustomer, getCustomerSession } from "@/lib/customer-session";
 import { mutateMarketplace, readMarketplace } from "@/lib/marketplace";
+import { getAuthenticatedOwner } from "@/lib/owner-auth";
 import {
   getRazorpayServerSecrets,
   makePaymentEvent,
@@ -13,6 +15,30 @@ export async function POST(request: Request) {
     const orderId = String(body.order_id || body.orderId || "").trim();
     if (!orderId) {
       return NextResponse.json({ error: "order_id is required." }, { status: 400 });
+    }
+
+    const state = await readMarketplace();
+    const order = state.orders.find((o) => o.id === orderId);
+    if (!order) {
+      return NextResponse.json({ error: "Order not found." }, { status: 404 });
+    }
+
+    // SECURITY: Require verified order ownership (customer session OR owning shop)
+    const [custSession, owner] = await Promise.all([
+      getCustomerSession(),
+      getAuthenticatedOwner(state),
+    ]);
+    const isOwner = Boolean(owner && owner.shopId === order.shopId);
+    const isCustomer = doesOrderBelongToCustomer(order, custSession);
+    if (!isOwner && !isCustomer) {
+      return NextResponse.json(
+        { error: "Forbidden: you do not have access to pay for this order." },
+        { status: 403 }
+      );
+    }
+
+    if (order.paymentStatus === "PAID") {
+      return NextResponse.json({ error: "Order is already PAID." }, { status: 400 });
     }
 
     // Optional proxy to deployed Supabase Edge Function when explicitly enabled
@@ -33,15 +59,6 @@ export async function POST(request: Request) {
       );
     }
 
-    const state = await readMarketplace();
-    const order = state.orders.find((o) => o.id === orderId);
-    if (!order) {
-      return NextResponse.json({ error: "Order not found." }, { status: 404 });
-    }
-    if (order.paymentStatus === "PAID") {
-      return NextResponse.json({ error: "Order is already PAID." }, { status: 400 });
-    }
-
     // Authoritative server-side paise calculation (never trust browser amount)
     const isTokenPayment =
       order.paymentPlan === "advance_token" &&
@@ -51,6 +68,25 @@ export async function POST(request: Request) {
     const expectedAmountPaise = Math.round(chargeInr * 100);
     if (expectedAmountPaise < 100) {
       return NextResponse.json({ error: "Order total must be at least ₹1." }, { status: 400 });
+    }
+
+    // IDEMPOTENCY: Reuse existing unpaid Razorpay order ID on double-click / refresh / multi-tab
+    if (
+      order.razorpayOrderId &&
+      order.expectedAmountPaise === expectedAmountPaise &&
+      order.paymentStatus === "UNPAID"
+    ) {
+      return NextResponse.json({
+        configured: true,
+        reused: true,
+        key_id: keyId,
+        razorpay_order_id: order.razorpayOrderId,
+        amount: expectedAmountPaise,
+        currency: "INR",
+        customer_name: order.customerName,
+        customer_phone: order.customerPhone,
+        invoice_number: order.invoiceNumber,
+      });
     }
 
     const rzpRes = await razorpayApiRequest<{

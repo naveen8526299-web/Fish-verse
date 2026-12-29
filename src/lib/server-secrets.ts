@@ -34,11 +34,9 @@ export function resolveServerSecret(purpose: string, candidates: Array<string | 
 
 function signDeviceId(deviceId: string): string {
   const secret = resolveServerSecret("device-cookie", [
+    process.env.DEVICE_COOKIE_SECRET,
     process.env.CUSTOMER_SESSION_SECRET,
-    process.env.OWNER_SESSION_SECRET,
-    process.env.ADMIN_SESSION_SECRET,
     process.env.DATABASE_URL,
-    process.env.SUPABASE_SERVICE_ROLE_KEY,
   ]);
   return crypto.createHmac("sha256", secret).update(deviceId).digest("base64url");
 }

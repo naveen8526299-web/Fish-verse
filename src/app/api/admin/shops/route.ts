@@ -3,12 +3,20 @@ import { ensureAdminSchema, getAdminSql } from "@/lib/admin-db";
 import { requireAdmin, writeAuditLog } from "@/lib/admin-auth";
 import { mutateMarketplace, readMarketplace } from "@/lib/marketplace";
 import { hasValidCoords } from "@/lib/marketplace-types";
+import { computeShopAvailability } from "@/lib/shop-availability";
 
 async function syncRealShopsIntoOps() {
   const sql = getAdminSql();
   const mp = await readMarketplace();
   for (const s of mp.shops.filter((sh) => !sh.isDemo)) {
-    const status = s.status === "rejected" ? "rejected" : s.status === "pending" ? "pending" : "active";
+    const status =
+      s.status === "rejected"
+        ? "rejected"
+        : s.status === "suspended"
+        ? "suspended"
+        : s.status === "pending"
+        ? "pending"
+        : "active";
     const valid = hasValidCoords(s.lat, s.lng);
     await sql`
       INSERT INTO admin_ops_shops (
@@ -18,7 +26,7 @@ async function syncRealShopsIntoOps() {
         ${s.id}, ${s.slug}, ${s.name}, ${s.name}, ${s.phone || ""},
         ${s.area || ""}, ${s.city || ""}, ${s.pincode || ""},
         ${s.address || ""}, ${valid ? Number(s.lat) : null}, ${valid ? Number(s.lng) : null},
-        ${status}, 'active', ${Number(s.rating || 4.8)}, ${s.fssaiNumber || ""},
+        ${status}, 'trialing', ${Number(s.rating || 0)}, ${s.fssaiNumber || ""},
         FALSE, ${Boolean(s.isOpen)}
       )
       ON CONFLICT (id) DO UPDATE SET
@@ -30,6 +38,8 @@ async function syncRealShopsIntoOps() {
         address = EXCLUDED.address,
         lat = EXCLUDED.lat,
         lng = EXCLUDED.lng,
+        status = EXCLUDED.status,
+        is_online = EXCLUDED.is_online,
         is_demo = FALSE,
         updated_at = NOW()
     `;
@@ -241,22 +251,32 @@ export async function POST(request: Request) {
     WHERE id = ${shopId}
   `;
 
-  // Sync status change to real marketplace storefront state if it's a real shop
-  if (!nextDemo) {
-    await mutateMarketplace((latest) => ({
-      ...latest,
-      shops: latest.shops.map((s) => {
-        if (s.id !== shopId) return s;
-        return {
-          ...s,
-          status: nextStatus === "active" ? "active" : nextStatus === "rejected" ? "rejected" : "pending",
-          isVerified: nextStatus === "active",
-          isOpen: nextStatus === "active",
-          isDemo: nextDemo,
-        };
-      }),
-    })).catch(() => {});
-  }
+  // Always sync status AND isDemo flag (both true & false) back to live marketplace state
+  await mutateMarketplace((latest) => ({
+    ...latest,
+    shops: latest.shops.map((s) => {
+      if (s.id !== shopId) return s;
+      const mappedStatus: "active" | "pending" | "suspended" | "rejected" =
+        nextStatus === "active"
+          ? "active"
+          : nextStatus === "rejected"
+          ? "rejected"
+          : nextStatus === "suspended"
+          ? "suspended"
+          : "pending";
+      const nextIsOpen =
+        mappedStatus === "active" && !nextDemo
+          ? computeShopAvailability({ ...s, status: "active" }, new Date()).isOpen
+          : false;
+      return {
+        ...s,
+        status: mappedStatus,
+        isVerified: mappedStatus === "active" && !nextDemo,
+        isOpen: nextIsOpen,
+        isDemo: nextDemo,
+      };
+    }),
+  })).catch(() => {});
 
   await writeAuditLog({
     actorUserId: auth.user.id,

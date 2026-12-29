@@ -208,15 +208,21 @@ export type OrderStatus =
   | "Ready for Pickup"
   | "Out for Delivery"
   | "Delivered"
-  | "Picked Up";
+  | "Picked Up"
+  | "Cancelled"
+  | "Rejected";
 
 export type PaymentMethod = "UPI_QR" | "RAZORPAY" | "RAZORPAY_LINK" | "COD" | "PAYMENT_LINK";
 export type PaymentStatus =
+  | "CREATED"
   | "UNPAID"
   | "PENDING_VERIFICATION"
+  | "AUTHORIZED"
   | "PAID"
   | "FAILED"
   | "PARTIAL"
+  | "REFUND_PENDING"
+  | "PARTIALLY_REFUNDED"
   | "REFUNDED"
   | "COD"
   | "PENDING VERIFICATION"

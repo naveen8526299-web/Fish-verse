@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { neon } from "@neondatabase/serverless";
 import type {
   CustomerSavedAddress,
@@ -129,12 +130,27 @@ export async function ensureNeonSchema(): Promise<void> {
         data_base64 TEXT NOT NULL,
         size_bytes INT NOT NULL,
         sha256 TEXT,
+        owner_id TEXT,
+        shop_id TEXT,
+        order_id TEXT,
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       )
     `;
     await sql`
       ALTER TABLE fv_media_assets
       ADD COLUMN IF NOT EXISTS sha256 TEXT
+    `;
+    await sql`
+      ALTER TABLE fv_media_assets
+      ADD COLUMN IF NOT EXISTS owner_id TEXT
+    `;
+    await sql`
+      ALTER TABLE fv_media_assets
+      ADD COLUMN IF NOT EXISTS shop_id TEXT
+    `;
+    await sql`
+      ALTER TABLE fv_media_assets
+      ADD COLUMN IF NOT EXISTS order_id TEXT
     `;
     await sql`
       CREATE INDEX IF NOT EXISTS idx_fv_media_sha256 ON fv_media_assets (sha256)
@@ -369,14 +385,22 @@ export async function saveNeonMediaAsset(params: {
   contentType: string;
   buffer: Buffer;
   sha256?: string;
+  ownerId?: string | null;
+  shopId?: string | null;
+  orderId?: string | null;
 }): Promise<{ filename: string; deduplicated: boolean }> {
   if (!isNeonConfigured()) return { filename: params.filename, deduplicated: false };
   await ensureNeonSchema();
   const sql = getSql();
-  if (params.sha256) {
+  const isPrivateBucket =
+    params.bucket === "payment-proofs" ||
+    params.bucket === "quality-claims" ||
+    params.bucket === "parcel-proofs";
+  if (params.sha256 && !isPrivateBucket) {
     const existing = await sql`
       SELECT filename FROM fv_media_assets
       WHERE sha256 = ${params.sha256} AND bucket = ${params.bucket}
+        AND (shop_id IS NOT DISTINCT FROM ${params.shopId ?? null})
       LIMIT 1
     `;
     if (existing && existing.length > 0) {
@@ -386,14 +410,27 @@ export async function saveNeonMediaAsset(params: {
   }
   const b64 = params.buffer.toString("base64");
   await sql`
-    INSERT INTO fv_media_assets (filename, bucket, content_type, data_base64, size_bytes, sha256)
-    VALUES (${params.filename}, ${params.bucket}, ${params.contentType}, ${b64}, ${params.buffer.byteLength}, ${params.sha256 ?? null})
+    INSERT INTO fv_media_assets (filename, bucket, content_type, data_base64, size_bytes, sha256, owner_id, shop_id, order_id)
+    VALUES (
+      ${params.filename},
+      ${params.bucket},
+      ${params.contentType},
+      ${b64},
+      ${params.buffer.byteLength},
+      ${params.sha256 ?? null},
+      ${params.ownerId ?? null},
+      ${params.shopId ?? null},
+      ${params.orderId ?? null}
+    )
     ON CONFLICT (filename) DO UPDATE SET
       bucket = EXCLUDED.bucket,
       content_type = EXCLUDED.content_type,
       data_base64 = EXCLUDED.data_base64,
       size_bytes = EXCLUDED.size_bytes,
-      sha256 = COALESCE(EXCLUDED.sha256, fv_media_assets.sha256)
+      sha256 = COALESCE(EXCLUDED.sha256, fv_media_assets.sha256),
+      owner_id = COALESCE(EXCLUDED.owner_id, fv_media_assets.owner_id),
+      shop_id = COALESCE(EXCLUDED.shop_id, fv_media_assets.shop_id),
+      order_id = COALESCE(EXCLUDED.order_id, fv_media_assets.order_id)
   `;
   return { filename: params.filename, deduplicated: false };
 }
@@ -428,19 +465,37 @@ export async function getNeonScaleCounts(): Promise<{
 
 export async function readNeonMediaAsset(
   filename: string
-): Promise<{ contentType: string; bucket: string; buffer: Buffer } | null> {
+): Promise<{
+  contentType: string;
+  bucket: string;
+  buffer: Buffer;
+  ownerId: string | null;
+  shopId: string | null;
+  orderId: string | null;
+} | null> {
   if (!isNeonConfigured()) return null;
   await ensureNeonSchema();
   const sql = getSql();
   const rows = await sql`
-    SELECT content_type, bucket, data_base64 FROM fv_media_assets WHERE filename = ${filename} LIMIT 1
+    SELECT content_type, bucket, data_base64, owner_id, shop_id, order_id
+    FROM fv_media_assets WHERE filename = ${filename} LIMIT 1
   `;
   if (!rows || rows.length === 0) return null;
-  const row = rows[0] as { content_type: string; bucket?: string; data_base64: string };
+  const row = rows[0] as {
+    content_type: string;
+    bucket?: string;
+    data_base64: string;
+    owner_id?: string | null;
+    shop_id?: string | null;
+    order_id?: string | null;
+  };
   return {
     contentType: row.content_type,
     bucket: String(row.bucket || "shop-assets"),
     buffer: Buffer.from(row.data_base64, "base64"),
+    ownerId: row.owner_id ? String(row.owner_id) : null,
+    shopId: row.shop_id ? String(row.shop_id) : null,
+    orderId: row.order_id ? String(row.order_id) : null,
   };
 }
 
@@ -475,7 +530,12 @@ export async function upsertVerifiedCustomerAccount(params: {
   await ensureNeonSchema();
   const sql = getSql();
 
-  // If signing in with email only, check if a phone account already exists for that email
+  // SECURITY: Only look up rows by the ACTUALLY VERIFIED identifier.
+  // Never merge an email-OTP login into an unverified phone row or vice versa.
+  const verifiedEmail = params.emailVerified ? cleanEmail : undefined;
+  const verifiedPhone = params.phoneVerified && cleanPhone10.length === 10 ? cleanPhone10 : "";
+  const safePrimaryKey = verifiedPhone ? verifiedPhone : verifiedEmail ? `email:${verifiedEmail}` : primaryKey;
+
   let existingRow:
     | {
         phone_10: string;
@@ -486,21 +546,21 @@ export async function upsertVerifiedCustomerAccount(params: {
       }
     | undefined;
 
-  if (cleanPhone10.length === 10) {
+  if (verifiedPhone) {
     const r = await sql`
       SELECT phone_10, full_name, email, email_verified, phone_verified
-      FROM fv_customers WHERE phone_10 = ${cleanPhone10} LIMIT 1
+      FROM fv_customers WHERE phone_10 = ${verifiedPhone} LIMIT 1
     `;
     existingRow = r?.[0] as typeof existingRow;
-  } else if (cleanEmail) {
+  } else if (verifiedEmail) {
     const r = await sql`
       SELECT phone_10, full_name, email, email_verified, phone_verified
-      FROM fv_customers WHERE LOWER(email) = ${cleanEmail} ORDER BY updated_at DESC LIMIT 1
+      FROM fv_customers WHERE LOWER(email) = ${verifiedEmail} ORDER BY updated_at DESC LIMIT 1
     `;
     existingRow = r?.[0] as typeof existingRow;
   }
 
-  const keyToWrite = existingRow?.phone_10 || primaryKey;
+  const keyToWrite = existingRow?.phone_10 || safePrimaryKey;
   const nextEmailVerified = Boolean(existingRow?.email_verified || params.emailVerified);
   const nextPhoneVerified = Boolean(existingRow?.phone_verified || params.phoneVerified);
   const nextName =
@@ -515,7 +575,7 @@ export async function upsertVerifiedCustomerAccount(params: {
     VALUES (
       ${keyToWrite},
       ${nextName},
-      ${cleanEmail || existingRow?.email || null},
+      ${verifiedEmail || existingRow?.email || null},
       ${nextEmailVerified},
       ${nextPhoneVerified},
       0,
@@ -523,16 +583,16 @@ export async function upsertVerifiedCustomerAccount(params: {
     )
     ON CONFLICT (phone_10) DO UPDATE SET
       full_name = CASE WHEN fv_customers.full_name = '' OR fv_customers.full_name = 'Customer' THEN EXCLUDED.full_name ELSE fv_customers.full_name END,
-      email = COALESCE(EXCLUDED.email, fv_customers.email),
+      email = COALESCE(fv_customers.email, EXCLUDED.email),
       email_verified = fv_customers.email_verified OR EXCLUDED.email_verified,
       phone_verified = fv_customers.phone_verified OR EXCLUDED.phone_verified,
       updated_at = NOW()
   `;
 
   return {
-    phone10: keyToWrite.startsWith("email:") ? "" : keyToWrite,
+    phone10: nextPhoneVerified && !keyToWrite.startsWith("email:") ? keyToWrite : "",
     fullName: nextName,
-    email: cleanEmail || existingRow?.email || undefined,
+    email: verifiedEmail || (existingRow?.email_verified ? existingRow.email || undefined : undefined),
     emailVerified: nextEmailVerified,
     phoneVerified: nextPhoneVerified,
   };
@@ -575,7 +635,7 @@ export async function verifyNeonOtpChallenge(params: {
   await ensureNeonSchema();
   const sql = getSql();
   const rows = await sql`
-    SELECT id, code_hash, expires_at, attempts, verified_at
+    SELECT id, code_hash, expires_at, attempts
     FROM fv_otp_verifications
     WHERE destination = ${params.destination}
       AND purpose = ${params.purpose}
@@ -592,12 +652,44 @@ export async function verifyNeonOtpChallenge(params: {
   };
   if (row.attempts >= 5) return "too_many_attempts";
   if (new Date(row.expires_at).getTime() < Date.now()) return "expired";
-  if (row.code_hash !== params.codeHash) {
-    await sql`UPDATE fv_otp_verifications SET attempts = attempts + 1 WHERE id = ${row.id}`;
+
+  // Atomically reserve one verification attempt to block concurrent brute-force races
+  const claimed = await sql`
+    UPDATE fv_otp_verifications
+    SET attempts = attempts + 1
+    WHERE id = ${row.id} AND verified_at IS NULL AND attempts < 5
+    RETURNING id
+  `;
+  if (!claimed || claimed.length === 0) return "too_many_attempts";
+
+  const expectedBuf = Buffer.from(String(row.code_hash), "hex");
+  const providedBuf = Buffer.from(String(params.codeHash), "hex");
+  const match =
+    expectedBuf.length > 0 &&
+    expectedBuf.length === providedBuf.length &&
+    crypto.timingSafeEqual(expectedBuf, providedBuf);
+
+  if (!match) {
     return "mismatch";
   }
-  await sql`UPDATE fv_otp_verifications SET verified_at = NOW() WHERE id = ${row.id}`;
+
+  await sql`UPDATE fv_otp_verifications SET verified_at = NOW() WHERE id = ${row.id} AND verified_at IS NULL`;
   return "ok";
+}
+
+export async function listOptedOutPhones(): Promise<Set<string>> {
+  if (!isNeonConfigured()) return new Set();
+  await ensureNeonSchema();
+  const sql = getSql();
+  const rows = await sql`
+    SELECT DISTINCT recipient_phone_10 FROM fv_messages
+    WHERE direction = 'inbound' AND status = 'opt_out' AND recipient_phone_10 IS NOT NULL
+  `;
+  const out = new Set<string>();
+  for (const r of rows as Array<{ recipient_phone_10?: string }>) {
+    if (r.recipient_phone_10) out.add(String(r.recipient_phone_10).replace(/\D/g, "").slice(-10));
+  }
+  return out;
 }
 
 export interface NeonSavedMessage {

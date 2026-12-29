@@ -1,4 +1,4 @@
-import { formatTime12h, getIstDateParts } from "./shop-availability";
+import { computeShopAvailability, formatTime12h, getIstDateParts, type OperatingHours, type ShopOpenMode } from "./shop-availability";
 
 export type FulfillmentType = "delivery" | "pickup";
 export type SlotDayType = "all" | "weekday" | "weekend";
@@ -298,7 +298,11 @@ export function computeTomorrowTokenPlan(
 export function computeSlotAvailabilityForDate(params: {
   shop: {
     id: string;
+    status?: string;
     isOpen: boolean;
+    openMode?: ShopOpenMode;
+    autoReopenAt?: string | null;
+    operatingHours?: OperatingHours | null;
     allowTomorrowPreorder?: boolean;
     allowPreorderWhenClosed?: boolean;
     slotCutoffMinutes?: number;
@@ -334,6 +338,10 @@ export function computeSlotAvailabilityForDate(params: {
   const allowTomorrow = params.shop.allowTomorrowPreorder !== false;
   const allowClosedPreorder = params.shop.allowPreorderWhenClosed !== false;
   const tmCutoff = params.shop.tomorrowBookingCutoffTime || null;
+  const effectiveOpen =
+    params.shop.operatingHours || params.shop.openMode
+      ? computeShopAvailability(params.shop, now).isOpen
+      : Boolean(params.shop.isOpen);
 
   return slots
     .filter((st) => st.isActive)
@@ -345,7 +353,7 @@ export function computeSlotAvailabilityForDate(params: {
         if (o.shopId !== params.shop.id) return false;
         if (o.scheduledDate !== params.dateIso) return false;
         if (o.slotId !== st.id) return false;
-        if (o.orderStatus === "Cancelled") return false;
+        if (o.orderStatus === "Cancelled" || o.orderStatus === "Rejected") return false;
         // Expired unpaid token holds auto-release slot capacity
         if (
           o.paymentStage === "awaiting_token" &&
@@ -364,15 +372,18 @@ export function computeSlotAvailabilityForDate(params: {
       if (isTomorrow && !allowTomorrow) {
         isAvailable = false;
         unavailableReason = "Tomorrow pre-orders disabled";
+      } else if (isTomorrow && !effectiveOpen && !allowClosedPreorder) {
+        isAvailable = false;
+        unavailableReason = "Shop closed";
       } else if (isTomorrow && tmCutoff && currentHhmm > tmCutoff) {
         isAvailable = false;
         unavailableReason = `Booking closed after ${formatTime12h(tmCutoff)} IST`;
+      } else if (isToday && !effectiveOpen) {
+        isAvailable = false;
+        unavailableReason = "Shop closed";
       } else if (isToday && cutoffHhmm >= st.startTime) {
         isAvailable = false;
         unavailableReason = "Cutoff passed";
-      } else if (isToday && !params.shop.isOpen && !allowClosedPreorder) {
-        isAvailable = false;
-        unavailableReason = "Shop closed";
       } else if (bookedCount >= st.maxOrders) {
         isAvailable = false;
         unavailableReason = "Slot Full";

@@ -1,0 +1,22 @@
+/**
+ * FissoFish Phase 5 Unified Test Runner (Zero extra frameworks; runs via jiti)
+ * Usage: npx jiti tests/run-all.ts
+ */
+import { runAuthSecurityTests } from "./auth-security.test";
+import { runCustomerPartnerOpsTests } from "./customer-partner-ops.test";
+import { runPaymentsInventoryRecoveryTests } from "./payments-inventory-recovery.test";
+
+const all = [
+  ...runAuthSecurityTests(),
+  ...runCustomerPartnerOpsTests(),
+  ...runPaymentsInventoryRecoveryTests(),
+];
+
+for (const r of all) {
+  console.log(`[${r.status}] ${r.id} (${r.suite}) — ${r.title}: ${r.detail}`);
+}
+
+const passed = all.filter((x) => x.status === "PASSED").length;
+const failed = all.filter((x) => x.status === "FAILED").length;
+console.log(`\nSUITE_SUMMARY: TOTAL=${all.length} PASSED=${passed} FAILED=${failed}`);
+process.exitCode = failed > 0 ? 1 : 0;
