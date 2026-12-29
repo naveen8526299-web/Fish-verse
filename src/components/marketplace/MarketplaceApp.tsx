@@ -653,7 +653,7 @@ export function MarketplaceApp({
     if (!prod || !prod.inStock) return;
     deepLinkAddedRef.current = true;
     const wt = Math.max(100, Number(qs.get("weight")) || 500);
-    const cut = qs.get("cut")?.trim() || prod.cutOptions[0] || "Standard Cut";
+    const cut = qs.get("cut")?.trim() || "";
     setCart([{ product: prod, cutStyle: cut, weightGrams: wt }]);
     if (qs.get("checkout") === "1") setCartOpen(true);
     toast.success(`Added ${prod.name} to your cart!`);
@@ -690,7 +690,10 @@ export function MarketplaceApp({
     "customer-account-modal"
   );
 
-  const getCut = (p: MarketplaceProduct) => selectedCuts[p.id] ?? p.cutOptions[0] ?? "Curry Cut";
+  const getCut = (p: MarketplaceProduct): string | null => {
+    const val = selectedCuts[p.id];
+    return val ? val : null;
+  };
 
   const getCartEntry = (productId: string, cutStyle: string) =>
     cart.find((c) => c.product.id === productId && c.cutStyle === cutStyle);
@@ -717,7 +720,17 @@ export function MarketplaceApp({
         return;
       }
     }
-    const cutStyle = getCut(product);
+    const selectedCut = getCut(product);
+    if (product.requireCutSelection && product.cutOptions.length > 0 && !selectedCut) {
+      setOpenCutProductId(product.id);
+      toast.info(
+        lang === "ta"
+          ? "தயவுசெய்து வெட்டும் வகையை தேர்வு செய்யவும்."
+          : "Please select how to cut before adding to basket."
+      );
+      return;
+    }
+    const cutStyle = selectedCut || "";
     const cleaningNote = cleaningNotes[product.id];
     // Keep cart single-shop cleanly like Swiggy (warn and reset if switching shops)
     if (cart.length > 0 && cart[0].product.shopId !== product.shopId) {
@@ -1939,7 +1952,8 @@ export function MarketplaceApp({
           ) : (
             <div className="grid gap-4 lg:grid-cols-2">
               {visibleProducts.map((product) => {
-                const cutStyle = getCut(product);
+                const selectedCut = getCut(product);
+                const cutStyle = selectedCut || "";
                 const inCart = getCartEntry(product.id, cutStyle);
                 const shop = shops.find((s) => s.id === product.shopId);
                 const prodShopAvail = shop ? computeShopAvailability(shop, new Date(nowMs)) : null;
@@ -2191,14 +2205,27 @@ export function MarketplaceApp({
                         className={`inline-flex min-h-[44px] w-full items-center justify-between gap-2 rounded-xl px-3.5 py-2 text-xs font-bold transition-colors cursor-pointer ring-1 ${
                           showCutOptions
                             ? "bg-[#102B2E] text-white ring-[#102B2E]"
-                            : "bg-[#E7EFE9]/75 text-[#102B2E] ring-[#DCE3DD] hover:bg-[#DCE6DF]"
+                            : selectedCut
+                              ? "bg-[#E7EFE9] text-[#102B2E] ring-[#205651]/40 hover:bg-[#DCE6DF]"
+                              : "bg-[#F8F7F2] text-[#2E4649] ring-[#DCE3DD] hover:bg-[#E7EFE9]"
                         }`}
                       >
                         <span className="inline-flex items-center gap-1.5 min-w-0">
                           <Scissors className="h-3.5 w-3.5 shrink-0" />
                           <span className="truncate">
-                            {lang === "ta" ? "வெட்டும் வகை: " : "How to cut: "}
-                            {cutStyle}
+                            {product.cutOptions.length > 0
+                              ? selectedCut
+                                ? `${lang === "ta" ? "வெட்டும் வகை: " : "How to cut: "}${selectedCut}`
+                                : product.requireCutSelection
+                                  ? lang === "ta"
+                                    ? "வெட்டும் வகை (தேவை)"
+                                    : "How to cut (Required)"
+                                  : lang === "ta"
+                                    ? "வெட்டும் வகை (விருப்பம்)"
+                                    : "How to cut (Optional)"
+                              : lang === "ta"
+                                ? "தயாரிப்பு விருப்பங்கள்"
+                                : "Prep options (Optional)"}
                           </span>
                         </span>
                         {showCutOptions ? (
@@ -2213,31 +2240,56 @@ export function MarketplaceApp({
                           id={`cut-options-${product.id}`}
                           className="rounded-2xl bg-[#F8F7F2] p-3 ring-1 ring-[#DCE3DD] space-y-2.5"
                         >
-                          <div className="flex flex-wrap gap-1.5">
-                            {product.cutOptions.map((cut) => (
-                              <button
-                                key={cut}
-                                type="button"
-                                onClick={() =>
-                                  setSelectedCuts((prev) => ({ ...prev, [product.id]: cut }))
-                                }
-                                className={`min-h-[44px] rounded-xl px-3.5 py-2 text-xs font-bold transition-colors cursor-pointer ${
-                                  cutStyle === cut
-                                    ? "bg-[#102B2E] text-white"
-                                    : "bg-white text-slate-700 ring-1 ring-[#DCE3DD] hover:bg-[#E7EFE9]"
-                                }`}
-                              >
-                                {cut}
-                              </button>
-                            ))}
-                          </div>
+                          {product.cutOptions.length > 0 && (
+                            <div className="flex flex-wrap gap-1.5">
+                              {!product.requireCutSelection && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setSelectedCuts((prev) => ({ ...prev, [product.id]: "" }))
+                                  }
+                                  className={`min-h-[44px] rounded-xl px-3.5 py-2 text-xs font-bold transition-colors cursor-pointer ${
+                                    !selectedCut
+                                      ? "bg-[#102B2E] text-white"
+                                      : "bg-white text-slate-700 ring-1 ring-[#DCE3DD] hover:bg-[#E7EFE9]"
+                                  }`}
+                                >
+                                  {lang === "ta"
+                                    ? "விருப்பம் இல்லை (இயல்பு)"
+                                    : "None / Standard"}
+                                </button>
+                              )}
+                              {product.cutOptions.map((cut) => (
+                                <button
+                                  key={cut}
+                                  type="button"
+                                  onClick={() =>
+                                    setSelectedCuts((prev) => ({
+                                      ...prev,
+                                      [product.id]:
+                                        prev[product.id] === cut && !product.requireCutSelection
+                                          ? ""
+                                          : cut,
+                                    }))
+                                  }
+                                  className={`min-h-[44px] rounded-xl px-3.5 py-2 text-xs font-bold transition-colors cursor-pointer ${
+                                    selectedCut === cut
+                                      ? "bg-[#102B2E] text-white"
+                                      : "bg-white text-slate-700 ring-1 ring-[#DCE3DD] hover:bg-[#E7EFE9]"
+                                  }`}
+                                >
+                                  {cut}
+                                </button>
+                              ))}
+                            </div>
+                          )}
 
                           <div className="space-y-2 text-xs text-[#205651] font-semibold">
                             <p>
                               500g gross → ~
                               {product.cleanedYieldPct && product.cleanedYieldPct > 0
                                 ? Math.round((500 * product.cleanedYieldPct) / 100)
-                                : estimateNetYield(cutStyle, 500).netGrams}
+                                : estimateNetYield(selectedCut || "Curry Cut", 500).netGrams}
                               g net • {t.estimatedWeightNote}
                             </p>
                             <div className="flex flex-wrap items-center gap-1.5">

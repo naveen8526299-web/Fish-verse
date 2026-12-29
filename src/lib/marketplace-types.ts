@@ -524,6 +524,7 @@ export interface MarketplaceProduct {
   ratingCount: number;
   description: string;
   cutOptions: string[];
+  requireCutSelection?: boolean;
   imageUrl: string;
   isSample?: boolean;
   libraryApprovalStatus?: "APPROVED" | "PENDING" | "REJECTED";
@@ -700,6 +701,7 @@ export interface OwnerAccount {
   email: string;
   passwordHash: string;
   role?: StaffRole;
+  passwordUpdatedAt?: string;
 }
 
 export interface StaffMember {
@@ -920,11 +922,97 @@ export function parseGoogleMapsCoords(
   return null;
 }
 
+export function sanitizeCutOptions(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of raw) {
+    const clean = String(item || "").trim().slice(0, 60);
+    if (!clean) continue;
+    const key = clean.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(clean);
+    if (out.length >= 20) break;
+  }
+  return out;
+}
+
+export function getRecommendedCutsForItem(
+  category: ItemCategory,
+  itemName?: string
+): string[] {
+  const n = (itemName || "").toLowerCase();
+  if (category === "fish") {
+    if (n.includes("prawn") || n.includes("shrimp") || n.includes("இறால்")) {
+      return [
+        "Deveined Tail-On (நரம்பு நீக்கியது)",
+        "Fully Peeled & Deveined",
+        "Whole Cleaned (முழு இறால்)",
+        "Butterfly Cut",
+        "Head-On Cleaned",
+      ];
+    }
+    if (n.includes("crab") || n.includes("நண்டு")) {
+      return [
+        "Cleaned Halves (நண்டு பாதியாக)",
+        "Curry Cut Pieces",
+        "Whole Cleaned (முழு நண்டு)",
+        "Cracked Claws Only",
+      ];
+    }
+    if (n.includes("squid") || n.includes("calamari") || n.includes("கணவாய்")) {
+      return [
+        "Rings Cut (வளையம்)",
+        "Cleaned Whole Tube",
+        "Stuffing Ready",
+        "Fry Pieces",
+      ];
+    }
+    return [
+      "Curry Cut (குழம்பு கட்)",
+      "Fry Slices (வறுவல் துண்டு)",
+      "Steaks / Center Cut (நடு துண்டு)",
+      "Whole Cleaned (முழு மீன் சுத்தம்)",
+      "Whole Cleaned with Head & Tail",
+      "Head & Tail Removed",
+      "Boneless Fillet (முள் இல்லா துண்டு)",
+      "Biryani Pieces (பிரியாணி துண்டு)",
+      "Thin Fry Slice (மெல்லிய வறுவல்)",
+    ];
+  }
+  if (category === "chicken") {
+    return [
+      "Curry Cut - Skinless (குழம்பு கட்)",
+      "Curry Cut - With Skin",
+      "Biryani Cut (பிரியாணி கட்)",
+      "Boneless Cubes (போன்லெஸ்)",
+      "Breast Pieces",
+      "Drumsticks / Leg Piece",
+      "Wings",
+      "Whole Chicken (முழு கோழி)",
+      "Lollipop Cut",
+    ];
+  }
+  if (category === "mutton") {
+    return [
+      "Curry Cut (குழம்பு கட்)",
+      "Biryani Cut (பிரியாணி கட்)",
+      "Boneless Mutton (போன்லெஸ்)",
+      "Chops / Ribs",
+      "Keema / Minced",
+      "Soup Bones (எலும்பு)",
+      "Liver Pieces (ஈரல்)",
+    ];
+  }
+  return [...(ITEM_CATEGORY_META[category]?.defaultCuts || [])];
+}
+
 export function estimateNetYield(
   cutStyle: string,
   grossGrams: number
 ): { netGrams: number; yieldPercent: number } {
-  const lower = cutStyle.toLowerCase();
+  const lower = (cutStyle || "").toLowerCase();
   let yieldPercent = 72;
   if (lower.includes("boneless") || lower.includes("fillet")) {
     yieldPercent = 58;

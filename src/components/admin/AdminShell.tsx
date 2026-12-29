@@ -33,6 +33,7 @@ import {
   Globe,
   PanelLeftClose,
   PanelLeftOpen,
+  UserPlus,
 } from "lucide-react";
 import { NotificationBell } from "@/components/shared/NotificationBell";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
@@ -52,6 +53,7 @@ const NAV_ITEMS: Array<{
   icon: React.ComponentType<{ className?: string }>;
 }> = [
   { href: "/admin", label: "Overview", resource: "overview", icon: LayoutDashboard },
+  { href: "/admin/requests", label: "Registration Requests", resource: "shops", icon: UserPlus },
   { href: "/admin/shops", label: "Shops", resource: "shops", icon: Store },
   { href: "/admin/orders", label: "Orders", resource: "orders", icon: Package },
   { href: "/admin/customers", label: "Customers", resource: "customers", icon: Users },
@@ -96,6 +98,7 @@ export function AdminShell({
   const [mobileOpen, setMobileOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [openAlerts, setOpenAlerts] = useState(0);
+  const [pendingShopRequests, setPendingShopRequests] = useState(0);
   const [idleWarnOpen, setIdleWarnOpen] = useState(false);
 
   useEffect(() => {
@@ -153,6 +156,12 @@ export function AdminShell({
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         if (typeof d?.openCount === "number") setOpenAlerts(d.openCount);
+      })
+      .catch(() => {});
+    fetch("/api/admin/shops?limit=1&status=all", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (typeof d?.pendingCount === "number") setPendingShopRequests(d.pendingCount);
       })
       .catch(() => {});
   }, [user, pathname]);
@@ -307,6 +316,17 @@ export function AdminShell({
                     }`}
                   >
                     {openAlerts}
+                  </span>
+                )}
+                {item.href === "/admin/requests" && pendingShopRequests > 0 && (
+                  <span
+                    className={`rounded-full bg-amber-500 text-[10px] font-extrabold text-[#061526] ${
+                      sidebarCollapsed
+                        ? "absolute right-1.5 top-1.5 px-1 leading-tight"
+                        : "px-2 py-0.5"
+                    }`}
+                  >
+                    {pendingShopRequests}
                   </span>
                 )}
               </Link>

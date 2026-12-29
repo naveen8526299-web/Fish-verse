@@ -958,7 +958,7 @@ export function CartAndCheckoutDrawer({
                               {item.product.name}
                             </p>
                             <p className="text-[11px] text-slate-500">
-                              {item.cutStyle}
+                              {item.cutStyle || "No cut preference"}
                               {item.cleaningNote ? ` (${item.cleaningNote})` : ""} • ₹
                               {item.product.pricePerKg}/kg
                             </p>

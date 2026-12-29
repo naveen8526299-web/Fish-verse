@@ -15,6 +15,8 @@ interface ShopDetail {
   name: string;
   owner_name: string;
   owner_phone: string;
+  owner_email?: string | null;
+  owner_password_set?: boolean;
   area: string;
   city?: string;
   pincode: string;
@@ -302,6 +304,20 @@ export default function AdminShopDetailPage({
                   {/* Internal Notes History */}
                   <div className="rounded-2xl bg-[#0A1929] p-5 ring-1 ring-white/10 space-y-4">
                     <h3 className="text-sm font-bold text-white">Internal Admin Notes</h3>
+                    {shop.owner_email && (
+                      <div className="rounded-xl bg-white/5 p-3 text-xs flex flex-wrap items-center justify-between gap-2 ring-1 ring-white/10">
+                        <div>
+                          <p className="text-slate-400 font-semibold">Owner Login Email</p>
+                          <p className="text-white font-bold">{shop.owner_email}</p>
+                        </div>
+                        <Link
+                          href="/admin/requests"
+                          className="rounded-lg bg-amber-500 px-3 py-1.5 text-[11px] font-extrabold text-[#061526] hover:bg-amber-400"
+                        >
+                          Change / Reset Password →
+                        </Link>
+                      </div>
+                    )}
                     {canUpdate && (
                       <div className="flex gap-2">
                         <input

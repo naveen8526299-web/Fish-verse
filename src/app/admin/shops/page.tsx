@@ -84,7 +84,13 @@ export default function AdminShopsPage() {
       {({ user }) => (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <Link
+                href="/admin/requests"
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-amber-500 px-3.5 text-xs font-extrabold text-[#061526] hover:bg-amber-400"
+              >
+                Registration Requests &amp; Passwords →
+              </Link>
               <button
                 type="button"
                 onClick={() => setViewMode("ops")}

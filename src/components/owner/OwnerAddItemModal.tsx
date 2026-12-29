@@ -29,6 +29,7 @@ import {
   PackPriceEditorFields,
   type PackPriceDraft,
 } from "./PackPriceEditorFields";
+import { CutOptionsEditor } from "./CutOptionsEditor";
 
 type ModalMode = "choose" | "library_list" | "library_price" | "custom_form" | "edit";
 
@@ -65,7 +66,8 @@ export function OwnerAddItemModal({
   );
   const [stockKg, setStockKg] = useState("10");
   const [description, setDescription] = useState("");
-  const [cutText, setCutText] = useState("Curry Cut, Fry Slices, Whole Cleaned");
+  const [cutOptions, setCutOptions] = useState<string[]>([]);
+  const [requireCutSelection, setRequireCutSelection] = useState(false);
   const [imageUrl, setImageUrl] = useState("/images/seer-fish.webp");
 
   const [previewUrl, setPreviewUrl] = useState<string>("");
@@ -91,7 +93,8 @@ export function OwnerAddItemModal({
       setPackDraft(buildInitialPackDraft(editingProduct));
       setStockKg(String(Math.max(1, Math.round(editingProduct.stockGrams / 1000))));
       setDescription(editingProduct.description);
-      setCutText(editingProduct.cutOptions.join(", "));
+      setCutOptions(Array.isArray(editingProduct.cutOptions) ? [...editingProduct.cutOptions] : []);
+      setRequireCutSelection(Boolean(editingProduct.requireCutSelection));
       setImageUrl(editingProduct.imageUrl);
       setPreviewUrl(editingProduct.imageUrl);
     } else {
@@ -107,7 +110,8 @@ export function OwnerAddItemModal({
       setPackDraft(buildInitialPackDraft({ pricePerKg: 480 }));
       setStockKg("10");
       setDescription("");
-      setCutText("Curry Cut, Fry Slices, Whole Cleaned");
+      setCutOptions([]);
+      setRequireCutSelection(false);
       setImageUrl("/images/seer-fish.webp");
       setPreviewUrl("");
     }
@@ -183,6 +187,8 @@ export function OwnerAddItemModal({
           libraryItemId: pickedLib.id,
           pricePerKg: Math.round(price),
           ...packPayload,
+          cutOptions,
+          requireCutSelection,
           stockGrams: Math.round(kg * 1000),
         }),
       });
@@ -231,11 +237,6 @@ export function OwnerAddItemModal({
       return;
     }
 
-    const cutOptions = cutText
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean);
-
     setSaving(true);
     setErrorMsg(null);
     try {
@@ -268,7 +269,8 @@ export function OwnerAddItemModal({
           ...packPayload,
           stockGrams: Math.round(kg * 1000),
           description: description.trim() || "Fresh catch cleaned and custom-cut to order.",
-          cutOptions: cutOptions.length > 0 ? cutOptions : ["Curry Cut", "Fry Slices"],
+          cutOptions,
+          requireCutSelection,
           imageUrl,
         }),
       });
@@ -425,6 +427,8 @@ export function OwnerAddItemModal({
                       setPickedLib(lib);
                       setPricePerKg(String(sPrice));
                       setPackDraft(buildInitialPackDraft({ pricePerKg: sPrice }));
+                      setCutOptions(Array.isArray(lib.defaultCutOptions) ? [...lib.defaultCutOptions] : []);
+                      setRequireCutSelection(false);
                       setStockKg("10");
                       setMode("library_price");
                     }}
@@ -489,6 +493,16 @@ export function OwnerAddItemModal({
                 />
               </div>
 
+              <CutOptionsEditor
+                category={itemCategory}
+                itemName={pickedLib.name}
+                cuts={cutOptions}
+                requireCutSelection={requireCutSelection}
+                lang={lang}
+                onChangeCuts={setCutOptions}
+                onChangeRequireCut={setRequireCutSelection}
+              />
+
               <button
                 type="submit"
                 disabled={saving}
@@ -521,7 +535,6 @@ export function OwnerAddItemModal({
                         type="button"
                         onClick={() => {
                           setItemCategory(cat);
-                          setCutText(meta.defaultCuts.join(", "));
                           if (!previewUrl || previewUrl.startsWith("/images/")) {
                             setImageUrl(meta.imageUrl);
                             setPreviewUrl(meta.imageUrl);
@@ -658,16 +671,15 @@ export function OwnerAddItemModal({
                 />
               </div>
 
-              <div>
-                <label className="block text-base font-extrabold text-[#0F2942] mb-1">
-                  Cut Options (comma separated)
-                </label>
-                <input
-                  value={cutText}
-                  onChange={(e) => setCutText(e.target.value)}
-                  className="w-full min-h-[50px] rounded-2xl bg-slate-50 px-4 py-2.5 text-base text-[#0F2942] ring-1 ring-slate-300"
-                />
-              </div>
+              <CutOptionsEditor
+                category={itemCategory}
+                itemName={name}
+                cuts={cutOptions}
+                requireCutSelection={requireCutSelection}
+                lang={lang}
+                onChangeCuts={setCutOptions}
+                onChangeRequireCut={setRequireCutSelection}
+              />
 
               {/* Camera + Gallery Upload with Mobile WebP Compression & Progress Bar */}
               <div className="rounded-2xl bg-[#F8FAFC] p-4 ring-1 ring-slate-300 space-y-3">

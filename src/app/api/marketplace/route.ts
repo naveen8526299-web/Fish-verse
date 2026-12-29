@@ -34,6 +34,7 @@ import {
 } from "@/lib/marketplace";
 import { executeProviderBooking } from "@/lib/delivery-server";
 import { getRoadDistanceWithFallback } from "@/lib/google-maps-server";
+import { sanitizeCutOptions } from "@/lib/marketplace-types";
 import { getAuthenticatedOwner, requireOwnerForShop } from "@/lib/owner-auth";
 import { makePaymentEvent } from "@/lib/razorpay-server";
 import {
@@ -441,8 +442,20 @@ export async function POST(request: Request) {
           );
         }
         requestedGramsByProduct.set(product.id, totalRequested);
-        const cutStyle = String(entry.cutStyle || product.cutOptions[0] || "Curry Cut");
-        const { netGrams: fallbackNet, yieldPercent: fallbackYield } = estimateNetYield(cutStyle, weightGrams);
+        const cutStyle = typeof entry.cutStyle === "string" ? entry.cutStyle.trim().slice(0, 80) : "";
+        if (product.requireCutSelection && product.cutOptions.length > 0 && !cutStyle) {
+          return NextResponse.json(
+            {
+              error: `Please choose a cutting option for ${product.name}.`,
+              code: "CUT_REQUIRED",
+            },
+            { status: 400 }
+          );
+        }
+        const { netGrams: fallbackNet, yieldPercent: fallbackYield } = estimateNetYield(
+          cutStyle || "Curry Cut",
+          weightGrams
+        );
         const yieldPercent =
           typeof product.cleanedYieldPct === "number" && product.cleanedYieldPct > 0
             ? product.cleanedYieldPct
@@ -1603,7 +1616,7 @@ export async function POST(request: Request) {
         customerPhone: formatIndianPhone(digits),
         productId: product.id,
         productName: product.name,
-        cutStyle: String(body.cutStyle || product.cutOptions[0] || "Curry Cut"),
+        cutStyle: typeof body.cutStyle === "string" ? body.cutStyle.trim().slice(0, 80) : "",
         weightGrams: Math.max(250, Math.round(Number(body.weightGrams || 1000))),
         frequency: body.frequency === "twice_weekly" ? "Twice a Week" : "Every Sunday",
         discountPercent: 5,
@@ -2260,6 +2273,9 @@ export async function PATCH(request: Request) {
         ...(subType ? { subType } : {}),
         ...(skinOption ? { skinOption } : {}),
         ...(cleanedYieldPct ? { cleanedYieldPct } : {}),
+        ...(typeof body.requireCutSelection === "boolean"
+          ? { requireCutSelection: body.requireCutSelection }
+          : {}),
         pricingMode,
         allow250g,
         allow500g,
@@ -2274,6 +2290,9 @@ export async function PATCH(request: Request) {
       const libItem = libId ? state.fishLibrary.find((f) => f.id === libId) : undefined;
 
       if (libItem) {
+        const libCutOptions = Array.isArray(body.cutOptions)
+          ? sanitizeCutOptions(body.cutOptions)
+          : [...libItem.defaultCutOptions];
         const newProduct: MarketplaceProduct = {
           id: crypto.randomUUID(),
           shopId,
@@ -2290,7 +2309,7 @@ export async function PATCH(request: Request) {
           rating: 0,
           ratingCount: 0,
           description: libItem.description,
-          cutOptions: [...libItem.defaultCutOptions],
+          cutOptions: libCutOptions,
           imageUrl: libItem.imageUrl,
           libraryApprovalStatus: libItem.status,
           libraryItemId: libItem.id,
@@ -2319,10 +2338,9 @@ export async function PATCH(request: Request) {
 
       const waterType = body.waterType === "DAM FISH" ? "DAM FISH" : "SEA FISH";
       const baseTag = waterType === "DAM FISH" ? "Dam Fish" : "Sea Fish";
-      const cutOptions =
-        Array.isArray(body.cutOptions) && body.cutOptions.length > 0
-          ? body.cutOptions.map(String)
-          : ["Curry Cut", "Fry Slices", "Whole Cleaned"];
+      const cutOptions = Array.isArray(body.cutOptions)
+        ? sanitizeCutOptions(body.cutOptions)
+        : [];
       const rawImageUrl = String(body.imageUrl || "/images/seer-fish.webp").trim();
       const imageUrl =
         rawImageUrl.startsWith("/") || rawImageUrl.startsWith("https://")
@@ -2406,10 +2424,9 @@ export async function PATCH(request: Request) {
           ? "SEA FISH"
           : targetProd.waterType;
       const baseTag = waterType === "DAM FISH" ? "Dam Fish" : "Sea Fish";
-      const cutOptions =
-        Array.isArray(body.cutOptions) && body.cutOptions.length > 0
-          ? body.cutOptions.map(String)
-          : targetProd.cutOptions;
+      const cutOptions = Array.isArray(body.cutOptions)
+        ? sanitizeCutOptions(body.cutOptions)
+        : targetProd.cutOptions;
 
       const saved = await mutateMarketplace((latest) => ({
         ...latest,
@@ -2491,6 +2508,9 @@ export async function PATCH(request: Request) {
             body.skinOption === "with_skin" ||
             body.skinOption === "not_applicable"
               ? { skinOption: body.skinOption }
+              : {}),
+            ...(typeof body.requireCutSelection === "boolean"
+              ? { requireCutSelection: body.requireCutSelection }
               : {}),
             ...(typeof body.cleanedYieldPct === "number" &&
             body.cleanedYieldPct >= 25 &&

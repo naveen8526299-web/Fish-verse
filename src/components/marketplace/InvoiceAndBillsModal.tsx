@@ -57,7 +57,7 @@ export function formatCustomerToShopWhatsAppUrl(
   const lines = order.items
     .map(
       (i) =>
-        `• ${i.name} [${i.waterType === "DAM FISH" ? "Dam" : "Sea"}] (${i.cutStyle}${
+        `• ${i.name} [${i.waterType === "DAM FISH" ? "Dam" : "Sea"}] (${i.cutStyle || "Standard"}${
           i.cleaningNote ? `, ${i.cleaningNote}` : ""
         }) — ${(i.weightGrams / 1000).toFixed(2)}kg gross → ~${i.estimatedNetGrams}g net = ₹${
           i.lineTotal
@@ -138,7 +138,7 @@ export function buildBillSummaryText(
   const lines = order.items
     .map(
       (i) =>
-        `• ${i.name} (${i.cutStyle}) — ${(i.weightGrams / 1000).toFixed(2)}kg @ ₹${i.ratePerKg}/kg = ₹${i.lineTotal}`
+        `• ${i.name}${i.cutStyle ? ` (${i.cutStyle})` : ""} — ${(i.weightGrams / 1000).toFixed(2)}kg @ ₹${i.ratePerKg}/kg = ₹${i.lineTotal}`
     )
     .join("\n");
   if (lang === "ta") {
@@ -233,7 +233,7 @@ export function printOrDownloadBill(order: MarketplaceOrder, shop?: MarketplaceS
       <tr>
         <td style="padding:10px 8px;border-bottom:1px solid #e2e8f0;">
           <strong>${catMeta.emoji} ${escapeHtml(item.name)}</strong><br/>
-          <span style="font-size:11px;color:#0f766e;">${escapeHtml(catMeta.labelEn)} • ${escapeHtml(item.cutStyle)}${
+          <span style="font-size:11px;color:#0f766e;">${escapeHtml(catMeta.labelEn)}${item.cutStyle ? ` • ${escapeHtml(item.cutStyle)}` : ""}${
         item.cleaningNote ? ` (${escapeHtml(item.cleaningNote)})` : ""
       }</span>
         </td>
@@ -554,7 +554,8 @@ export function InvoiceModal({
                     <td className="py-3 pr-2">
                       <p className="font-bold text-[#0F2942]">{item.name}</p>
                       <p className="text-[11px] text-slate-500">
-                        {item.waterType} • {item.cutStyle}
+                        {item.waterType}
+                        {item.cutStyle ? ` • ${item.cutStyle}` : ""}
                         {item.cleaningNote ? ` (${item.cleaningNote})` : ""}
                       </p>
                     </td>

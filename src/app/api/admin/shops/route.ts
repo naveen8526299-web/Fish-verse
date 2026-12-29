@@ -1,9 +1,68 @@
+import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { ensureAdminSchema, getAdminSql } from "@/lib/admin-db";
 import { requireAdmin, writeAuditLog } from "@/lib/admin-auth";
-import { mutateMarketplace, readMarketplace } from "@/lib/marketplace";
+import { hashPassword, mutateMarketplace, readMarketplace } from "@/lib/marketplace";
 import { hasValidCoords } from "@/lib/marketplace-types";
+import { validateStrongPassword } from "@/lib/security";
 import { computeShopAvailability } from "@/lib/shop-availability";
+
+function generateStrongTempPassword(): string {
+  const upper = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+  const lower = "abcdefghjkmnpqrstuvwxyz";
+  const digits = "23456789";
+  const symbols = "!@#$%&*";
+  const all = upper + lower + digits + symbols;
+  const pick = (pool: string) => pool[crypto.randomInt(0, pool.length)];
+  const chars = [pick(upper), pick(lower), pick(digits), pick(symbols)];
+  for (let i = 0; i < 10; i++) chars.push(pick(all));
+  for (let i = chars.length - 1; i > 0; i--) {
+    const j = crypto.randomInt(0, i + 1);
+    const tmp = chars[i];
+    chars[i] = chars[j];
+    chars[j] = tmp;
+  }
+  return chars.join("");
+}
+
+function enrichShopWithMarketplace(
+  row: Record<string, unknown>,
+  mp: Awaited<ReturnType<typeof readMarketplace>>
+) {
+  const shopId = String(row.id || "");
+  const mpShop = mp.shops.find((s) => s.id === shopId);
+  const owner =
+    mp.owners.find((o) => o.shopId === shopId && (o.role === "OWNER" || !o.role)) ||
+    mp.owners.find((o) => o.shopId === shopId);
+  const productCount = mp.products.filter((p) => p.shopId === shopId).length;
+  const validLoc = hasValidCoords(row.lat, row.lng) || hasValidCoords(mpShop?.lat, mpShop?.lng);
+  const lat = hasValidCoords(row.lat, row.lng)
+    ? Number(row.lat)
+    : hasValidCoords(mpShop?.lat, mpShop?.lng)
+    ? Number(mpShop?.lat)
+    : null;
+  const lng = hasValidCoords(row.lat, row.lng)
+    ? Number(row.lng)
+    : hasValidCoords(mpShop?.lat, mpShop?.lng)
+    ? Number(mpShop?.lng)
+    : null;
+  return {
+    ...row,
+    owner_account_id: owner?.id || null,
+    owner_email: owner?.email || null,
+    owner_password_set: Boolean(owner?.passwordHash),
+    owner_password_updated_at: owner?.passwordUpdatedAt || null,
+    product_count: productCount,
+    has_valid_location: validLoc,
+    maps_url:
+      mpShop?.mapsUrl ||
+      (lat !== null && lng !== null ? `https://www.google.com/maps?q=${lat},${lng}` : null),
+    shop_categories: mpShop?.shopCategories || ["fish"],
+    fssai_number: row.fssai_number || mpShop?.fssaiNumber || "",
+    customer_care_phone: mpShop?.customerCarePhone || row.owner_phone || "",
+    created_at_mp: row.created_at || null,
+  };
+}
 
 async function syncRealShopsIntoOps() {
   const sql = getAdminSql();
@@ -56,11 +115,15 @@ export async function GET(request: Request) {
 
   const url = new URL(request.url);
   const id = url.searchParams.get("id");
+  const mp = await readMarketplace();
 
   if (id) {
     const rows = await sql`SELECT * FROM admin_ops_shops WHERE id = ${id} LIMIT 1`;
     if (rows.length === 0) return NextResponse.json({ error: "Shop not found." }, { status: 404 });
-    return NextResponse.json({ shop: rows[0] });
+    return NextResponse.json(
+      { shop: enrichShopWithMarketplace(rows[0] as Record<string, unknown>, mp) },
+      { headers: { "Cache-Control": "private, no-store" } }
+    );
   }
 
   const search = (url.searchParams.get("search") || "").trim().toLowerCase();
@@ -94,13 +157,21 @@ export async function GET(request: Request) {
       AND (${status} = 'all' OR status = ${status})
       AND (${search} = '' OR LOWER(name) LIKE ${pattern} OR LOWER(area) LIKE ${pattern} OR pincode LIKE ${pattern})
   `;
+  const pendingRows = await sql`
+    SELECT COUNT(*)::int AS pending FROM admin_ops_shops
+    WHERE is_demo = FALSE AND status IN ('pending', 'info_requested')
+  `;
 
-  return NextResponse.json({
-    items: rows,
-    total: Number(countRows[0]?.total || 0),
-    page,
-    limit,
-  });
+  return NextResponse.json(
+    {
+      items: rows.map((r) => enrichShopWithMarketplace(r as Record<string, unknown>, mp)),
+      total: Number(countRows[0]?.total || 0),
+      pendingCount: Number(pendingRows[0]?.pending || 0),
+      page,
+      limit,
+    },
+    { headers: { "Cache-Control": "private, no-store" } }
+  );
 }
 
 export async function POST(request: Request) {
@@ -112,9 +183,11 @@ export async function POST(request: Request) {
 
   const body = (await request.json()) as {
     shopId?: string;
-    action?: "approve" | "reject" | "request_info" | "suspend" | "reactivate" | "add_note" | "pause" | "mark_demo" | "mark_real" | "update_location";
+    action?: "approve" | "reject" | "request_info" | "suspend" | "reactivate" | "add_note" | "pause" | "mark_demo" | "mark_real" | "update_location" | "reset_owner_password";
     reason?: string;
     note?: string;
+    newPassword?: string;
+    generateTemp?: boolean;
     lat?: number;
     lng?: number;
     address?: string;
@@ -136,6 +209,68 @@ export async function POST(request: Request) {
   const prevRows = await sql`SELECT * FROM admin_ops_shops WHERE id = ${shopId} LIMIT 1`;
   const prev = prevRows[0] || null;
   if (!prev) return NextResponse.json({ error: "Shop not found." }, { status: 404 });
+
+  if (action === "reset_owner_password") {
+    const useTemp = Boolean(body.generateTemp);
+    const chosenPassword = useTemp
+      ? generateStrongTempPassword()
+      : String(body.newPassword || "");
+    const pwCheck = validateStrongPassword(chosenPassword);
+    if (!pwCheck.ok) {
+      return NextResponse.json({ error: pwCheck.error }, { status: 400 });
+    }
+    const newHash = hashPassword(chosenPassword);
+    const nowIso = new Date().toISOString();
+    let updatedEmail: string | null = null;
+    await mutateMarketplace((latest) => {
+      const targetIdx = latest.owners.findIndex(
+        (o) => o.shopId === shopId && (o.role === "OWNER" || !o.role)
+      );
+      const fallbackIdx =
+        targetIdx >= 0 ? targetIdx : latest.owners.findIndex((o) => o.shopId === shopId);
+      if (fallbackIdx < 0) return latest;
+      updatedEmail = latest.owners[fallbackIdx].email;
+      return {
+        ...latest,
+        owners: latest.owners.map((o, idx) =>
+          idx === fallbackIdx
+            ? { ...o, passwordHash: newHash, passwordUpdatedAt: nowIso }
+            : o
+        ),
+      };
+    });
+    if (!updatedEmail) {
+      return NextResponse.json(
+        { error: "No shop owner login account found for this shop." },
+        { status: 404 }
+      );
+    }
+    await writeAuditLog({
+      actorUserId: auth.user.id,
+      actorEmail: auth.user.email,
+      actorRole: auth.user.role,
+      action: "shop_owner_password_reset",
+      resource: "shops",
+      entityId: shopId,
+      newValue: {
+        ownerEmail: updatedEmail,
+        mode: useTemp ? "generated_temp" : "admin_set",
+        resetAt: nowIso,
+      },
+      reason: reason || "Super Admin reset shop owner password",
+      ipAddress: auth.ip,
+      userAgent: auth.userAgent,
+    });
+    return NextResponse.json(
+      {
+        ok: true,
+        ownerEmail: updatedEmail,
+        passwordUpdatedAt: nowIso,
+        ...(useTemp ? { tempPassword: chosenPassword } : {}),
+      },
+      { headers: { "Cache-Control": "private, no-store" } }
+    );
+  }
 
   if (action === "update_location") {
     if (!hasValidCoords(body.lat, body.lng)) {
