@@ -9,6 +9,8 @@ import {
   MapPin,
   ChevronDown,
   Search,
+  Tag,
+  FileText,
   Star,
   Clock,
   Navigation,
@@ -32,6 +34,7 @@ import {
   RotateCcw,
   Languages,
   Download,
+  LocateFixed,
   UserCheck,
   LogOut,
   BookOpen,
@@ -72,6 +75,7 @@ import {
   ITEM_CATEGORY_META,
   type ItemCategory,
 } from "@/lib/marketplace-types";
+import { getOneTimeCurrentLocation } from "@/lib/browser-gps";
 import {
   type AppLang,
   CATEGORY_TRANSLATIONS,
@@ -87,11 +91,6 @@ import {
 } from "@/lib/cart-utils";
 import { usePwaInstall } from "@/lib/use-pwa-install";
 import type { MarketplaceCategoryRow, ShopAdRow } from "@/lib/categories-db";
-import {
-  EditorialStorefrontHome,
-  type EditorialCategoryKey,
-} from "./EditorialStorefrontHome";
-import { ChooseCutPanel } from "./ChooseCutPanel";
 import {
   attachGtagConsentListener,
   trackAddToCart,
@@ -154,13 +153,20 @@ const SHOP_FILTERS = [
 ] as const;
 
 const PROMO_GRADIENTS = [
-  "from-[#0F2942] via-[#133B5C] to-[#0F766E]",
-  "from-[#C2410C] via-[#B93809] to-[#9A3412]",
-  "from-[#0F766E] via-[#0D9488] to-[#0F2942]",
-  "from-[#1E3A8A] via-[#0F2942] to-[#C2410C]",
+  "from-[#102B2E] via-[#173D3F] to-[#205651]",
+  "from-[#205651] via-[#194542] to-[#102B2E]",
+  "from-[#4E3D28] via-[#3F3120] to-[#102B2E]",
+  "from-[#163638] via-[#205651] to-[#2B665F]",
 ];
 
 const CLIENT_CACHE_TTL_MS = 20_000;
+const QUICK_AREA_OPTIONS = [
+  { label: "Gandhipuram, Coimbatore", pincode: "641012", lat: 11.01827, lng: 76.96777 },
+  { label: "RS Puram, Coimbatore", pincode: "641002", lat: 11.0082, lng: 76.9496 },
+  { label: "Peelamedu, Coimbatore", pincode: "641004", lat: 11.0289, lng: 77.0029 },
+  { label: "Saibaba Colony, Coimbatore", pincode: "641011", lat: 11.0273, lng: 76.9465 },
+  { label: "Singanallur, Coimbatore", pincode: "641005", lat: 10.9999, lng: 77.0287 },
+];
 
 export function MarketplaceApp({
   initialShopSlug,
@@ -220,9 +226,22 @@ export function MarketplaceApp({
       slot: "Express Delivery",
     };
   });
+  const [locationPrompted, setLocationPrompted] = useState<boolean>(
+    () => Boolean(initialData?.customerPrefs?.locationPrompted)
+  );
   const [locationSortByNearest, setLocationSortByNearest] = useState<boolean>(
     () => Boolean(initialData?.customerPrefs?.areaLabel)
   );
+  const [detectingOpenLoc, setDetectingOpenLoc] = useState(false);
+  const [locationBlockedState, setLocationBlockedState] = useState<
+    "denied" | "unavailable" | null
+  >(null);
+  const [showAreaSearchBox, setShowAreaSearchBox] = useState(false);
+  const [inlineAreaQuery, setInlineAreaQuery] = useState("");
+  const [inlineAreaResults, setInlineAreaResults] = useState<
+    Array<{ fullAddress: string; lat?: number; lng?: number }>
+  >([]);
+  const [inlineSearching, setInlineSearching] = useState(false);
   const [locationModalOpen, setLocationModalOpen] = useState(false);
 
   const [search, setSearch] = useState("");
@@ -245,9 +264,6 @@ export function MarketplaceApp({
   const [cleaningNotes, setCleaningNotes] = useState<Record<string, string>>({});
   const [weightPickerProductId, setWeightPickerProductId] = useState<string | null>(null);
   const [customWeightInput, setCustomWeightInput] = useState<Record<string, string>>({});
-  const [editorialCat, setEditorialCat] = useState<EditorialCategoryKey>("ALL");
-  const [showAllCatch, setShowAllCatch] = useState(false);
-  const [chooseCutProduct, setChooseCutProduct] = useState<MarketplaceProduct | null>(null);
 
   const [cart, setCart] = useState<CartEntry[]>([]);
   const [cartOpen, setCartOpen] = useState(false);
@@ -364,6 +380,97 @@ export function MarketplaceApp({
   }, [lang]);
 
   const t = UI_TEXT[lang];
+
+  const applyAreaSelection = useCallback(
+    (picked: { label: string; lat: number; lng: number; pincode?: string; street?: string }) => {
+      setLocation((prev) => ({
+        ...prev,
+        label: picked.label,
+        area: picked.label,
+        pincode: picked.pincode || prev.pincode,
+        street: picked.street || prev.street,
+        address: picked.street ? `${picked.street}, ${picked.label}` : picked.label,
+        lat: picked.lat,
+        lng: picked.lng,
+        mapsUrl: `https://maps.google.com/?q=${picked.lat.toFixed(6)},${picked.lng.toFixed(6)}`,
+      }));
+      setLocationPrompted(true);
+      setLocationSortByNearest(true);
+      setShowAreaSearchBox(false);
+      setLocationBlockedState(null);
+      void persistCustomerPrefs({
+        locationPrompted: true,
+        areaLabel: picked.label,
+        lat: picked.lat,
+        lng: picked.lng,
+        pincode: picked.pincode,
+      });
+    },
+    [persistCustomerPrefs]
+  );
+
+  const handleRequestOpenLocation = async () => {
+    setLocationPrompted(true);
+    void persistCustomerPrefs({ locationPrompted: true });
+    setDetectingOpenLoc(true);
+    const gps = await getOneTimeCurrentLocation();
+    if (!gps.ok) {
+      setDetectingOpenLoc(false);
+      setLocationBlockedState(gps.code === "denied" ? "denied" : "unavailable");
+      setShowAreaSearchBox(true);
+      toast.info(gps.message);
+      return;
+    }
+    let label = "Current Location";
+    let street = "";
+    let area = "";
+    let pincode = "";
+    try {
+      const rev = await fetch(
+        `/api/maps?action=reverse_geocode&lat=${encodeURIComponent(gps.lat)}&lng=${encodeURIComponent(gps.lng)}`
+      );
+      if (rev.ok) {
+        const d = (await rev.json()) as {
+          result?: { street?: string; area?: string; city?: string; pincode?: string };
+        };
+        if (d.result?.area || d.result?.street) {
+          label =
+            d.result.area ||
+            d.result.street?.split(",")[0]?.trim() ||
+            d.result.city ||
+            "Current Location";
+          area = d.result.area || label;
+          pincode = d.result.pincode || "";
+          street = `${d.result.street || area}${d.result.city ? `, ${d.result.city}` : ""}`;
+        }
+      }
+    } catch {
+      // Keep exact GPS coordinates if reverse geocode fails
+    } finally {
+      setDetectingOpenLoc(false);
+      applyAreaSelection({ label, lat: gps.lat, lng: gps.lng, street, pincode });
+      toast.success(`Live location set: ${label}!`);
+    }
+  };
+
+  const handleInlineAreaSearch = async () => {
+    const q = inlineAreaQuery.trim();
+    if (!q) return;
+    setInlineSearching(true);
+    try {
+      const res = await fetch(`/api/maps?action=autocomplete&q=${encodeURIComponent(q)}`);
+      if (res.ok) {
+        const data = (await res.json()) as {
+          results?: Array<{ fullAddress: string; lat?: number; lng?: number }>;
+        };
+        setInlineAreaResults((data.results || []).filter((r) => typeof r.lat === "number"));
+      }
+    } catch {
+      // Fallback to preset areas below
+    } finally {
+      setInlineSearching(false);
+    }
+  };
 
   const loadData = useCallback(
     async (force = false) => {
@@ -727,195 +834,298 @@ export function MarketplaceApp({
     selectedShopId ? r.shopId === selectedShopId : true
   );
 
-  const handleEditorialAddToBasket = ({
-    product,
-    cutStyle,
-    weightGrams,
-    cleaningNote,
-    estimatedPrice,
-  }: {
-    product: MarketplaceProduct;
-    cutStyle: string;
-    weightGrams: number;
-    cleaningNote?: string;
-    estimatedPrice: number;
-  }) => {
-    const prodShop = shops.find((s) => s.id === product.shopId);
-    if (cart.length > 0 && cart[0].product.shopId !== product.shopId) {
-      toast.info(`Switched basket to ${prodShop?.name || "selected shop"}`);
-      setCart([{ product, cutStyle, cleaningNote, weightGrams }]);
-    } else {
-      setCart((prev) => {
-        const idx = prev.findIndex((c) => c.product.id === product.id && c.cutStyle === cutStyle);
-        if (idx >= 0) {
-          const next = [...prev];
-          next[idx] = { ...next[idx], weightGrams, cleaningNote };
-          return next;
-        }
-        return [...prev, { product, cutStyle, cleaningNote, weightGrams }];
-      });
-    }
-    trackAddToCart({
-      productId: product.id,
-      shopId: product.shopId,
-      name: product.name,
-      category: product.itemCategory || "fish",
-      price: estimatedPrice,
-      weightGrams,
-      shopName: prodShop?.name,
-    });
-    const wtLabel = weightGrams >= 1000 ? `${weightGrams / 1000} kg` : `${weightGrams} g`;
-    toast.success(`Added ${product.name} (${cutStyle}, ${wtLabel})`, {
-      action: {
-        label: lang === "ta" ? "கூடையைப் பார்" : "View basket",
-        onClick: () => setCartOpen(true),
-      },
-    });
-  };
-
   return (
-    <div className="min-h-screen overflow-x-hidden bg-[#F8F7F2] text-[#102B2E] pb-32 md:pb-12 flex flex-col">
-      {/* A. COMPACT EDITORIAL HEADER (Brand, Delivery Area, Search, Language, Basket) */}
+    <div className="min-h-screen overflow-x-hidden bg-[#F8F7F2] text-[#102B2E] pb-36 md:pb-16 flex flex-col">
+      {/* A. STICKY SWIGGY-STYLE TOP HEADER */}
       <header className="sticky top-0 z-40 border-b border-[#DCE3DD] bg-[#F8F7F2]/95 backdrop-blur-md">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 py-3 flex flex-wrap lg:flex-nowrap items-center gap-2.5 sm:gap-4 justify-between">
-          {/* Brand + Compact Delivery Area */}
-          <div className="flex items-center gap-3 min-w-0 shrink-0">
-            <Link
-              href="/"
-              onClick={() => {
-                setSelectedShopId(null);
-                setEditorialCat("ALL");
-                setSearch("");
-              }}
-              className="flex items-center gap-2.5 shrink-0 min-h-[44px]"
-            >
-              <div className="relative h-9 w-9 overflow-hidden rounded-xl bg-[#102B2E] border border-[#DCE3DD]">
+        <div className="mx-auto max-w-7xl px-3 sm:px-6 py-2.5 flex flex-wrap items-center gap-2 sm:gap-3 justify-between">
+          {/* Left: Brand + Location Selector */}
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+            <Link href="/" className="group flex items-center gap-2.5 shrink-0 min-h-[44px]">
+              <div className="relative h-11 w-11 sm:h-12 sm:w-12 overflow-hidden rounded-2xl bg-[#102B2E] ring-1 ring-[#E7EFE9]/35 shadow-[0_6px_18px_rgba(3,22,40,0.25)]">
                 <Image
                   src="/icons/customer-logo.webp"
-                  alt="FissoFish"
-                  width={36}
-                  height={36}
+                  alt="Fisso"
+                  width={48}
+                  height={48}
                   priority
                   className="h-full w-full object-cover"
                 />
               </div>
-              <span className="font-serif text-xl font-semibold tracking-tight text-[#102B2E]">
-                FissoFish
-              </span>
+              <div className="hidden sm:flex flex-col leading-none">
+                <span className="font-display text-base sm:text-lg font-extrabold tracking-tight text-[#102B2E]">
+                  Fisso
+                </span>
+                <span className="mt-0.5 text-[11px] font-bold tracking-wider text-[#205651] uppercase">
+                  Fresh Dam &amp; Sea Fish
+                </span>
+              </div>
             </Link>
 
             <button
               type="button"
               onClick={() => setLocationModalOpen(true)}
-              aria-label={`Change delivery area (currently ${location.label})`}
-              className="flex min-h-[44px] items-center gap-1 rounded-full border border-[#DCE3DD] bg-white px-3 text-xs font-semibold text-[#102B2E] hover:bg-[#E7EFE9] max-w-[155px] sm:max-w-[210px] cursor-pointer"
+              className="flex min-h-[44px] items-center gap-1.5 rounded-full bg-[#F8F7F2] px-3 py-2 text-left ring-1 ring-[#DCE3DD] hover:bg-[#E7EFE9]/70 max-w-[165px] sm:max-w-xs cursor-pointer"
             >
-              <MapPin className="h-3.5 w-3.5 text-[#205651] shrink-0" />
-              <span className="truncate">{location.label}</span>
-              <ChevronDown className="h-3.5 w-3.5 text-[#102B2E]/60 shrink-0" />
+              <MapPin className="h-4 w-4 text-[#205651] shrink-0" />
+              <span className="truncate text-xs font-bold text-[#102B2E]">{location.label}</span>
+              <ChevronDown className="h-3.5 w-3.5 text-slate-500 shrink-0" />
             </button>
           </div>
 
-          {/* Search (fish name, Tamil name, cut, or shop) */}
-          <div className="order-3 w-full lg:order-2 lg:flex-1 lg:max-w-md">
+          {/* Center: Wide Rounded Search Bar */}
+          <div className="order-3 w-full lg:order-2 lg:flex-1 lg:max-w-md lg:min-w-[260px]">
             <div className="relative">
-              <Search className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-[#102B2E]/55" />
+              <Search className="absolute left-3.5 top-3.5 h-4 w-4 text-slate-500" />
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder={
-                  lang === "ta"
-                    ? "மீன், வெட்டு அல்லது கடையைத் தேடுக..."
-                    : "Search fish, cut, or shop..."
-                }
-                aria-label="Search by fish name, cut, or shop"
-                className="w-full min-h-[44px] rounded-full border border-[#DCE3DD] bg-white pl-10 pr-9 py-2 text-sm text-[#102B2E] placeholder:text-[#102B2E]/50 focus:outline-none focus:border-[#205651] focus:ring-2 focus:ring-[#205651]/20"
+                placeholder={t.searchPlaceholder}
+                className="w-full min-h-[44px] rounded-full bg-white pl-10 pr-4 py-2 text-xs sm:text-sm text-[#102B2E] ring-1 ring-[#DCE3DD] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#205651]"
               />
-              {search && (
-                <button
-                  type="button"
-                  onClick={() => setSearch("")}
-                  aria-label="Clear search"
-                  className="absolute right-2.5 top-2 min-h-[28px] min-w-[28px] flex items-center justify-center rounded-full text-[#102B2E]/60 hover:bg-[#E7EFE9] cursor-pointer"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              )}
             </div>
           </div>
 
-          {/* Right: Language Switch, Compact Account, Basket with Item Count */}
-          <div className="order-2 lg:order-3 flex items-center gap-2 shrink-0">
+          {/* Right: Language Switch, Get App, Rewards, Offers % & My Bills */}
+          <div className="order-2 lg:order-3 flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {!isInstalled && (
+              <button
+                type="button"
+                onClick={() => openInstallFor(env.os === "ios" ? "ios" : "android")}
+                aria-label="Download Mobile App for Android and iOS"
+                className="inline-flex min-h-[44px] items-center gap-1 rounded-full bg-[#E7EFE9] px-2.5 sm:px-3 py-2 text-xs font-bold text-[#205651] ring-1 ring-[#DCE3DD] hover:bg-[#d8e5dc] cursor-pointer"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline xl:hidden">App</span>
+                <span className="hidden xl:inline">Get App</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={toggleLanguage}
               aria-label="Switch Tamil or English language"
-              className="inline-flex min-h-[44px] items-center gap-1 rounded-full border border-[#DCE3DD] bg-white px-3 text-xs font-semibold text-[#102B2E] hover:bg-[#E7EFE9] cursor-pointer"
+              className="inline-flex min-h-[44px] items-center gap-1 rounded-full bg-[#E7EFE9]/70 px-2.5 xl:px-3 py-2 text-xs font-bold text-[#102B2E] ring-1 ring-[#DCE3DD] hover:bg-[#DCE6DF] cursor-pointer"
             >
               <Languages className="h-3.5 w-3.5 text-[#205651]" />
               <span>{lang === "en" ? "தமிழ்" : "EN"}</span>
             </button>
             <button
               type="button"
-              onClick={() => setCustomerAccountModalOpen(true)}
-              aria-label={verifiedCustomer?.signedIn ? "Account" : "Sign In"}
-              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-full border border-[#DCE3DD] bg-white px-3 text-xs font-semibold text-[#102B2E] hover:bg-[#E7EFE9] cursor-pointer"
+              onClick={() => setWalletModalOpen(true)}
+              aria-label={`${t.rewards} ₹120`}
+              title={`${t.rewards} ₹120`}
+              className="hidden sm:inline-flex min-h-[44px] items-center gap-1 rounded-full bg-[#E7EFE9] px-2.5 xl:px-3 py-2 text-xs font-bold text-[#102B2E] ring-1 ring-[#DCE3DD] hover:bg-[#d8e5dc] cursor-pointer"
             >
-              <UserCheck className="h-4 w-4 text-[#205651]" />
-              <span className="hidden xl:inline truncate max-w-[80px]">
-                {verifiedCustomer?.signedIn ? verifiedCustomer.name || "Account" : "Sign in"}
+              <Gift className="h-3.5 w-3.5 text-[#205651]" />
+              <span className="hidden xl:inline">{t.rewards} ₹120</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setBulkModalOpen(true)}
+              aria-label={t.bulkOrders}
+              title={t.bulkOrders}
+              className="hidden 2xl:inline-flex min-h-[44px] items-center gap-1 rounded-full bg-[#E7EFE9]/70 px-3 py-2 text-xs font-bold text-[#102B2E] ring-1 ring-[#DCE3DD] hover:bg-[#DCE6DF] cursor-pointer"
+            >
+              <ChefHat className="h-3.5 w-3.5 text-[#205651]" />
+              <span>{t.bulkOrders}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedShopId(null);
+                setShopFilter("Active Offers");
+                document.getElementById("promo-carousel")?.scrollIntoView({ behavior: "smooth" });
+              }}
+              aria-label={t.offers}
+              title={t.offers}
+              className="hidden sm:inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-[#F2EAE0] px-2.5 xl:px-3 py-2 text-xs font-bold text-[#4E3D28] ring-1 ring-[#DFD3C3] hover:bg-[#E9DECF] cursor-pointer"
+            >
+              <Tag className="h-3.5 w-3.5" />
+              <span className="hidden xl:inline">{t.offers}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setCustomerAccountModalOpen(true)}
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-[#E7EFE9]/70 px-3 py-2 text-xs font-bold text-[#102B2E] ring-1 ring-[#DCE3DD] hover:bg-[#DCE6DF] cursor-pointer"
+            >
+              <UserCheck className="h-3.5 w-3.5 text-[#205651]" />
+              <span className="truncate max-w-[92px]">
+                {verifiedCustomer?.signedIn
+                  ? verifiedCustomer.name || "Account"
+                  : "Sign In"}
               </span>
             </button>
             <button
               type="button"
-              onClick={() => setCartOpen(true)}
-              aria-label={`Open basket (${cart.length} items)`}
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-[#205651] px-4 text-xs sm:text-sm font-semibold text-[#F8F7F2] hover:bg-[#18423E] transition cursor-pointer"
+              onClick={() => setBillsOpen(true)}
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-[#102B2E] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#183C3E] cursor-pointer"
             >
-              <ShoppingBag className="h-4 w-4" />
-              <span className="hidden sm:inline">{lang === "ta" ? "கூடை" : "Basket"}</span>
-              <span className="inline-flex min-w-[20px] h-5 items-center justify-center rounded-full bg-[#F8F7F2] px-1.5 text-[11px] font-bold text-[#102B2E]">
-                {cart.length}
-              </span>
+              <FileText className="h-3.5 w-3.5 text-[#E7EFE9]" />
+              <span>{t.myBills}</span>
+              {orders.length > 0 && (
+                <span className="rounded-full bg-[#F2EAE0] px-1.5 text-[10px] text-[#102B2E]">
+                  {orders.length}
+                </span>
+              )}
             </button>
           </div>
         </div>
       </header>
 
-      <main className="flex-1 mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 sm:py-8 space-y-8">
-        {!activeShop ? (
-          <EditorialStorefrontHome
-            lang={lang}
-            search={search}
-            activeCat={editorialCat}
-            onSelectCat={(k) => setEditorialCat(k)}
-            onResetFilters={() => {
-              setEditorialCat("ALL");
-              setSearch("");
-              setShowAllCatch(false);
-            }}
-            showAllCatch={showAllCatch}
-            onToggleShowAllCatch={() => setShowAllCatch((v) => !v)}
-            shops={shops}
-            products={products}
-            offers={offers}
-            reviews={reviews}
-            loading={loading}
-            nowMs={nowMs}
-            onChooseCut={(p) => setChooseCutProduct(p)}
-            onViewShop={(shopId) => openShopWithScrollSave(shopId)}
-            onApplyOffer={(code) => {
-              setSelectedCoupon(code);
-              toast.success(`Offer ${code} saved for your basket.`);
-            }}
-            onWriteReview={() => {
-              if (!selectedShopId && shops[0]) setSelectedShopId(shops[0].id);
-              setReviewModalOpen(true);
-            }}
-          />
-        ) : (
-          <>
-        {/* B. ACTIVE SHOP DETAIL VIEW */}
+      <main className="flex-1 mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 space-y-8">
+        {/* LOCATION PERMISSION BANNER (ASK ONCE, NON-BLOCKING) + INLINE AREA PICKER / BLOCKED HELP */}
+        {(!locationPrompted || showAreaSearchBox || locationBlockedState) && (
+          <section
+            aria-label="Customer Delivery Location Prompt"
+            className="rounded-3xl bg-white p-4 sm:p-5 ring-1 ring-[#DCE3DD] shadow-xs space-y-3"
+          >
+            {!locationPrompted && !locationBlockedState && (
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-start gap-3">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#F2EAE0] text-[#205651] ring-1 ring-[#DFD3C3]">
+                    <LocateFixed className="h-5 w-5" />
+                  </span>
+                  <div className="space-y-0.5">
+                    <p className="font-display text-sm font-extrabold text-[#102B2E]">
+                      Find the nearest fresh fish shops in your area
+                    </p>
+                    <p className="text-xs text-slate-600">
+                      Allow location access once so we can sort shops by distance and show accurate delivery times.
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    disabled={detectingOpenLoc}
+                    onClick={handleRequestOpenLocation}
+                    className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl bg-[#205651] px-4 py-2 text-xs font-extrabold text-white hover:bg-[#18423E] cursor-pointer"
+                  >
+                    <LocateFixed className="h-3.5 w-3.5" />
+                    {detectingOpenLoc ? "Detecting..." : "Allow Location"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLocationPrompted(true);
+                      setShowAreaSearchBox(true);
+                      void persistCustomerPrefs({ locationPrompted: true });
+                    }}
+                    className="min-h-[44px] inline-flex items-center rounded-xl bg-[#E7EFE9]/70 px-3.5 py-2 text-xs font-bold text-[#102B2E] hover:bg-[#DCE6DF] cursor-pointer"
+                  >
+                    Choose your area
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {locationBlockedState && (
+              <div className="rounded-2xl bg-amber-50 border border-amber-300 p-3.5 text-xs text-amber-950 space-y-1.5">
+                <div className="flex items-start justify-between gap-2">
+                  <p className="font-extrabold flex items-center gap-1.5">
+                    <AlertTriangle className="h-4 w-4 text-[#205651] shrink-0" />
+                    {locationBlockedState === "denied"
+                      ? "Location access is blocked in your browser"
+                      : "Location detection is unavailable right now"}
+                  </p>
+                  <button
+                    type="button"
+                    aria-label="Dismiss location notice"
+                    onClick={() => setLocationBlockedState(null)}
+                    className="rounded-full p-1 text-amber-900 hover:bg-amber-200/60 cursor-pointer"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+                <p className="text-[11px]">
+                  You can still browse all shops below by choosing your area — or turn Location back on:
+                </p>
+                <ul className="list-disc list-inside text-[11px] space-y-0.5 text-amber-900">
+                  <li>
+                    <strong>Android Chrome:</strong> Tap the Lock/Tune icon in the address bar →{" "}
+                    <strong>Permissions</strong> → <strong>Location → Allow</strong>.
+                  </li>
+                  <li>
+                    <strong>iPhone Safari:</strong> Open <strong>Settings → Privacy &amp; Security → Location Services → Safari Websites</strong> → select <strong>While Using the App</strong>.
+                  </li>
+                </ul>
+              </div>
+            )}
+
+            {showAreaSearchBox && (
+              <div className="space-y-2.5 pt-1">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-xs font-extrabold text-[#102B2E]">
+                    Choose your area
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setShowAreaSearchBox(false)}
+                    className="text-xs font-semibold text-slate-600 hover:text-[#102B2E] cursor-pointer"
+                  >
+                    Hide
+                  </button>
+                </div>
+                <div className="flex gap-2">
+                  <div className="relative flex-1">
+                    <Search className="absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
+                    <input
+                      value={inlineAreaQuery}
+                      onChange={(e) => setInlineAreaQuery(e.target.value)}
+                      onKeyDown={(e) => e.key === "Enter" && handleInlineAreaSearch()}
+                      placeholder="Search area or pincode (e.g. Gandhipuram, RS Puram, 641012)..."
+                      className="w-full min-h-[44px] rounded-xl bg-[#F8F7F2] pl-10 pr-3 py-2 text-xs text-[#102B2E] ring-1 ring-[#DCE3DD] focus:outline-none focus:ring-2 focus:ring-[#205651]"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleInlineAreaSearch}
+                    disabled={inlineSearching}
+                    className="min-h-[44px] rounded-xl bg-[#102B2E] px-4 py-2 text-xs font-bold text-white cursor-pointer"
+                  >
+                    {inlineSearching ? "..." : "Find"}
+                  </button>
+                </div>
+                {inlineAreaResults.length > 0 && (
+                  <div className="rounded-xl bg-[#F8F7F2] p-2 ring-1 ring-[#DCE3DD] space-y-1">
+                    {inlineAreaResults.slice(0, 5).map((r, i) => (
+                      <button
+                        key={`${r.fullAddress}-${i}`}
+                        type="button"
+                        onClick={() => {
+                          applyAreaSelection({
+                            label: r.fullAddress.split(",")[0]?.trim() || r.fullAddress,
+                            lat: r.lat!,
+                            lng: r.lng!,
+                            street: r.fullAddress,
+                          });
+                          setInlineAreaResults([]);
+                        }}
+                        className="w-full text-left rounded-lg px-3 py-2 text-xs text-[#102B2E] hover:bg-white cursor-pointer"
+                      >
+                        {r.fullAddress}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <div className="flex flex-wrap gap-1.5">
+                  {QUICK_AREA_OPTIONS.map((areaItem) => (
+                    <button
+                      key={areaItem.label}
+                      type="button"
+                      onClick={() => applyAreaSelection(areaItem)}
+                      className="min-h-[44px] rounded-full bg-[#E7EFE9]/70 px-3 py-1.5 text-[11px] font-bold text-[#102B2E] hover:bg-[#F2EAE0] hover:text-[#205651] cursor-pointer"
+                    >
+                      {areaItem.label} ({areaItem.pincode})
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* B. TOP PROMOTIONAL OFFER CAROUSEL TILES */}
         {activeShop?.rushModeUntil &&
           new Date(activeShop.rushModeUntil).getTime() > nowMs && (
             <div className="rounded-2xl bg-amber-50 border border-amber-300 px-4 py-3 flex items-center justify-between gap-3 text-xs text-amber-900">
@@ -928,10 +1138,10 @@ export function MarketplaceApp({
         {!selectedShopId && (
           <section id="promo-carousel" aria-label="Promotional Offers" className="space-y-3">
             <div className="flex items-center justify-between">
-              <h1 className="font-display text-lg sm:text-xl font-extrabold text-[#0F2942]">
+              <h1 className="font-display text-lg sm:text-xl font-extrabold text-[#102B2E]">
                 Fresh Morning Catch &amp; Early-Bird Offers
               </h1>
-              <span className="text-xs font-semibold text-[#15803D]">
+              <span className="text-xs font-semibold text-[#205651]">
                 {location.slot} • {location.label}
               </span>
             </div>
@@ -977,23 +1187,23 @@ export function MarketplaceApp({
         {/* C. "WHAT'S YOUR CATCH TODAY?" VISUAL CATEGORY TILES */}
         <section id="categories" aria-label="Catch Categories" className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="font-display text-lg sm:text-xl font-extrabold text-[#0F2942]">
+            <h2 className="font-display text-lg sm:text-xl font-extrabold text-[#102B2E]">
               {t.categoriesHeading}
             </h2>
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => setFishGuideOpen(true)}
-                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-full bg-cyan-50 px-3.5 text-xs font-extrabold text-[#0F2942] ring-1 ring-cyan-200 hover:bg-cyan-100 cursor-pointer"
+                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-full bg-[#E7EFE9] px-3.5 text-xs font-extrabold text-[#102B2E] ring-1 ring-[#DCE3DD] hover:bg-[#d8e5dc] cursor-pointer"
               >
-                <BookOpen className="h-4 w-4 text-[#0F766E]" />
+                <BookOpen className="h-4 w-4 text-[#205651]" />
                 {lang === "ta" ? "மீன் விவரம்" : "Fish Guide"}
               </button>
               {activeCategory !== "All" && (
                 <button
                   type="button"
                   onClick={() => setActiveCategory("All")}
-                  className="min-h-[44px] px-2 text-xs font-bold text-[#C2410C] hover:underline cursor-pointer"
+                  className="min-h-[44px] px-2 text-xs font-bold text-[#205651] hover:underline cursor-pointer"
                 >
                   {t.clearFilter} ({activeCategory})
                 </button>
@@ -1023,8 +1233,8 @@ export function MarketplaceApp({
                   onClick={() => setStoreCategory(cat)}
                   className={`shrink-0 inline-flex min-h-[48px] items-center gap-1.5 rounded-2xl px-4 text-sm font-extrabold cursor-pointer transition ${
                     selected
-                      ? "bg-[#0F2942] text-white shadow-sm"
-                      : "bg-white text-[#0F2942] ring-1 ring-slate-300 hover:bg-slate-50"
+                      ? "bg-[#102B2E] text-white shadow-sm"
+                      : "bg-white text-[#102B2E] ring-1 ring-[#CBD5CD] hover:bg-[#F8F7F2]"
                   }`}
                 >
                   {cat === "all" ? (
@@ -1060,8 +1270,8 @@ export function MarketplaceApp({
                   <div
                     className={`relative h-20 w-20 sm:h-24 sm:w-24 overflow-hidden rounded-3xl ring-2 transition-all ${
                       selected
-                        ? "ring-[#FC8019] scale-105 shadow-md"
-                        : "ring-slate-200 group-hover:ring-[#FC8019]/60"
+                        ? "ring-[#205651] scale-105 shadow-md"
+                        : "ring-[#DCE3DD] group-hover:ring-[#205651]/60"
                     }`}
                   >
                     <Image
@@ -1076,7 +1286,7 @@ export function MarketplaceApp({
                   <div className="text-center leading-tight">
                     <p
                       className={`text-xs font-bold ${
-                        selected ? "text-[#C2410C]" : "text-[#0F2942]"
+                        selected ? "text-[#205651]" : "text-[#102B2E]"
                       }`}
                     >
                       {displayLabel}
@@ -1093,24 +1303,24 @@ export function MarketplaceApp({
         {!selectedShopId && orders.length > 0 && (
           <section aria-label="Order Again and Bulk Catering" className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="font-display text-base sm:text-lg font-extrabold text-[#0F2942] flex items-center gap-1.5">
-                <RotateCcw className="h-4 w-4 text-[#FC8019]" />
+              <h2 className="font-display text-base sm:text-lg font-extrabold text-[#102B2E] flex items-center gap-1.5">
+                <RotateCcw className="h-4 w-4 text-[#205651]" />
                 {t.orderAgainHeading}
               </h2>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => setWalletModalOpen(true)}
-                  className="sm:hidden inline-flex min-h-[44px] items-center gap-1 rounded-full bg-emerald-50 px-3 py-1.5 text-[11px] font-bold text-emerald-800 ring-1 ring-emerald-200 cursor-pointer"
+                  className="sm:hidden inline-flex min-h-[44px] items-center gap-1 rounded-full bg-[#E7EFE9] px-3 py-1.5 text-[11px] font-bold text-[#102B2E] ring-1 ring-[#DCE3DD] cursor-pointer"
                 >
                   <Gift className="h-3 w-3" /> FISH-9840
                 </button>
                 <button
                   type="button"
                   onClick={() => setBulkModalOpen(true)}
-                  className="inline-flex min-h-[44px] items-center gap-1 rounded-full bg-white px-3.5 py-2 text-[11px] font-bold text-[#0F2942] ring-1 ring-slate-200 hover:bg-slate-50 cursor-pointer"
+                  className="inline-flex min-h-[44px] items-center gap-1 rounded-full bg-white px-3.5 py-2 text-[11px] font-bold text-[#102B2E] ring-1 ring-[#DCE3DD] hover:bg-[#F8F7F2] cursor-pointer"
                 >
-                  <ChefHat className="h-3.5 w-3.5 text-[#FC8019]" />
+                  <ChefHat className="h-3.5 w-3.5 text-[#205651]" />
                   {lang === "ta" ? "விருந்து / ஹோட்டல் (5kg+)" : "Hotel / Event Catering (5kg+)"}
                 </button>
               </div>
@@ -1126,13 +1336,13 @@ export function MarketplaceApp({
                 return (
                   <div
                     key={ord.id}
-                    className="min-w-[235px] shrink-0 rounded-2xl bg-white p-3.5 ring-1 ring-slate-200/80 shadow-xs flex items-center justify-between gap-3"
+                    className="min-w-[235px] shrink-0 rounded-2xl bg-white p-3.5 ring-1 ring-[#DCE3DD] shadow-xs flex items-center justify-between gap-3"
                   >
                     <div className="min-w-0">
-                      <p className="text-[10px] font-bold uppercase text-teal-700 truncate">
+                      <p className="text-[10px] font-bold uppercase text-[#205651] truncate">
                         {ord.shopName}
                       </p>
-                      <p className="text-xs font-extrabold text-[#0F2942] truncate">
+                      <p className="text-xs font-extrabold text-[#102B2E] truncate">
                         {matchingProduct.name}
                       </p>
                       <p className="text-[10px] text-slate-500">
@@ -1148,7 +1358,7 @@ export function MarketplaceApp({
                         }));
                         addOrSetCartItem(matchingProduct, firstLine.weightGrams);
                       }}
-                      className="shrink-0 min-h-[44px] rounded-xl bg-[#C2410C] px-3.5 py-2 text-[11px] font-extrabold text-white hover:bg-[#9A3412] cursor-pointer"
+                      className="shrink-0 min-h-[44px] rounded-xl bg-[#205651] px-3.5 py-2 text-[11px] font-extrabold text-white hover:bg-[#18423E] cursor-pointer"
                     >
                       {t.reorder}
                     </button>
@@ -1163,7 +1373,7 @@ export function MarketplaceApp({
         {!activeShop && (
           <section id="shops-grid" className="space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#0F2942]">
+              <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#102B2E]">
                 {t.shopsHeading}
               </h2>
               <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
@@ -1174,8 +1384,8 @@ export function MarketplaceApp({
                     onClick={() => setShopFilter(chip)}
                     className={`shrink-0 min-h-[44px] rounded-full px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer ${
                       shopFilter === chip
-                        ? "bg-[#0F2942] text-white"
-                        : "bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50"
+                        ? "bg-[#102B2E] text-white"
+                        : "bg-white text-slate-700 ring-1 ring-[#DCE3DD] hover:bg-[#F8F7F2]"
                     }`}
                   >
                     {chip}
@@ -1189,20 +1399,20 @@ export function MarketplaceApp({
                 {[1, 2, 3, 4].map((n) => (
                   <div
                     key={n}
-                    className="rounded-3xl bg-white ring-1 ring-slate-200 overflow-hidden animate-pulse"
+                    className="rounded-3xl bg-white ring-1 ring-[#DCE3DD] overflow-hidden animate-pulse"
                   >
                     <div className="h-44 bg-slate-200" />
                     <div className="p-4 space-y-2.5">
                       <div className="h-4 w-3/4 rounded bg-slate-200" />
-                      <div className="h-3 w-1/2 rounded bg-slate-100" />
-                      <div className="h-3 w-5/6 rounded bg-slate-100" />
+                      <div className="h-3 w-1/2 rounded bg-[#E7EFE9]/70" />
+                      <div className="h-3 w-5/6 rounded bg-[#E7EFE9]/70" />
                     </div>
                   </div>
                 ))}
               </div>
             ) : filteredShops.length === 0 ? (
-              <div className="rounded-3xl bg-white p-8 text-center ring-1 ring-slate-200 space-y-3">
-                <p className="font-display text-base font-extrabold text-[#0F2942]">
+              <div className="rounded-3xl bg-white p-8 text-center ring-1 ring-[#DCE3DD] space-y-3">
+                <p className="font-display text-base font-extrabold text-[#102B2E]">
                   {t.noShopsYet.replace("{area}", location.label)}
                 </p>
                 <p className="text-xs text-slate-500">
@@ -1226,7 +1436,7 @@ export function MarketplaceApp({
                       setActiveCategory("All");
                       setSearch("");
                     }}
-                    className="inline-flex min-h-[44px] items-center rounded-xl bg-[#0F2942] px-4 py-2 text-xs font-extrabold text-white cursor-pointer"
+                    className="inline-flex min-h-[44px] items-center rounded-xl bg-[#102B2E] px-4 py-2 text-xs font-extrabold text-white cursor-pointer"
                   >
                     Change Location to Gandhipuram
                   </button>
@@ -1237,7 +1447,7 @@ export function MarketplaceApp({
                       setActiveCategory("All");
                       setSearch("");
                     }}
-                    className="inline-flex min-h-[44px] items-center rounded-xl bg-[#C2410C] px-4 py-2 text-xs font-extrabold text-white cursor-pointer"
+                    className="inline-flex min-h-[44px] items-center rounded-xl bg-[#205651] px-4 py-2 text-xs font-extrabold text-white cursor-pointer"
                   >
                     {t.resetFilters}
                   </button>
@@ -1254,7 +1464,7 @@ export function MarketplaceApp({
                     <div
                       key={shop.id}
                       className={`group overflow-hidden rounded-3xl bg-white ring-1 shadow-sm hover:shadow-xl transition-all flex flex-col justify-between ${
-                        isShopClosed ? "ring-rose-200/80" : "ring-slate-200/90"
+                        isShopClosed ? "ring-rose-200/80" : "ring-[#DCE3DD]"
                       }`}
                     >
                       <div
@@ -1274,7 +1484,7 @@ export function MarketplaceApp({
                               isShopClosed ? "grayscale opacity-65" : ""
                             }`}
                           />
-                          <div className={`absolute inset-0 ${isShopClosed ? "bg-[#031628]/55" : "bg-gradient-to-t from-[#0F2942]/90 via-transparent to-transparent"}`} />
+                          <div className={`absolute inset-0 ${isShopClosed ? "bg-[#102B2E]/55" : "bg-gradient-to-t from-[#0F2942]/90 via-transparent to-transparent"}`} />
                           {isShopClosed && (
                             <div className="absolute inset-0 flex flex-col items-center justify-center p-3 text-center gap-1.5">
                               <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-600 px-3.5 py-1 text-xs font-extrabold tracking-wide text-white shadow-lg">
@@ -1287,7 +1497,7 @@ export function MarketplaceApp({
                                   ? "CLOSED NOW · PRE-BOOK TOMORROW"
                                   : "CLOSED"}
                               </span>
-                              <span className="rounded-full bg-[#031628]/90 px-3 py-0.5 text-[11px] font-bold text-white shadow">
+                              <span className="rounded-full bg-[#102B2E]/90 px-3 py-0.5 text-[11px] font-bold text-white shadow">
                                 {isShopExpired
                                   ? lang === "ta"
                                     ? "ஆர்டர்கள் நிறுத்தப்பட்டுள்ளன"
@@ -1302,7 +1512,7 @@ export function MarketplaceApp({
                             </div>
                           )}
                           {shopOffer && !isShopClosed && (
-                            <span className="absolute bottom-3 left-3 rounded-lg bg-[#C2410C] px-2.5 py-1 text-[11px] font-extrabold text-white shadow">
+                            <span className="absolute bottom-3 left-3 rounded-lg bg-[#F2EAE0] px-2.5 py-1 text-[11px] font-extrabold text-[#4E3D28] shadow">
                               {shopOffer.title}
                             </span>
                           )}
@@ -1313,16 +1523,16 @@ export function MarketplaceApp({
                               </span>
                             )}
                             {shop.isVerified && (
-                              <span className="inline-flex items-center gap-0.5 rounded-full bg-[#15803D] px-2.5 py-0.5 text-[10px] font-bold text-white">
+                              <span className="inline-flex items-center gap-0.5 rounded-full bg-[#205651] px-2.5 py-0.5 text-[10px] font-bold text-white">
                                 <CheckCircle2 className="h-3 w-3" /> {t.verifiedBadge}
                               </span>
                             )}
                             {shop.halalCertified && (
-                              <span className="rounded-full bg-emerald-950/90 px-2.5 py-0.5 text-[10px] font-extrabold text-emerald-300">
+                              <span className="rounded-full bg-emerald-950/90 px-2.5 py-0.5 text-[10px] font-extrabold text-[#E7EFE9]">
                                 HALAL ✓
                               </span>
                             )}
-                            <span className="rounded-full bg-white/95 px-2.5 py-0.5 text-[10px] font-extrabold text-[#0F2942]">
+                            <span className="rounded-full bg-[#F8F7F2]/95 px-2.5 py-0.5 text-[10px] font-extrabold text-[#102B2E]">
                               {getShopCategoriesList(shop)
                                 .map((c) => ITEM_CATEGORY_META[c].emoji)
                                 .join(" ")}
@@ -1330,21 +1540,21 @@ export function MarketplaceApp({
                           </div>
                           {!isShopClosed && (
                             <span
-                              className={`absolute top-3 right-3 inline-flex items-center gap-1 rounded-full bg-white/95 px-2.5 py-0.5 text-[10px] font-bold shadow ${
+                              className={`absolute top-3 right-3 inline-flex items-center gap-1 rounded-full bg-[#F8F7F2]/95 px-2.5 py-0.5 text-[10px] font-bold shadow ${
                                 !canDeliver
-                                  ? "text-[#0F2942]"
+                                  ? "text-[#102B2E]"
                                   : outOfZone
                                   ? "text-rose-700"
-                                  : "text-[#15803D]"
+                                  : "text-[#205651]"
                               }`}
                             >
                               <span
                                 className={`h-1.5 w-1.5 rounded-full ${
                                   !canDeliver
-                                    ? "bg-[#C2410C]"
+                                    ? "bg-[#205651]"
                                     : outOfZone
                                     ? "bg-rose-700"
-                                    : "bg-[#15803D]"
+                                    : "bg-[#205651]"
                                 }`}
                               />
                               {!canDeliver ? t.pickupOnly : outOfZone ? "Outside Zone" : t.openNow}
@@ -1354,14 +1564,14 @@ export function MarketplaceApp({
 
                         <div className="p-4 space-y-2">
                           <div className="flex items-start justify-between gap-2">
-                            <h3 className="font-display text-base font-extrabold text-[#0F2942] group-hover:text-[#C2410C] transition-colors">
+                            <h3 className="font-display text-base font-extrabold text-[#102B2E] group-hover:text-[#205651] transition-colors">
                               {shop.name}
                             </h3>
-                            <span className="inline-flex items-center gap-0.5 rounded-lg bg-[#15803D] px-1.5 py-0.5 text-[11px] font-bold text-white shrink-0">
+                            <span className="inline-flex items-center gap-0.5 rounded-lg bg-[#205651] px-1.5 py-0.5 text-[11px] font-bold text-white shrink-0">
                               <Star className="h-3 w-3 fill-white" /> {shop.rating}
                             </span>
                           </div>
-                          <p className="text-xs font-semibold text-[#0F2942]/80 flex items-center gap-1.5">
+                          <p className="text-xs font-semibold text-[#102B2E]/80 flex items-center gap-1.5">
                             {canDeliver ? (
                               <>
                                 {outOfZone && <AlertTriangle className="h-3.5 w-3.5 text-rose-600" />}
@@ -1372,7 +1582,7 @@ export function MarketplaceApp({
                                 </span>
                               </>
                             ) : (
-                              <span className="text-[#C2410C] font-bold">
+                              <span className="text-[#205651] font-bold">
                                 {coordsAvailable
                                   ? `${t.pickupOnly} • ${distanceKm} km`
                                   : `${t.pickupOnly} • ${shop.area || shop.city || shop.address}`}
@@ -1383,20 +1593,20 @@ export function MarketplaceApp({
                         </div>
                       </div>
 
-                      <div className="px-4 pb-4 pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
+                      <div className="px-4 pb-4 pt-2 border-t border-[#E7EFE9] flex items-center justify-between gap-2">
                         <button
                           type="button"
                           onClick={() => setSelectedShopId(shop.id)}
-                          className="min-h-[44px] px-2 text-xs font-bold text-[#C2410C] hover:underline cursor-pointer"
+                          className="min-h-[44px] px-2 text-xs font-bold text-[#205651] hover:underline cursor-pointer"
                         >
                           Browse Menu →
                         </button>
                         <button
                           type="button"
                           onClick={() => setDirectionsShop(shop)}
-                          className="inline-flex min-h-[44px] items-center gap-1 rounded-full bg-slate-100 px-3 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-200 cursor-pointer"
+                          className="inline-flex min-h-[44px] items-center gap-1 rounded-full bg-[#E7EFE9]/70 px-3 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-[#DCE6DF] cursor-pointer"
                         >
-                          <Navigation className="h-3 w-3 text-[#FC8019]" /> Directions
+                          <Navigation className="h-3 w-3 text-[#205651]" /> Directions
                         </button>
                       </div>
                     </div>
@@ -1408,7 +1618,7 @@ export function MarketplaceApp({
             {loadingMoreShops && (
               <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4 pt-2">
                 {[1, 2, 3, 4].map((n) => (
-                  <div key={n} className="h-64 rounded-3xl bg-white ring-1 ring-slate-200 animate-pulse" />
+                  <div key={n} className="h-64 rounded-3xl bg-white ring-1 ring-[#DCE3DD] animate-pulse" />
                 ))}
               </div>
             )}
@@ -1419,7 +1629,7 @@ export function MarketplaceApp({
                   type="button"
                   disabled={loadingMoreShops}
                   onClick={loadMoreShops}
-                  className="min-h-[44px] rounded-2xl bg-white px-5 py-2.5 text-xs font-extrabold text-[#0F2942] ring-1 ring-slate-200 hover:bg-slate-50 cursor-pointer"
+                  className="min-h-[44px] rounded-2xl bg-white px-5 py-2.5 text-xs font-extrabold text-[#102B2E] ring-1 ring-[#DCE3DD] hover:bg-[#F8F7F2] cursor-pointer"
                 >
                   {loadingMoreShops
                     ? "Loading next 20 shops..."
@@ -1454,7 +1664,7 @@ export function MarketplaceApp({
                       </span>
                     </div>
                   )}
-                  <div className="rounded-3xl bg-white p-5 sm:p-6 ring-1 ring-slate-200 shadow-sm space-y-4">
+                  <div className="rounded-3xl bg-white p-5 sm:p-6 ring-1 ring-[#DCE3DD] shadow-sm space-y-4">
               <div className="-mx-5 -mt-5 sm:-mx-6 sm:-mt-6 overflow-hidden rounded-t-3xl">
                 <AppBackBar
                   title={activeShop.name}
@@ -1468,9 +1678,9 @@ export function MarketplaceApp({
                     <button
                       type="button"
                       onClick={() => setDirectionsShop(activeShop)}
-                      className="inline-flex min-h-[42px] items-center gap-1 rounded-xl bg-slate-100 px-3 text-xs font-bold text-[#0F2942] cursor-pointer whitespace-nowrap"
+                      className="inline-flex min-h-[42px] items-center gap-1 rounded-xl bg-[#E7EFE9]/70 px-3 text-xs font-bold text-[#102B2E] cursor-pointer whitespace-nowrap"
                     >
-                      <Navigation className="h-3.5 w-3.5 text-[#FC8019]" /> Maps
+                      <Navigation className="h-3.5 w-3.5 text-[#205651]" /> Maps
                     </button>
                   }
                 />
@@ -1479,15 +1689,15 @@ export function MarketplaceApp({
                 <button
                   type="button"
                   onClick={() => setReviewModalOpen(true)}
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-emerald-50 px-3.5 py-2 text-xs font-bold text-[#15803D] ring-1 ring-[#15803D]/25 cursor-pointer"
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-[#E7EFE9] px-3.5 py-2 text-xs font-bold text-[#205651] ring-1 ring-[#15803D]/25 cursor-pointer"
                 >
                   <MessageSquarePlus className="h-3.5 w-3.5" /> Write a Review
                 </button>
               </div>
 
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-t border-slate-100 pt-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-t border-[#E7EFE9] pt-4">
                 <div>
-                  <h2 className="font-display text-2xl font-extrabold text-[#0F2942]">
+                  <h2 className="font-display text-2xl font-extrabold text-[#102B2E]">
                     {activeShop.name}
                   </h2>
                   <p className="text-xs text-slate-600 mt-0.5">{activeShop.tagline}</p>
@@ -1495,14 +1705,14 @@ export function MarketplaceApp({
                     {activeShop.address} • {activeShop.hours}
                   </p>
                   <div className="flex flex-wrap items-center gap-2 mt-2">
-                    <span className="text-[11px] font-bold text-[#031628]">
+                    <span className="text-[11px] font-bold text-[#102B2E]">
                       {lang === "ta" ? "கடை ஆர்டர் உதவி:" : "Shop Order Support:"}{" "}
                       {formatIndianPhone(activeShop.customerCarePhone || activeShop.phone)}
                       {activeShop.customerCareHours ? ` (${activeShop.customerCareHours})` : ""}
                     </span>
                     <a
                       href={buildTelHref(activeShop.customerCarePhone || activeShop.phone)}
-                      className="inline-flex min-h-[44px] items-center gap-1 rounded-full bg-[#031628] px-3 text-[11px] font-bold text-white"
+                      className="inline-flex min-h-[44px] items-center gap-1 rounded-full bg-[#102B2E] px-3 text-[11px] font-bold text-white"
                     >
                       <Phone className="h-3 w-3" /> Call
                     </a>
@@ -1519,8 +1729,8 @@ export function MarketplaceApp({
                     </a>
                   </div>
                 </div>
-                <div className="rounded-2xl bg-[#F8FAFC] px-4 py-3 ring-1 ring-slate-200 self-start sm:self-center text-left sm:text-right shrink-0">
-                  <span className="inline-flex items-center gap-1 rounded-lg bg-[#15803D] px-2 py-0.5 text-xs font-bold text-white">
+                <div className="rounded-2xl bg-[#F8F7F2] px-4 py-3 ring-1 ring-[#DCE3DD] self-start sm:self-center text-left sm:text-right shrink-0">
+                  <span className="inline-flex items-center gap-1 rounded-lg bg-[#205651] px-2 py-0.5 text-xs font-bold text-white">
                     <Star className="h-3.5 w-3.5 fill-white" /> {activeShop.rating}
                   </span>
                   <p className="text-[11px] text-slate-600 mt-1">
@@ -1537,7 +1747,7 @@ export function MarketplaceApp({
           ) : (
             <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
               <div>
-                <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#0F2942]">
+                <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#102B2E]">
                   {t.menuHeading}
                 </h2>
                 <p className="text-xs text-slate-500">
@@ -1562,8 +1772,8 @@ export function MarketplaceApp({
                 onClick={() => setWaterTab(tItem.id)}
                 className={`min-h-[44px] rounded-full px-4 py-2 text-xs font-bold transition-colors cursor-pointer ${
                   waterTab === tItem.id
-                    ? "bg-[#C2410C] text-white shadow-sm"
-                    : "bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50"
+                    ? "bg-[#205651] text-white shadow-sm"
+                    : "bg-white text-slate-700 ring-1 ring-[#DCE3DD] hover:bg-[#F8F7F2]"
                 }`}
               >
                 {tItem.label}
@@ -1577,21 +1787,21 @@ export function MarketplaceApp({
               {[1, 2, 3, 4].map((n) => (
                 <div
                   key={n}
-                  className="rounded-3xl bg-white p-5 ring-1 ring-slate-200 animate-pulse flex justify-between gap-4"
+                  className="rounded-3xl bg-white p-5 ring-1 ring-[#DCE3DD] animate-pulse flex justify-between gap-4"
                 >
                   <div className="flex-1 space-y-2.5">
                     <div className="h-4 w-24 rounded bg-slate-200" />
                     <div className="h-5 w-48 rounded bg-slate-200" />
-                    <div className="h-3 w-full rounded bg-slate-100" />
-                    <div className="h-8 w-36 rounded bg-slate-100" />
+                    <div className="h-3 w-full rounded bg-[#E7EFE9]/70" />
+                    <div className="h-8 w-36 rounded bg-[#E7EFE9]/70" />
                   </div>
                   <div className="h-32 w-32 rounded-2xl bg-slate-200 shrink-0" />
                 </div>
               ))}
             </div>
           ) : visibleProducts.length === 0 ? (
-            <div className="rounded-3xl bg-white p-8 text-center ring-1 ring-slate-200 space-y-3">
-              <p className="font-display text-base font-extrabold text-[#0F2942]">
+            <div className="rounded-3xl bg-white p-8 text-center ring-1 ring-[#DCE3DD] space-y-3">
+              <p className="font-display text-base font-extrabold text-[#102B2E]">
                 {t.noProductsYet.replace("{area}", location.label)}
               </p>
               <button
@@ -1601,7 +1811,7 @@ export function MarketplaceApp({
                   setActiveCategory("All");
                   setSearch("");
                 }}
-                className="inline-flex min-h-[44px] items-center rounded-xl bg-[#C2410C] px-4 py-2 text-xs font-extrabold text-white cursor-pointer"
+                className="inline-flex min-h-[44px] items-center rounded-xl bg-[#205651] px-4 py-2 text-xs font-extrabold text-white cursor-pointer"
               >
                 {t.resetFilters}
               </button>
@@ -1619,7 +1829,7 @@ export function MarketplaceApp({
                 return (
                   <div
                     key={product.id}
-                    className="rounded-3xl bg-white p-4 sm:p-5 ring-1 ring-slate-200/90 shadow-xs hover:shadow-md transition-shadow flex justify-between gap-4"
+                    className="rounded-3xl bg-white p-4 sm:p-5 ring-1 ring-[#DCE3DD] shadow-xs hover:shadow-md transition-shadow flex justify-between gap-4"
                   >
                     {/* Left Info Column */}
                     <div className="flex-1 min-w-0 space-y-2">
@@ -1627,25 +1837,25 @@ export function MarketplaceApp({
                         <span
                           className={`rounded-md px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider ${
                             product.waterType === "DAM FISH"
-                              ? "bg-teal-50 text-teal-700 ring-1 ring-teal-200"
-                              : "bg-[#0F2942] text-white"
+                              ? "bg-[#E7EFE9] text-[#205651] ring-1 ring-[#DCE3DD]"
+                              : "bg-[#102B2E] text-white"
                           }`}
                         >
                           {product.waterType}
                         </span>
                         {product.isSample && (
-                          <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600 ring-1 ring-slate-200">
+                          <span className="rounded-md bg-[#E7EFE9]/70 px-2 py-0.5 text-[10px] font-bold text-slate-600 ring-1 ring-[#DCE3DD]">
                             {t.sampleBadge}
                           </span>
                         )}
                         {product.caughtToday && product.inStock && (
-                          <span className="rounded-md bg-emerald-50 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-[#15803D] ring-1 ring-emerald-200">
+                          <span className="rounded-md bg-[#E7EFE9] px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-[#205651] ring-1 ring-[#DCE3DD]">
                             CAUGHT TODAY
                           </span>
                         )}
                         {product.inStock && product.stockGrams > 0 && product.stockGrams <= 4000 && (
                           <span className="inline-flex items-center gap-0.5 rounded-md bg-amber-50 px-2 py-0.5 text-[10px] font-extrabold text-amber-800 ring-1 ring-amber-200">
-                            <Flame className="h-2.5 w-2.5 text-[#FC8019]" />
+                            <Flame className="h-2.5 w-2.5 text-[#205651]" />
                             Only {(product.stockGrams / 1000).toFixed(1)}kg left today!
                           </span>
                         )}
@@ -1657,14 +1867,14 @@ export function MarketplaceApp({
                       </div>
 
                     {/* Licious / FreshToHome Trust & Catch Origin Strip */}
-                    <p className="inline-flex items-center gap-1 text-[10px] font-semibold text-teal-700 bg-teal-50/60 px-2 py-0.5 rounded-md">
+                    <p className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#205651] bg-[#E7EFE9]/75 px-2 py-0.5 rounded-md">
                       <ShieldCheck className="h-3 w-3 shrink-0" />
                       {product.caughtTimeNote || "5:30 AM Catch • 0–4°C Ice-Packed • Zero Chemicals"}
                       {product.catchOrigin ? ` • ${product.catchOrigin}` : ""}
                     </p>
 
                     <div>
-                      <h3 className="font-display text-base sm:text-lg font-extrabold text-[#0F2942]">
+                      <h3 className="font-display text-base sm:text-lg font-extrabold text-[#102B2E]">
                         {product.name}
                       </h3>
                       <p className="text-xs font-medium text-slate-500">
@@ -1678,11 +1888,11 @@ export function MarketplaceApp({
                       return (
                         <div className="space-y-1.5">
                           <div className="flex flex-wrap items-center gap-2 text-xs">
-                            <span className="inline-flex items-center gap-0.5 font-bold text-[#15803D]">
-                              <Star className="h-3.5 w-3.5 fill-[#15803D]" /> {product.rating}
+                            <span className="inline-flex items-center gap-0.5 font-bold text-[#205651]">
+                              <Star className="h-3.5 w-3.5 fill-[#205651]" /> {product.rating}
                             </span>
                             <span className="text-slate-600">({product.ratingCount})</span>
-                            <span className="font-mono text-sm font-extrabold text-[#0F2942] ml-1">
+                            <span className="font-mono text-sm font-extrabold text-[#102B2E] ml-1">
                               ₹{front.price} / {lang === "ta" ? front.unitTa : front.unitEn}
                             </span>
                           </div>
@@ -1691,7 +1901,7 @@ export function MarketplaceApp({
                               {enabledPacks.map((pk) => (
                                 <span
                                   key={pk.grams}
-                                  className="rounded-lg bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-bold text-[#0F2942]"
+                                  className="rounded-lg bg-[#E7EFE9]/70 px-2 py-0.5 font-mono text-[11px] font-bold text-[#102B2E]"
                                 >
                                   {pk.label}: ₹{pk.price}
                                 </span>
@@ -1723,8 +1933,8 @@ export function MarketplaceApp({
                           }
                           className={`min-h-[42px] sm:min-h-[34px] rounded-xl px-3.5 py-2 sm:py-1.5 text-xs font-bold transition-colors cursor-pointer ${
                             cutStyle === cut
-                              ? "bg-[#0F2942] text-white"
-                              : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                              ? "bg-[#102B2E] text-white"
+                              : "bg-[#E7EFE9]/70 text-slate-700 hover:bg-[#DCE6DF]"
                           }`}
                         >
                           {cut}
@@ -1732,7 +1942,7 @@ export function MarketplaceApp({
                       ))}
                     </div>
 
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-teal-800 font-semibold">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#205651] font-semibold">
                       <span>
                         500g gross → ~
                         {product.cleanedYieldPct && product.cleanedYieldPct > 0
@@ -1755,8 +1965,8 @@ export function MarketplaceApp({
                               }
                               className={`min-h-[40px] sm:min-h-[32px] rounded-xl px-3 py-1.5 text-[11px] font-bold cursor-pointer ${
                                 activePref
-                                  ? "bg-teal-700 text-white"
-                                  : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                                  ? "bg-[#205651] text-white"
+                                  : "bg-[#E7EFE9]/70 text-slate-700 hover:bg-[#DCE6DF]"
                               }`}
                             >
                               {pref}
@@ -1775,7 +1985,7 @@ export function MarketplaceApp({
                             setCartOpen(true);
                             toast.info("Choose 'Every Sunday' or 'Twice a Week' inside Cart for 5% OFF!");
                           }}
-                          className="inline-flex min-h-[44px] items-center gap-1 rounded-lg bg-teal-50 px-3 py-1.5 text-[11px] font-bold text-teal-800 ring-1 ring-teal-200 hover:bg-teal-100 cursor-pointer"
+                          className="inline-flex min-h-[44px] items-center gap-1 rounded-lg bg-[#E7EFE9] px-3 py-1.5 text-[11px] font-bold text-[#205651] ring-1 ring-[#DCE3DD] hover:bg-teal-100 cursor-pointer"
                         >
                           Subscribe (Every Sunday • 5% OFF)
                         </button>
@@ -1783,8 +1993,8 @@ export function MarketplaceApp({
 
                     {/* Quick Weight Selector Popover */}
                     {showWeightPicker && (
-                      <div className="mt-2 rounded-2xl bg-[#F8FAFC] p-3 ring-1 ring-[#FC8019]/40 space-y-2">
-                        <p className="text-[11px] font-bold text-[#0F2942]">
+                      <div className="mt-2 rounded-2xl bg-[#F8F7F2] p-3 ring-1 ring-[#205651]/40 space-y-2">
+                        <p className="text-[11px] font-bold text-[#102B2E]">
                           Choose Pack Weight:
                         </p>
                         <div className="flex flex-wrap gap-1.5">
@@ -1793,7 +2003,7 @@ export function MarketplaceApp({
                               key={pk.grams}
                               type="button"
                               onClick={() => addOrSetCartItem(product, pk.grams)}
-                              className="min-h-[42px] rounded-xl bg-white px-3 py-1.5 text-xs font-extrabold text-[#0F2942] ring-1 ring-slate-200 hover:bg-[#FC8019] hover:text-white cursor-pointer"
+                              className="min-h-[42px] rounded-xl bg-white px-3 py-1.5 text-xs font-extrabold text-[#102B2E] ring-1 ring-[#DCE3DD] hover:bg-[#FC8019] hover:text-white cursor-pointer"
                             >
                               {pk.label} (₹{pk.price})
                             </button>
@@ -1812,7 +2022,7 @@ export function MarketplaceApp({
                                 [product.id]: e.target.value,
                               }))
                             }
-                            className="w-36 rounded-lg bg-white px-2.5 py-1 text-xs ring-1 ring-slate-200"
+                            className="w-36 rounded-lg bg-white px-2.5 py-1 text-xs ring-1 ring-[#DCE3DD]"
                           />
                           <button
                             type="button"
@@ -1820,7 +2030,7 @@ export function MarketplaceApp({
                               const kg = Number(customWeightInput[product.id] || 0);
                               if (kg >= 0.2) addOrSetCartItem(product, Math.round(kg * 1000));
                             }}
-                            className="rounded-lg bg-[#C2410C] px-3 py-1 text-xs font-bold text-white cursor-pointer"
+                            className="rounded-lg bg-[#205651] px-3 py-1 text-xs font-bold text-white cursor-pointer"
                           >
                             Set
                           </button>
@@ -1831,7 +2041,7 @@ export function MarketplaceApp({
 
                   {/* Right Photo Tile + Overlapping ADD + / Stepper */}
                   <div className="relative w-32 sm:w-36 shrink-0 flex flex-col items-center">
-                    <div className="relative h-32 w-32 sm:h-36 sm:w-36 overflow-hidden rounded-2xl ring-1 ring-slate-200">
+                    <div className="relative h-32 w-32 sm:h-36 sm:w-36 overflow-hidden rounded-2xl ring-1 ring-[#DCE3DD]">
                       <Image
                         src={product.imageUrl}
                         alt={product.name}
@@ -1851,7 +2061,7 @@ export function MarketplaceApp({
                         <button
                           type="button"
                           disabled
-                          className="min-h-[44px] rounded-xl bg-slate-200 px-3.5 py-2 text-[11px] font-extrabold text-slate-600 shadow ring-1 ring-slate-300 cursor-not-allowed"
+                          className="min-h-[44px] rounded-xl bg-slate-200 px-3.5 py-2 text-[11px] font-extrabold text-slate-600 shadow ring-1 ring-[#CBD5CD] cursor-not-allowed"
                         >
                           Currently Closed
                         </button>
@@ -1867,7 +2077,7 @@ export function MarketplaceApp({
                           <BellRing className="h-3 w-3" /> {t.notifyMe}
                         </button>
                       ) : inCart ? (
-                        <div className="inline-flex items-center rounded-xl bg-white shadow-lg ring-1 ring-[#15803D]/40">
+                        <div className="inline-flex items-center rounded-xl bg-white shadow-lg ring-1 ring-[#205651]/40">
                           <button
                             type="button"
                             aria-label={`Decrease ${product.name} weight`}
@@ -1880,11 +2090,11 @@ export function MarketplaceApp({
                                     inCart.weightGrams - 250
                                   )
                             }
-                            className="min-h-[44px] min-w-[40px] flex items-center justify-center text-[#15803D] font-bold cursor-pointer"
+                            className="min-h-[44px] min-w-[40px] flex items-center justify-center text-[#205651] font-bold cursor-pointer"
                           >
                             <Minus className="h-3.5 w-3.5" />
                           </button>
-                          <span className="px-1 font-mono text-xs font-extrabold text-[#15803D]">
+                          <span className="px-1 font-mono text-xs font-extrabold text-[#205651]">
                             {inCart.weightGrams >= 1000
                               ? `${inCart.weightGrams / 1000}kg`
                               : `${inCart.weightGrams}g`}
@@ -1899,7 +2109,7 @@ export function MarketplaceApp({
                                 inCart.weightGrams + 250
                               )
                             }
-                            className="min-h-[44px] min-w-[40px] flex items-center justify-center text-[#15803D] font-bold cursor-pointer"
+                            className="min-h-[44px] min-w-[40px] flex items-center justify-center text-[#205651] font-bold cursor-pointer"
                           >
                             <Plus className="h-3.5 w-3.5" />
                           </button>
@@ -1910,7 +2120,7 @@ export function MarketplaceApp({
                           onClick={() =>
                             setWeightPickerProductId(showWeightPicker ? null : product.id)
                           }
-                          className="min-h-[44px] rounded-xl bg-white px-5 py-2 text-xs font-extrabold text-[#C2410C] shadow-lg ring-1 ring-slate-200 hover:bg-[#C2410C] hover:text-white transition-colors cursor-pointer"
+                          className="min-h-[44px] rounded-xl bg-white px-5 py-2 text-xs font-extrabold text-[#205651] shadow-lg ring-1 ring-[#DCE3DD] hover:bg-[#205651] hover:text-white transition-colors cursor-pointer"
                         >
                           {t.addBtn}
                         </button>
@@ -1918,7 +2128,7 @@ export function MarketplaceApp({
                     </div>
 
                     {inCart && (
-                      <p className="mt-1 font-mono text-[11px] font-bold text-[#0F2942]">
+                      <p className="mt-1 font-mono text-[11px] font-bold text-[#102B2E]">
                         Est. ₹{computePackLineTotal(product, inCart.weightGrams)}
                       </p>
                     )}
@@ -1932,7 +2142,7 @@ export function MarketplaceApp({
           {loadingMoreProducts && (
             <div className="grid gap-4 lg:grid-cols-2 pt-2">
               {[1, 2, 3, 4].map((n) => (
-                <div key={n} className="h-44 rounded-3xl bg-white ring-1 ring-slate-200 animate-pulse" />
+                <div key={n} className="h-44 rounded-3xl bg-white ring-1 ring-[#DCE3DD] animate-pulse" />
               ))}
             </div>
           )}
@@ -1943,7 +2153,7 @@ export function MarketplaceApp({
                 type="button"
                 disabled={loadingMoreProducts}
                 onClick={loadMoreProducts}
-                className="min-h-[44px] rounded-2xl bg-white px-6 py-2.5 text-xs font-extrabold text-[#0F2942] ring-1 ring-slate-200 hover:bg-slate-50 cursor-pointer"
+                className="min-h-[44px] rounded-2xl bg-white px-6 py-2.5 text-xs font-extrabold text-[#102B2E] ring-1 ring-[#DCE3DD] hover:bg-[#F8F7F2] cursor-pointer"
               >
                 {loadingMoreProducts
                   ? "Loading next 20 items..."
@@ -1957,7 +2167,7 @@ export function MarketplaceApp({
         <section id="reviews" className="space-y-4 pt-2">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="font-display text-xl font-extrabold text-[#0F2942]">
+              <h2 className="font-display text-xl font-extrabold text-[#102B2E]">
                 {t.reviewsHeading}
               </h2>
               <p className="text-xs text-slate-500">
@@ -1970,9 +2180,9 @@ export function MarketplaceApp({
                 if (!selectedShopId && shops[0]) setSelectedShopId(shops[0].id);
                 setReviewModalOpen(true);
               }}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs font-bold text-[#0F2942] ring-1 ring-slate-200 hover:bg-slate-50 cursor-pointer"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs font-bold text-[#102B2E] ring-1 ring-[#DCE3DD] hover:bg-[#F8F7F2] cursor-pointer"
             >
-              <MessageSquarePlus className="h-4 w-4 text-[#FC8019]" /> {t.writeReview}
+              <MessageSquarePlus className="h-4 w-4 text-[#205651]" /> {t.writeReview}
             </button>
           </div>
 
@@ -1981,12 +2191,12 @@ export function MarketplaceApp({
               {[1, 2, 3].map((n) => (
                 <div
                   key={n}
-                  className="h-32 rounded-2xl bg-white p-4 ring-1 ring-slate-200 animate-pulse"
+                  className="h-32 rounded-2xl bg-white p-4 ring-1 ring-[#DCE3DD] animate-pulse"
                 />
               ))}
             </div>
           ) : visibleReviews.length === 0 ? (
-            <div className="rounded-2xl bg-white p-6 text-center ring-1 ring-slate-200 text-xs text-slate-500">
+            <div className="rounded-2xl bg-white p-6 text-center ring-1 ring-[#DCE3DD] text-xs text-slate-500">
               {t.noReviewsYet}
             </div>
           ) : (
@@ -1994,40 +2204,40 @@ export function MarketplaceApp({
               {visibleReviews.slice(0, 6).map((rev) => (
                 <div
                   key={rev.id}
-                  className="rounded-2xl bg-white p-4 ring-1 ring-slate-200/80 shadow-xs space-y-2.5"
+                  className="rounded-2xl bg-white p-4 ring-1 ring-[#DCE3DD] shadow-xs space-y-2.5"
                 >
                   <div className="flex items-center justify-between">
                     <div>
-                      <p className="font-display text-sm font-bold text-[#0F2942]">
+                      <p className="font-display text-sm font-bold text-[#102B2E]">
                         {rev.customerName}
                       </p>
                       <div className="flex flex-wrap items-center gap-1.5">
                         {rev.isSample && (
-                          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-600">
+                          <span className="rounded bg-[#E7EFE9]/70 px-1.5 py-0.5 text-[10px] font-bold text-slate-600">
                             {t.sampleBadge}
                           </span>
                         )}
                         {rev.verifiedBuyer && (
-                          <span className="text-[10px] text-[#15803D] font-semibold inline-flex items-center gap-1">
+                          <span className="text-[10px] text-[#205651] font-semibold inline-flex items-center gap-1">
                             <CheckCircle2 className="h-3 w-3" /> {t.verifiedBadge}
                           </span>
                         )}
                         <span className="text-[10px] text-slate-600">{rev.createdAt}</span>
                       </div>
                     </div>
-                    <span className="inline-flex items-center gap-0.5 rounded-lg bg-[#15803D] px-2 py-0.5 text-xs font-bold text-white">
+                    <span className="inline-flex items-center gap-0.5 rounded-lg bg-[#205651] px-2 py-0.5 text-xs font-bold text-white">
                       <Star className="h-3 w-3 fill-white" /> {rev.rating}
                     </span>
                   </div>
                   {rev.productName && (
-                    <p className="text-[11px] font-semibold text-[#C2410C]">{rev.productName}</p>
+                    <p className="text-[11px] font-semibold text-[#205651]">{rev.productName}</p>
                   )}
                   <p className="text-xs text-slate-700 leading-relaxed">{rev.comment}</p>
                   <div className="flex flex-wrap gap-1.5">
                     {rev.tags.map((tag) => (
                       <span
                         key={tag}
-                        className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[10px] font-semibold text-[#15803D]"
+                        className="rounded-full bg-[#E7EFE9] px-2.5 py-0.5 text-[10px] font-semibold text-[#205651]"
                       >
                         {tag}
                       </span>
@@ -2038,17 +2248,15 @@ export function MarketplaceApp({
             </div>
           )}
         </section>
-          </>
-        )}
       </main>
 
-      {/* Calm Deep Marine Footer */}
-      <footer className="border-t border-[#102B2E]/10 bg-[#102B2E] text-[#E7EFE9]/85 mt-12">
+      {/* SUBTLE FOOTER WITH ANDROID/IOS APP DOWNLOAD & PARTNER LOGIN */}
+      <footer className="border-t border-[#DCE3DD] bg-[#102B2E] text-slate-300 mt-10">
         <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 space-y-8">
           {/* Android & iOS Mobile App Download Strip */}
           <div className="rounded-3xl bg-white/8 border border-white/15 p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
             <div className="flex items-start sm:items-center gap-4">
-              <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-2xl bg-[#031628] ring-1 ring-sky-400/55 shadow-lg">
+              <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-2xl bg-[#102B2E] ring-1 ring-[#E7EFE9]/35 shadow-lg">
                 <Image
                   src="/icons/customer-logo.webp"
                   alt="Fisso Icon"
@@ -2059,7 +2267,7 @@ export function MarketplaceApp({
                 />
               </div>
               <div className="space-y-1">
-                <p className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-sky-300">
+                <p className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-[#E7EFE9]">
                   <Smartphone className="h-4 w-4" /> Mobile Apps Available
                 </p>
                 <h2 className="font-display text-lg sm:text-xl font-extrabold text-white">
@@ -2073,7 +2281,7 @@ export function MarketplaceApp({
             <div className="flex flex-wrap items-center gap-2.5 shrink-0">
               <Link
                 href="/get-apps"
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl bg-[#0EA5E9] px-4 py-2.5 text-xs font-extrabold text-[#031628] shadow hover:bg-sky-400"
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl bg-[#E7EFE9] px-4 py-2.5 text-xs font-extrabold text-[#102B2E] shadow hover:bg-[#d8e5dc]"
               >
                 <Download className="h-4 w-4" />
                 Download Hub &amp; QR
@@ -2081,7 +2289,7 @@ export function MarketplaceApp({
               <button
                 type="button"
                 onClick={() => openInstallFor("android")}
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl bg-[#10B981] px-4 py-2.5 text-xs font-extrabold text-[#031628] shadow hover:bg-emerald-400 cursor-pointer"
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl bg-[#205651] px-4 py-2.5 text-xs font-extrabold text-[#F8F7F2] shadow hover:bg-[#286B64] cursor-pointer"
               >
                 <Download className="h-4 w-4" />
                 Android
@@ -2089,9 +2297,9 @@ export function MarketplaceApp({
               <button
                 type="button"
                 onClick={() => openInstallFor("ios")}
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl bg-white px-4 py-2.5 text-xs font-extrabold text-[#031628] shadow hover:bg-slate-100 cursor-pointer"
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl bg-white px-4 py-2.5 text-xs font-extrabold text-[#102B2E] shadow hover:bg-[#E7EFE9]/70 cursor-pointer"
               >
-                <Smartphone className="h-4 w-4 text-[#0369A1]" />
+                <Smartphone className="h-4 w-4 text-[#205651]" />
                 iPhone / iOS
               </button>
             </div>
@@ -2099,7 +2307,7 @@ export function MarketplaceApp({
 
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6 border-t border-white/10 pt-6">
             <div className="flex items-center gap-3">
-              <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-xl bg-[#031628] ring-1 ring-sky-400/50 shadow">
+              <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-xl bg-[#102B2E] ring-1 ring-[#E7EFE9]/30 shadow">
                 <Image
                   src="/icons/customer-logo.webp"
                   alt="Fisso"
@@ -2139,7 +2347,7 @@ export function MarketplaceApp({
               </Link>
               <Link
                 href="/partner/"
-                className="rounded-full bg-emerald-500/20 px-4 py-2 text-emerald-300 ring-1 ring-emerald-400/35 hover:bg-emerald-500/30 font-bold"
+                className="rounded-full bg-[#E7EFE9]0/20 px-4 py-2 text-[#E7EFE9] ring-1 ring-[#E7EFE9]/30 hover:bg-[#E7EFE9]0/30 font-bold"
               >
                 Own a fish shop? Join Fisso Partner →
               </Link>
@@ -2149,54 +2357,56 @@ export function MarketplaceApp({
         </div>
       </footer>
 
-      {/* STICKY BOTTOM BASKET SHORTCUT */}
+      {/* F. FLOATING STICKY BOTTOM CART BAR */}
       {cart.length > 0 && (
         <div className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] md:bottom-4 inset-x-0 z-40 px-4 pointer-events-none">
-          <div className="mx-auto max-w-xl pointer-events-auto rounded-2xl bg-[#102B2E] border border-[#E7EFE9]/15 px-4 py-2.5 text-[#F8F7F2] shadow-lg flex items-center justify-between gap-4">
+          <div className="mx-auto max-w-2xl pointer-events-auto rounded-2xl bg-[#102B2E] px-4 py-2.5 text-[#F8F7F2] shadow-2xl flex items-center justify-between gap-4 border border-[#E7EFE9]/20">
             <div>
-              <p className="text-sm font-bold">
-                {cart.length} {cart.length === 1 ? "item" : "items"} · Est. ₹{cartSubtotal}
+              <p className="text-sm font-extrabold">
+                {cart.length} {cart.length === 1 ? "Item" : "Items"} | Est. ₹{cartSubtotal}
               </p>
-              <p className="text-[11px] text-[#E7EFE9]/75">
+              <p className="text-[11px] text-[#E7EFE9]">
                 {cartSavings > 0
-                  ? `₹${cartSavings} ${selectedCoupon} discount eligible`
-                  : "Estimated before cleaning"}
+                  ? `Extra ₹${cartSavings} ${selectedCoupon} savings ready!`
+                  : t.estimatedWeightNote}
               </p>
             </div>
             <button
               type="button"
               onClick={() => {
-                trackBeginCheckout({
-                  shopId: cart[0].product.shopId,
-                  value: cartSubtotal,
-                  items: cart.map((c) => ({
-                    id: c.product.id,
-                    name: c.product.name,
-                    category: c.product.itemCategory || "fish",
-                    price: computePackLineTotal(c.product, c.weightGrams),
-                  })),
-                });
+                if (cart.length > 0) {
+                  trackBeginCheckout({
+                    shopId: cart[0].product.shopId,
+                    value: cartSubtotal,
+                    items: cart.map((c) => ({
+                      id: c.product.id,
+                      name: c.product.name,
+                      category: c.product.itemCategory || "fish",
+                      price: computePackLineTotal(c.product, c.weightGrams),
+                    })),
+                  });
+                }
                 setCartOpen(true);
               }}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-[#205651] px-4 text-xs font-semibold text-[#F8F7F2] hover:bg-[#286B64] cursor-pointer shrink-0"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-xs font-extrabold text-[#102B2E] shadow hover:bg-[#F8F7F2] cursor-pointer shrink-0"
             >
-              <ShoppingBag className="h-3.5 w-3.5" />
-              {lang === "ta" ? "கூடையைப் பார்" : "View basket"}
+              <ShoppingBag className="h-3.5 w-3.5 text-[#205651]" />
+              {t.viewCartBill}
             </button>
           </div>
         </div>
       )}
 
-      {/* SIMPLE MOBILE BOTTOM NAVIGATION: Home · Catch · Shops · Basket */}
+      {/* MOBILE BOTTOM NAVIGATION BAR (44px+ targets & iPhone home bar safe area) */}
       <nav
         aria-label="Mobile Bottom Navigation"
-        className="fixed bottom-0 inset-x-0 z-40 border-t border-[#DCE3DD] bg-[#F8F7F2]/96 backdrop-blur-md md:hidden grid grid-cols-4 pt-1.5 pb-[calc(0.5rem+env(safe-area-inset-bottom))]"
+        className="fixed bottom-0 inset-x-0 z-40 border-t border-[#DCE3DD] bg-[#F8F7F2]/95 backdrop-blur-md md:hidden grid grid-cols-4 pt-1.5 pb-[calc(0.5rem+env(safe-area-inset-bottom))]"
       >
         {[
-          { id: "home", label: lang === "ta" ? "முகப்பு" : "Home", icon: Home },
-          { id: "dam_sea", label: lang === "ta" ? "மீன்கள்" : "Catch", icon: Fish },
-          { id: "shops", label: lang === "ta" ? "கடைகள்" : "Shops", icon: Store },
-          { id: "bills", label: lang === "ta" ? "கூடை" : "Basket", icon: ShoppingBag },
+          { id: "home", label: t.homeNav, icon: Home },
+          { id: "dam_sea", label: t.damSeaNav, icon: Fish },
+          { id: "bills", label: t.billsNav, icon: FileText },
+          { id: "shops", label: t.shopsNav, icon: Store },
         ].map((item) => {
           const Icon = item.icon;
           const active = mobileNavTab === item.id;
@@ -2208,35 +2418,23 @@ export function MarketplaceApp({
                 setMobileNavTab(item.id as typeof mobileNavTab);
                 if (item.id === "home") {
                   setSelectedShopId(null);
-                  setEditorialCat("ALL");
+                  setWaterTab("ALL");
                   window.scrollTo({ top: 0, behavior: "smooth" });
                 } else if (item.id === "dam_sea") {
-                  setSelectedShopId(null);
-                  setTimeout(
-                    () => document.getElementById("fresh-catch")?.scrollIntoView({ behavior: "smooth" }),
-                    40
-                  );
+                  document.getElementById("fish-menu")?.scrollIntoView({ behavior: "smooth" });
+                } else if (item.id === "bills") {
+                  setBillsOpen(true);
                 } else if (item.id === "shops") {
                   setSelectedShopId(null);
-                  setTimeout(
-                    () => document.getElementById("local-shops")?.scrollIntoView({ behavior: "smooth" }),
-                    40
-                  );
-                } else if (item.id === "bills") {
-                  setCartOpen(true);
+                  document.getElementById("shops-grid")?.scrollIntoView({ behavior: "smooth" });
                 }
               }}
-              className={`relative min-h-[44px] flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold cursor-pointer ${
-                active ? "text-[#205651]" : "text-[#102B2E]/65"
+              className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold cursor-pointer ${
+                active ? "text-[#205651]" : "text-slate-600"
               }`}
             >
               <Icon className="h-4 w-4" />
               <span>{item.label}</span>
-              {item.id === "bills" && cart.length > 0 && (
-                <span className="absolute right-[24%] top-0.5 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#205651] px-1 text-[10px] font-bold text-[#F8F7F2]">
-                  {cart.length}
-                </span>
-              )}
             </button>
           );
         })}
@@ -2248,12 +2446,12 @@ export function MarketplaceApp({
           role="dialog"
           aria-modal="true"
           aria-label="Shop Directions and Details"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F2942]/60 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#102B2E]/60 p-4 backdrop-blur-sm"
         >
           <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl space-y-4">
             <div className="flex items-start justify-between">
               <div>
-                <h3 className="font-display text-lg font-bold text-[#0F2942]">
+                <h3 className="font-display text-lg font-bold text-[#102B2E]">
                   {directionsShop.name}
                 </h3>
                 <p className="text-xs text-slate-500">{directionsShop.specialty}</p>
@@ -2262,23 +2460,23 @@ export function MarketplaceApp({
                 type="button"
                 aria-label="Close shop details"
                 onClick={() => setDirectionsShop(null)}
-                className="rounded-full bg-slate-100 p-1.5 text-slate-600 cursor-pointer"
+                className="rounded-full bg-[#E7EFE9]/70 p-1.5 text-slate-600 cursor-pointer"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            <div className="rounded-2xl bg-[#F8FAFC] p-4 ring-1 ring-slate-200 text-xs space-y-2">
+            <div className="rounded-2xl bg-[#F8F7F2] p-4 ring-1 ring-[#DCE3DD] text-xs space-y-2">
               <p className="flex items-start gap-2">
-                <MapPin className="h-4 w-4 text-[#FC8019] shrink-0" />
+                <MapPin className="h-4 w-4 text-[#205651] shrink-0" />
                 <span>{directionsShop.address}</span>
               </p>
               <p className="flex items-center gap-2">
-                <Clock className="h-4 w-4 text-[#16A34A] shrink-0" />
+                <Clock className="h-4 w-4 text-[#205651] shrink-0" />
                 <span>{directionsShop.hours}</span>
               </p>
               <p className="flex items-center gap-2">
-                <Phone className="h-4 w-4 text-[#0F2942] shrink-0" />
+                <Phone className="h-4 w-4 text-[#102B2E] shrink-0" />
                 <span>{directionsShop.phone}</span>
               </p>
               <p className="flex items-center gap-2 text-slate-500">
@@ -2292,7 +2490,7 @@ export function MarketplaceApp({
                 href={directionsShop.mapsUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0F2942] py-2.5 text-xs font-bold text-white"
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#102B2E] py-2.5 text-xs font-bold text-white"
               >
                 <Navigation className="h-3.5 w-3.5" /> Google Maps
               </a>
@@ -2302,7 +2500,7 @@ export function MarketplaceApp({
                   setSelectedShopId(directionsShop.id);
                   setDirectionsShop(null);
                 }}
-                className="rounded-xl bg-[#C2410C] py-2.5 text-xs font-bold text-white cursor-pointer"
+                className="rounded-xl bg-[#205651] py-2.5 text-xs font-bold text-white cursor-pointer"
               >
                 Open Shop Menu
               </button>
@@ -2320,6 +2518,8 @@ export function MarketplaceApp({
           onSelect={(loc) => {
             setLocation(loc);
             setLocationSortByNearest(true);
+            setLocationPrompted(true);
+            setLocationBlockedState(null);
             void persistCustomerPrefs({
               locationPrompted: true,
               areaLabel: loc.area || loc.label,
@@ -2464,18 +2664,18 @@ export function MarketplaceApp({
           role="dialog"
           aria-modal="true"
           aria-label="WhatsApp Stock Restock Alert"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F2942]/65 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#102B2E]/65 p-4 backdrop-blur-sm"
         >
           <div className="w-full max-w-sm rounded-3xl bg-white p-6 shadow-2xl space-y-3">
             <div className="flex items-center justify-between">
-              <h3 className="font-display text-base font-extrabold text-[#0F2942]">
+              <h3 className="font-display text-base font-extrabold text-[#102B2E]">
                 Notify on WhatsApp When Back in Stock
               </h3>
               <button
                 type="button"
                 aria-label="Close restock alert"
                 onClick={() => setNotifyProduct(null)}
-                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full bg-slate-100 text-slate-600 cursor-pointer"
+                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full bg-[#E7EFE9]/70 text-slate-600 cursor-pointer"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -2488,7 +2688,7 @@ export function MarketplaceApp({
               value={notifyPhone}
               onChange={(e) => setNotifyPhone(e.target.value)}
               placeholder="Enter 10-digit WhatsApp number"
-              className="w-full min-h-[44px] rounded-xl bg-slate-50 px-3 py-2.5 text-base sm:text-xs ring-1 ring-slate-200"
+              className="w-full min-h-[44px] rounded-xl bg-[#F8F7F2] px-3 py-2.5 text-base sm:text-xs ring-1 ring-[#DCE3DD]"
             />
             <button
               type="button"
@@ -2512,7 +2712,7 @@ export function MarketplaceApp({
                 toast.success(`Alert saved! We will notify you when ${notifyProduct.name} arrives.`);
                 setNotifyProduct(null);
               }}
-              className="w-full rounded-xl bg-[#C2410C] py-2.5 text-xs font-extrabold text-white cursor-pointer"
+              className="w-full rounded-xl bg-[#205651] py-2.5 text-xs font-extrabold text-white cursor-pointer"
             >
               Alert Me on WhatsApp
             </button>
@@ -2562,10 +2762,10 @@ export function MarketplaceApp({
           role="dialog"
           aria-modal="true"
           aria-label="Customer OTP Sign In"
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#0F2942]/75 sm:p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#102B2E]/75 sm:p-4 backdrop-blur-sm"
         >
-          <div className="w-full max-w-md rounded-t-3xl sm:rounded-3xl bg-white p-6 shadow-2xl space-y-4 text-[#0F2942]">
-            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+          <div className="w-full max-w-md rounded-t-3xl sm:rounded-3xl bg-white p-6 shadow-2xl space-y-4 text-[#102B2E]">
+            <div className="flex items-center justify-between border-b border-[#DCE3DD] pb-3">
               <div>
                 <h2 className="font-display text-xl font-extrabold">
                   {verifiedCustomer?.signedIn ? "Your Verified Account" : "Sign In / Verify Account"}
@@ -2578,7 +2778,7 @@ export function MarketplaceApp({
                 type="button"
                 aria-label="Close Sign In"
                 onClick={() => setCustomerAccountModalOpen(false)}
-                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full bg-slate-100 cursor-pointer"
+                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full bg-[#E7EFE9]/70 cursor-pointer"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -2586,15 +2786,15 @@ export function MarketplaceApp({
 
             {verifiedCustomer?.signedIn ? (
               <div className="space-y-4">
-                <div className="rounded-2xl bg-emerald-50 p-4 ring-1 ring-emerald-200 space-y-1">
+                <div className="rounded-2xl bg-[#E7EFE9] p-4 ring-1 ring-[#DCE3DD] space-y-1">
                   <p className="text-base font-extrabold text-emerald-950">
                     {verifiedCustomer.name || "Verified Customer"}
                   </p>
                   {verifiedCustomer.email && (
-                    <p className="text-sm font-mono text-emerald-800">{verifiedCustomer.email}</p>
+                    <p className="text-sm font-mono text-[#102B2E]">{verifiedCustomer.email}</p>
                   )}
                   {verifiedCustomer.phone && (
-                    <p className="text-sm font-mono text-emerald-800">+91 {verifiedCustomer.phone}</p>
+                    <p className="text-sm font-mono text-[#102B2E]">+91 {verifiedCustomer.phone}</p>
                   )}
                 </div>
                 <button
@@ -2636,23 +2836,6 @@ export function MarketplaceApp({
           </div>
         </div>
       )}
-
-      <ChooseCutPanel
-        product={chooseCutProduct}
-        shop={
-          chooseCutProduct
-            ? shops.find((s) => s.id === chooseCutProduct.shopId)
-            : undefined
-        }
-        openAlternativeShop={shops.find(
-          (s) =>
-            s.id !== chooseCutProduct?.shopId &&
-            computeShopAvailability(s, new Date(nowMs)).isOpen
-        )}
-        lang={lang}
-        onClose={() => setChooseCutProduct(null)}
-        onAddToBasket={handleEditorialAddToBasket}
-      />
 
       <FishGuideModal
         open={fishGuideOpen}
