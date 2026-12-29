@@ -4,6 +4,8 @@ import { ensureAdminSchema, getAdminSql } from "@/lib/admin-db";
 import { requireAdmin, writeAuditLog } from "@/lib/admin-auth";
 import { syncMarketplaceIntoAdminOps } from "@/lib/admin-sync";
 import { hasPerm, maskPhoneNumber, maskStreetAddress } from "@/lib/admin-types";
+import { mutateMarketplace } from "@/lib/marketplace";
+import { reverseOrderRewardsIdempotent } from "@/lib/loyalty-db";
 import { isOrderLateIst } from "@/lib/time-slots";
 
 function formatOrder(r: Record<string, unknown>, revealPii: boolean) {
@@ -141,6 +143,46 @@ export async function POST(request: Request) {
       ...(Array.isArray(prev.timeline) ? prev.timeline : []),
       { status: "cancelled", at: new Date().toISOString(), by: auth.user.email, reason },
     ];
+    let cancelledOrderPhone = "";
+    await mutateMarketplace((latest) => {
+      const target = latest.orders.find((o) => o.id === orderId);
+      if (!target || target.orderStatus === "Cancelled" || target.orderStatus === "Rejected") {
+        return latest;
+      }
+      cancelledOrderPhone = target.customerPhone;
+      // Restore inventory atomically when cancelling a non-completed order
+      const shouldRestore =
+        target.orderStatus !== "Delivered" && target.orderStatus !== "Picked Up";
+      const restoreMap = new Map<string, number>();
+      if (shouldRestore) {
+        for (const it of target.items || []) {
+          restoreMap.set(it.productId, (restoreMap.get(it.productId) || 0) + Number(it.weightGrams || 0));
+        }
+      }
+      return {
+        ...latest,
+        orders: latest.orders.map((o) =>
+          o.id === orderId ? { ...o, orderStatus: "Cancelled" as const } : o
+        ),
+        products: shouldRestore
+          ? latest.products.map((p) => {
+              const back = restoreMap.get(p.id);
+              if (!back) return p;
+              const nextStock = Math.round(Number(p.stockGrams || 0) + back);
+              return { ...p, stockGrams: nextStock, inStock: nextStock > 0 };
+            })
+          : latest.products,
+      };
+    });
+    if (cancelledOrderPhone) {
+      await reverseOrderRewardsIdempotent({
+        orderId,
+        customerPhone: cancelledOrderPhone,
+        reason: reason || "Cancelled by admin",
+        refundRatio: 1,
+        actorUserId: auth.user.id,
+      }).catch(() => {});
+    }
     await sql`
       UPDATE admin_ops_orders
       SET order_status = 'cancelled', cancel_reason = ${reason || "Cancelled by admin"},
@@ -161,7 +203,22 @@ export async function POST(request: Request) {
       userAgent: auth.userAgent,
     });
   } else if (body.action === "refund_request") {
-    const amount = Math.min(Number(prev.grand_total || 0), Math.max(1, Number(body.amountInr || prev.grand_total || 0)));
+    const grandTotal = Number(prev.grand_total || 0);
+    const amount = Math.min(grandTotal, Math.max(1, Number(body.amountInr || grandTotal || 0)));
+    const existingRefs = await sql`
+      SELECT COALESCE(SUM(amount_inr), 0)::float AS total_requested
+      FROM admin_refund_requests
+      WHERE order_id = ${orderId} AND status IN ('pending', 'approved', 'processed')
+    `;
+    const alreadyRequested = Number(existingRefs[0]?.total_requested || 0);
+    if (alreadyRequested + amount > grandTotal + 0.01) {
+      return NextResponse.json(
+        {
+          error: `Duplicate/excess refund blocked: ₹${alreadyRequested} already requested or refunded against ₹${grandTotal} order total.`,
+        },
+        { status: 409 }
+      );
+    }
     const refId = `ref_${crypto.randomUUID()}`;
     await sql`
       INSERT INTO admin_refund_requests (id, order_id, invoice_number, shop_name, customer_name, amount_inr, reason, status, requested_by, is_demo)

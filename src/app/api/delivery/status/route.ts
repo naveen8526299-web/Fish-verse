@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { readMarketplace, writeMarketplace } from "@/lib/marketplace";
+import { mutateMarketplace, readMarketplace } from "@/lib/marketplace";
 import { fetchPorterOrderStatus, makeDeliveryEvent } from "@/lib/delivery-server";
 import { requireOwnerForShop } from "@/lib/owner-auth";
 
@@ -40,25 +40,27 @@ export async function POST(request: Request) {
       }`,
     });
 
-    const saved = await writeMarketplace({
-      ...state,
-      deliveryBookings: state.deliveryBookings.map((b) =>
+    const saved = await mutateMarketplace((latest) => ({
+      ...latest,
+      deliveryBookings: latest.deliveryBookings.map((b) =>
         b.id === booking.id ? updatedBooking : b
       ),
       orders: sync.orderStatus
-        ? state.orders.map((o) =>
-            o.id === booking.orderId ? { ...o, orderStatus: sync.orderStatus! } : o
+        ? latest.orders.map((o) =>
+            o.id === booking.orderId && o.orderStatus !== "Delivered" && o.orderStatus !== "Picked Up"
+              ? { ...o, orderStatus: sync.orderStatus! }
+              : o
           )
-        : state.orders,
-      deliveryEvents: [ev, ...state.deliveryEvents].slice(0, 200),
-    });
+        : latest.orders,
+      deliveryEvents: [ev, ...latest.deliveryEvents],
+    }));
 
     return NextResponse.json({
       synced: true,
       booking: updatedBooking,
-      deliveryBookings: saved.deliveryBookings,
-      orders: saved.orders,
-      deliveryEvents: saved.deliveryEvents,
+      deliveryBookings: saved.deliveryBookings.filter((b) => b.shopId === auth.owner.shopId),
+      orders: saved.orders.filter((o) => o.shopId === auth.owner.shopId),
+      deliveryEvents: saved.deliveryEvents.filter((e) => e.shopId === auth.owner.shopId),
     });
   } catch {
     return NextResponse.json({ error: "Could not sync Porter status." }, { status: 400 });

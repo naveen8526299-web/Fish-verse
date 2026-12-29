@@ -21,9 +21,32 @@ export async function GET(request: Request) {
   return NextResponse.json({ error: "Webhook verification failed." }, { status: 403 });
 }
 
+function verifyMetaSignature(rawBody: string, headerSig: string, appSecret: string): boolean {
+  const provided = headerSig.trim().replace(/^sha256=/i, "");
+  const expected = crypto.createHmac("sha256", appSecret).update(rawBody, "utf8").digest("hex");
+  const a = Buffer.from(provided.toLowerCase(), "utf8");
+  const b = Buffer.from(expected.toLowerCase(), "utf8");
+  if (a.length === 0 || a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}
+
 export async function POST(request: Request) {
   try {
-    const payload = (await request.json()) as {
+    const appSecret = (process.env.META_APP_SECRET || process.env.WHATSAPP_APP_SECRET || "").trim();
+    if (!appSecret) {
+      return NextResponse.json(
+        { error: "META_APP_SECRET is not configured for WhatsApp webhook verification." },
+        { status: 503 }
+      );
+    }
+
+    const rawBody = await request.text();
+    const sigHeader = request.headers.get("x-hub-signature-256") || "";
+    if (!verifyMetaSignature(rawBody, sigHeader, appSecret)) {
+      return NextResponse.json({ error: "Invalid WhatsApp webhook signature." }, { status: 401 });
+    }
+
+    const payload = JSON.parse(rawBody) as {
       entry?: Array<{
         changes?: Array<{
           value?: {

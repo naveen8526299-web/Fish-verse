@@ -36,18 +36,23 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Payment id and decision required." }, { status: 400 });
   }
 
-  const rows = await sql`SELECT * FROM subscription_payments WHERE id = ${body.id} LIMIT 1`;
-  if (rows.length === 0) return NextResponse.json({ error: "Payment proof not found." }, { status: 404 });
-  const pay = rows[0];
-
-  await sql`
+  // ATOMIC IDEMPOTENCY GUARD: only transition rows currently in 'pending' status (blocks double-extension!)
+  const updatedRows = await sql`
     UPDATE subscription_payments
     SET status = ${body.decision},
         admin_note = ${body.adminNote?.trim() || null},
         verified_at = NOW(),
         verified_by = ${auth.user.email}
-    WHERE id = ${body.id}
+    WHERE id = ${body.id} AND status = 'pending'
+    RETURNING *
   `;
+  if (updatedRows.length === 0) {
+    return NextResponse.json(
+      { error: "This payment proof was already processed.", duplicate: true },
+      { status: 409 }
+    );
+  }
+  const pay = updatedRows[0];
 
   if (body.decision === "approved") {
     const shopRows = await sql`SELECT current_period_end, deposit_amount_paid FROM admin_ops_shops WHERE id = ${String(pay.shop_id)} LIMIT 1`;

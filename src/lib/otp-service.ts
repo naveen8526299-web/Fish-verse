@@ -160,6 +160,7 @@ export async function issueOtpChallenge(params: {
             Authorization: `Bearer ${resendKey}`,
             "Content-Type": "application/json",
           },
+          signal: AbortSignal.timeout(8000),
           body: JSON.stringify({
             from,
             to: [params.destination],
@@ -196,10 +197,11 @@ export async function issueOtpChallenge(params: {
               "Resend Onboarding Mode only sends to your own Resend account email until you verify a domain at resend.com/domains. Enter your own Resend email to test live inbox delivery, or use SMS/Password meanwhile.",
           };
         }
+        console.error("[otp-resend] upstream error", res.status);
         return {
           ok: false,
           status: 502,
-          error: `Resend email failed (${res.status}): ${errBody.slice(0, 140)}`,
+          error: "Email OTP delivery failed. Please try again shortly.",
         };
       } catch {
         return { ok: false, status: 502, error: "Could not reach Resend email service." };
@@ -211,6 +213,7 @@ export async function issueOtpChallenge(params: {
       const hookRes = await fetch(emailWebhook, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        signal: AbortSignal.timeout(8000),
         body: JSON.stringify({ to: params.destination, otp: code, purpose: params.purpose }),
       });
       if (hookRes.ok) {
@@ -261,6 +264,7 @@ export async function issueOtpChallenge(params: {
               Authorization: `Bearer ${waToken}`,
               "Content-Type": "application/json",
             },
+            signal: AbortSignal.timeout(8000),
             body: JSON.stringify({
               messaging_product: "whatsapp",
               to: `91${phone10}`,
@@ -281,10 +285,11 @@ export async function issueOtpChallenge(params: {
           };
         }
         const errBody = await waRes.text();
+        console.error("[otp-wa] upstream error", waRes.status, errBody.length);
         return {
           ok: false,
           status: 502,
-          error: `WhatsApp Cloud failed (${waRes.status}): ${errBody.slice(0, 140)}`,
+          error: "WhatsApp OTP delivery failed. Please try SMS or Email.",
         };
       } catch {
         return { ok: false, status: 502, error: "Could not reach WhatsApp Cloud API." };
@@ -301,6 +306,7 @@ export async function issueOtpChallenge(params: {
           authorization: fast2smsKey,
           "Content-Type": "application/json",
         },
+        signal: AbortSignal.timeout(8000),
         body: JSON.stringify({
           route: "otp",
           variables_values: code,
@@ -317,10 +323,11 @@ export async function issueOtpChallenge(params: {
         };
       }
       const errBody = await fRes.text();
+      console.error("[otp-fast2sms] upstream error", fRes.status, errBody.length);
       return {
         ok: false,
         status: 502,
-        error: `Fast2SMS failed (${fRes.status}): ${errBody.slice(0, 140)}`,
+        error: "SMS OTP delivery failed. Please try again shortly.",
       };
     } catch {
       return { ok: false, status: 502, error: "Could not reach Fast2SMS gateway." };
@@ -337,6 +344,7 @@ export async function issueOtpChallenge(params: {
           authkey: msg91Key,
           "Content-Type": "application/json",
         },
+        signal: AbortSignal.timeout(8000),
         body: JSON.stringify({
           template_id: msg91Tpl,
           mobile: `91${phone10}`,
@@ -353,10 +361,11 @@ export async function issueOtpChallenge(params: {
         };
       }
       const errBody = await mRes.text();
+      console.error("[otp-msg91] upstream error", mRes.status, errBody.length);
       return {
         ok: false,
         status: 502,
-        error: `MSG91 failed (${mRes.status}): ${errBody.slice(0, 140)}`,
+        error: "SMS OTP delivery failed. Please try again shortly.",
       };
     } catch {
       return { ok: false, status: 502, error: "Could not reach MSG91 gateway." };
@@ -381,6 +390,7 @@ export async function issueOtpChallenge(params: {
             Authorization: `Basic ${Buffer.from(`${twSid}:${twTok}`).toString("base64")}`,
             "Content-Type": "application/x-www-form-urlencoded",
           },
+          signal: AbortSignal.timeout(8000),
           body: form.toString(),
         }
       );
@@ -394,10 +404,11 @@ export async function issueOtpChallenge(params: {
         };
       }
       const errBody = await twRes.text();
+      console.error("[otp-twilio] upstream error", twRes.status, errBody.length);
       return {
         ok: false,
         status: 502,
-        error: `Twilio SMS failed (${twRes.status}): ${errBody.slice(0, 140)}`,
+        error: "SMS OTP delivery failed. Please try again shortly.",
       };
     } catch {
       return { ok: false, status: 502, error: "Could not reach Twilio SMS gateway." };
@@ -410,6 +421,7 @@ export async function issueOtpChallenge(params: {
       const sRes = await fetch(smsWebhook, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        signal: AbortSignal.timeout(8000),
         body: JSON.stringify({
           to: `+91${phone10}`,
           phone10,

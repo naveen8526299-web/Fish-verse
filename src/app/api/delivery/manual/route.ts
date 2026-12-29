@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
-import { readMarketplace, writeMarketplace } from "@/lib/marketplace";
+import { mutateMarketplace, readMarketplace } from "@/lib/marketplace";
 import { DeliveryBooking, DeliveryProvider, ParcelChecklist } from "@/lib/marketplace-types";
 import { generate4DigitOtp, makeDeliveryEvent } from "@/lib/delivery-server";
 import { requireOwnerForShop } from "@/lib/owner-auth";
@@ -94,19 +94,19 @@ export async function POST(request: Request) {
       notes: `Manual ${provider} rider ${riderName} (${booking.vehicleNumber}) linked • Paid ₹${fare}`,
     });
 
-    const saved = await writeMarketplace({
-      ...state,
-      orders: state.orders.map((o) => (o.id === order.id ? updatedOrder : o)),
-      deliveryBookings: [booking, ...state.deliveryBookings.filter((b) => b.orderId !== order.id)],
-      deliveryEvents: [ev, ...state.deliveryEvents].slice(0, 200),
-    });
+    const saved = await mutateMarketplace((latest) => ({
+      ...latest,
+      orders: latest.orders.map((o) => (o.id === order.id ? updatedOrder : o)),
+      deliveryBookings: [booking, ...latest.deliveryBookings.filter((b) => b.orderId !== order.id)],
+      deliveryEvents: [ev, ...latest.deliveryEvents],
+    }));
 
     return NextResponse.json({
       booking,
-      order: updatedOrder,
-      orders: saved.orders,
-      deliveryBookings: saved.deliveryBookings,
-      deliveryEvents: saved.deliveryEvents,
+      order: saved.orders.find((o) => o.id === order.id) || updatedOrder,
+      orders: saved.orders.filter((o) => o.shopId === auth.owner.shopId),
+      deliveryBookings: saved.deliveryBookings.filter((b) => b.shopId === auth.owner.shopId),
+      deliveryEvents: saved.deliveryEvents.filter((e) => e.shopId === auth.owner.shopId),
     });
   } catch {
     return NextResponse.json({ error: "Could not save manual dispatch." }, { status: 400 });

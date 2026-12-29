@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { trackPurchaseComplete } from "@/lib/analytics-client";
 import {
@@ -225,6 +225,7 @@ export function CartAndCheckoutDrawer({
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("UPI_QR");
   const [showOffersModal, setShowOffersModal] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const submitLockRef = useRef(false);
   const [selectedUpsells, setSelectedUpsells] = useState<string[]>([]);
   const [deliveryTip, setDeliveryTip] = useState<number>(0);
   const [referralInput, setReferralInput] = useState<string>("");
@@ -489,6 +490,8 @@ export function CartAndCheckoutDrawer({
       return;
     }
 
+    if (submitLockRef.current) return;
+    submitLockRef.current = true;
     setSubmitting(true);
     try {
       if (effectiveOrderType === "Delivery" && saveAddressToDb) {
@@ -651,7 +654,7 @@ export function CartAndCheckoutDrawer({
             name: order.customerName,
             contact: `+91${validPhoneDigits}`,
           },
-          theme: { color: "#FC8019" },
+          theme: { color: "#205651" },
           modal: {
             ondismiss: () => {
               onOrderCreated(order);
@@ -696,6 +699,7 @@ export function CartAndCheckoutDrawer({
     } catch {
       toast.error("Network error placing order.");
     } finally {
+      submitLockRef.current = false;
       setSubmitting(false);
     }
   };
@@ -707,6 +711,9 @@ export function CartAndCheckoutDrawer({
       fd.append("file", file);
       fd.append("bucket", "payment-proofs");
       fd.append("shopId", paymentModalOrder?.shopId || "public");
+      if (paymentModalOrder?.id) {
+        fd.append("orderId", paymentModalOrder.id);
+      }
       const res = await fetch("/api/media", { method: "POST", body: fd });
       const data = await res.json();
       if (!res.ok) {

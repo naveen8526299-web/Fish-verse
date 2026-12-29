@@ -31,7 +31,6 @@ function getSessionSecret(): string {
   return resolveServerSecret("customer-session", [
     process.env.CUSTOMER_SESSION_SECRET,
     process.env.DATABASE_URL,
-    process.env.SUPABASE_SERVICE_ROLE_KEY,
   ]);
 }
 

@@ -72,6 +72,10 @@ export function getLocalizedOrderStatus(status: OrderStatus, lang: AppLang): str
         return "சேகரிக்கப்பட்டது (Picked Up)";
       case "Delivered":
         return "டெலிவரி ஆனது (Delivered)";
+      case "Cancelled":
+        return "ரத்து செய்யப்பட்டது (Cancelled)";
+      case "Rejected":
+        return "நிராகரிக்கப்பட்டது (Rejected)";
     }
   }
   switch (status) {
@@ -88,6 +92,10 @@ export function getLocalizedOrderStatus(status: OrderStatus, lang: AppLang): str
       return "Picked Up";
     case "Delivered":
       return "Delivered";
+    case "Cancelled":
+      return "Cancelled";
+    case "Rejected":
+      return "Rejected";
   }
 }
 

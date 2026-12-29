@@ -15,6 +15,7 @@ import {
   FishLibraryItem,
   formatIndianPhone,
   FreshnessClaim,
+  ITEM_CATEGORY_META,
   isUuid,
   type ItemCategory,
   MarketplaceOffer,
@@ -30,7 +31,6 @@ import {
   signBillAccessToken,
   StockAlertRequest,
   WholesaleProfitBatch,
-  writeMarketplace,
 } from "@/lib/marketplace";
 import { executeProviderBooking } from "@/lib/delivery-server";
 import { getRoadDistanceWithFallback } from "@/lib/google-maps-server";
@@ -113,7 +113,7 @@ export async function GET(request: Request) {
       {
         updatedAt: state.updatedAt,
         currentRole: auth.owner.role,
-        shops: state.shops,
+        shops: state.shops.filter((s) => s.id === sid),
         products: state.products.filter((p) => p.shopId === sid),
         offers: state.offers.filter((o) => o.shopId === sid),
         orders: mergedOrders,
@@ -157,28 +157,38 @@ export async function GET(request: Request) {
   const liveShopIds = new Set(liveShops.map((s) => s.id));
   const rawPagedShops = liveShops.slice(shopStart, shopPage * limit);
 
-  // Best-effort subscription expiry lookup so expired shops show "Temporarily unavailable"
-  const expiredShopIds = new Set<string>();
-  try {
-    const { getAdminSql } = await import("@/lib/admin-db");
-    const { deriveSubStatus } = await import("@/lib/partner-ops-db");
-    const sql = getAdminSql();
-    const subRows = await sql`
-      SELECT id, is_lifetime_access, sub_status, current_period_end, grace_days
-      FROM admin_ops_shops
-      WHERE is_demo = FALSE
-    `;
-    for (const r of subRows) {
-      const eff = deriveSubStatus({
-        is_lifetime_access: Boolean(r.is_lifetime_access),
-        sub_status: String(r.sub_status || "trial"),
-        current_period_end: r.current_period_end ? String(r.current_period_end) : null,
-        grace_days: Number(r.grace_days ?? 2),
-      });
-      if (eff === "expired") expiredShopIds.add(String(r.id));
+  const expiredShopIdsCache = (globalThis as typeof globalThis & {
+    __fissoExpiredShopsCache?: { at: number; ids: Set<string> };
+  }).__fissoExpiredShopsCache;
+  let expiredShopIds = expiredShopIdsCache && Date.now() - expiredShopIdsCache.at < 60_000
+    ? expiredShopIdsCache.ids
+    : new Set<string>();
+  if (!expiredShopIdsCache || Date.now() - expiredShopIdsCache.at >= 60_000) {
+    expiredShopIds = new Set<string>();
+    try {
+      const { getAdminSql } = await import("@/lib/admin-db");
+      const { deriveSubStatus } = await import("@/lib/partner-ops-db");
+      const sql = getAdminSql();
+      const subRows = await sql`
+        SELECT id, is_lifetime_access, sub_status, current_period_end, grace_days
+        FROM admin_ops_shops
+        WHERE is_demo = FALSE
+      `;
+      for (const r of subRows) {
+        const eff = deriveSubStatus({
+          is_lifetime_access: Boolean(r.is_lifetime_access),
+          sub_status: String(r.sub_status || "trial"),
+          current_period_end: r.current_period_end ? String(r.current_period_end) : null,
+          grace_days: Number(r.grace_days ?? 2),
+        });
+        if (eff === "expired") expiredShopIds.add(String(r.id));
+      }
+      (globalThis as typeof globalThis & {
+        __fissoExpiredShopsCache?: { at: number; ids: Set<string> };
+      }).__fissoExpiredShopsCache = { at: Date.now(), ids: expiredShopIds };
+    } catch {
+      // Gracefully skip if Neon ops table isn't initialized yet
     }
-  } catch {
-    // Gracefully skip if Neon ops table isn't initialized yet
   }
   const pagedShops = rawPagedShops.map(({ lastStatusChangedBy: _by, ...s }) =>
     expiredShopIds.has(s.id) ? { ...s, subscriptionExpired: true } : s
@@ -272,9 +282,9 @@ export async function GET(request: Request) {
   );
 
   if (unlockedOrderForCookie) {
+    // SECURITY: Unlock only the matched order ID — never bind phone into verifiedPhones from a lookup!
     attachCustomerSessionCookie(res, session, {
       orderId: unlockedOrderForCookie.id,
-      phone: unlockedOrderForCookie.customerPhone,
     });
   }
 
@@ -1111,10 +1121,11 @@ export async function POST(request: Request) {
         ...(isDuplicate ? { duplicate: true } : {}),
         subscriptions: filterSubscriptionsForCustomer(savedAfterCreate.subscriptions, nextSessionPreview),
       });
+      // SECURITY: Never bind unverified checkout phone into session.verifiedPhones!
+      // The buyer keeps access to this order via orderId in their signed cookie.
       attachCustomerSessionCookie(res, customerSession, {
         orderId: finalOrder.id,
         subscriptionId: isDuplicate ? undefined : createdSubscriptionId,
-        phone: finalOrder.customerPhone,
       });
       return res;
     }
@@ -1140,6 +1151,15 @@ export async function POST(request: Request) {
       const existing = state.orders.find((o) => o.id === orderId);
       if (!existing) {
         return NextResponse.json({ error: "Order not found." }, { status: 404 });
+      }
+      const ownerForProof = await getAuthenticatedOwner(state);
+      const isProofOwner = Boolean(ownerForProof && ownerForProof.shopId === existing.shopId);
+      const isProofCustomer = doesOrderBelongToCustomer(existing, customerSession);
+      if (!isProofOwner && !isProofCustomer) {
+        return NextResponse.json(
+          { error: "Forbidden: you do not have permission to submit payment proof for this order." },
+          { status: 403 }
+        );
       }
       if (existing.paymentStatus === "PAID") {
         return NextResponse.json({ error: "Order is already verified & paid." }, { status: 400 });
@@ -1172,16 +1192,16 @@ export async function POST(request: Request) {
         notes: `Customer submitted UTR ${utr} (claimed ₹${claimedAmount} vs ₹${existing.grandTotal}).`,
       });
 
-      const saved = await writeMarketplace({
-        ...state,
-        orders: state.orders.map((o) => (o.id === orderId ? updatedOrder : o)),
-        paymentEvents: [proofEvent, ...state.paymentEvents].slice(0, 200),
-      });
+      const saved = await mutateMarketplace((latest) => ({
+        ...latest,
+        orders: latest.orders.map((o) =>
+          o.id === orderId && o.paymentStatus !== "PAID" ? updatedOrder : o
+        ),
+        paymentEvents: [proofEvent, ...latest.paymentEvents],
+      }));
 
       return NextResponse.json({
-        order: updatedOrder,
-        orders: saved.orders,
-        paymentEvents: saved.paymentEvents,
+        order: saved.orders.find((o) => o.id === orderId) || updatedOrder,
       });
     }
 
@@ -1195,6 +1215,14 @@ export async function POST(request: Request) {
 
       const auth = await requireOwnerForShop(state, existing.shopId);
       if (!auth.ok) return auth.response;
+      if (existing.paymentStatus === "PAID" && decision === "confirm") {
+        return NextResponse.json({
+          order: existing,
+          duplicate: true,
+          orders: state.orders.filter((o) => o.shopId === auth.owner.shopId),
+          paymentEvents: state.paymentEvents.filter((e) => e.shopId === auth.owner.shopId),
+        });
+      }
 
       const verifiedBy = auth.owner.name;
       const verifiedAt = new Date().toISOString();
@@ -1262,15 +1290,15 @@ export async function POST(request: Request) {
         });
       }
 
-      const saved = await writeMarketplace({
-        ...state,
-        orders: state.orders.map((o) => (o.id === orderId ? updatedOrder : o)),
-        paymentEvents: [verifyEvent, ...state.paymentEvents].slice(0, 200),
-      });
+      const saved = await mutateMarketplace((latest) => ({
+        ...latest,
+        orders: latest.orders.map((o) => (o.id === orderId ? updatedOrder : o)),
+        paymentEvents: [verifyEvent, ...latest.paymentEvents],
+      }));
       return NextResponse.json({
-        order: updatedOrder,
-        orders: saved.orders,
-        paymentEvents: saved.paymentEvents,
+        order: saved.orders.find((o) => o.id === orderId) || updatedOrder,
+        orders: saved.orders.filter((o) => o.shopId === auth.owner.shopId),
+        paymentEvents: saved.paymentEvents.filter((e) => e.shopId === auth.owner.shopId),
       });
     }
 
@@ -1314,8 +1342,23 @@ export async function POST(request: Request) {
           { status: 400 }
         );
       }
-      const lat = Number(body.lat ?? 13.0012);
-      const lng = Number(body.lng ?? 80.2681);
+      const parsedAddrLat = Number(body.lat);
+      const parsedAddrLng = Number(body.lng);
+      if (
+        !Number.isFinite(parsedAddrLat) ||
+        !Number.isFinite(parsedAddrLng) ||
+        parsedAddrLat < -90 ||
+        parsedAddrLat > 90 ||
+        parsedAddrLng < -180 ||
+        parsedAddrLng > 180
+      ) {
+        return NextResponse.json(
+          { error: "Please pin your exact location on the map before saving this address." },
+          { status: 400 }
+        );
+      }
+      const lat = parsedAddrLat;
+      const lng = parsedAddrLng;
       const label =
         body.label === "Work" || body.label === "Other" ? body.label : "Home";
       const id =
@@ -1362,9 +1405,9 @@ export async function POST(request: Request) {
         address: addr,
         addresses: filterAddressesForCustomer(saved.addresses, nextSessionPreview),
       });
+      // SECURITY: Do NOT bind unverified address phone into session.verifiedPhones!
       attachCustomerSessionCookie(scopedRes, customerSession, {
         addressId: addr.id,
-        phone: digits || undefined,
       });
       return scopedRes;
     }
@@ -1414,7 +1457,8 @@ export async function POST(request: Request) {
           (o) =>
             o.shopId === shop.id &&
             o.invoiceNumber.toUpperCase() === body.invoiceNumber?.toString().trim().toUpperCase() &&
-            o.paymentStatus === "PAID"
+            o.paymentStatus === "PAID" &&
+            doesOrderBelongToCustomer(o, customerSession)
         );
 
       const review: MarketplaceReview = {
@@ -1431,27 +1475,32 @@ export async function POST(request: Request) {
         createdAt: "Just now",
       };
 
-      const shopReviews = [review, ...state.reviews.filter((r) => r.shopId === shop.id)];
-      const avgRating = Number(
-        (shopReviews.reduce((s, r) => s + r.rating, 0) / shopReviews.length).toFixed(1)
-      );
-
-      const saved = await writeMarketplace({
-        ...state,
-        reviews: [review, ...state.reviews].slice(0, 80),
-        shops: state.shops.map((s) =>
-          s.id === shop.id ? { ...s, rating: avgRating, reviewCount: s.reviewCount + 1 } : s
-        ),
+      const saved = await mutateMarketplace((latest) => {
+        const shopReviews = [review, ...latest.reviews.filter((r) => r.shopId === shop.id)];
+        const nextAvg = Number(
+          (shopReviews.reduce((s, r) => s + r.rating, 0) / shopReviews.length).toFixed(1)
+        );
+        return {
+          ...latest,
+          reviews: [review, ...latest.reviews].slice(0, 200),
+          shops: latest.shops.map((s) =>
+            s.id === shop.id ? { ...s, rating: nextAvg, reviewCount: shopReviews.length } : s
+          ),
+        };
       });
 
-      return NextResponse.json({ review, shops: saved.shops, reviews: saved.reviews });
+      return NextResponse.json({ review, reviews: saved.reviews.filter((r) => r.shopId === shop.id) });
     }
 
     if (body.action === "submit_split_rating" && typeof body.orderId === "string") {
+      const targetOrder = state.orders.find((o) => o.id === body.orderId);
+      if (!targetOrder || !doesOrderBelongToCustomer(targetOrder, customerSession)) {
+        return NextResponse.json({ error: "Forbidden: order does not belong to your session." }, { status: 403 });
+      }
       const clamp = (v: unknown) => Math.min(5, Math.max(1, Math.round(Number(v || 5))));
-      const saved = await writeMarketplace({
-        ...state,
-        orders: state.orders.map((o) =>
+      const saved = await mutateMarketplace((latest) => ({
+        ...latest,
+        orders: latest.orders.map((o) =>
           o.id === body.orderId
             ? {
                 ...o,
@@ -1461,8 +1510,8 @@ export async function POST(request: Request) {
               }
             : o
         ),
-      });
-      return NextResponse.json({ orders: saved.orders });
+      }));
+      return NextResponse.json({ order: saved.orders.find((o) => o.id === body.orderId) || null });
     }
 
     if (body.action === "create_quality_claim") {
@@ -1470,6 +1519,9 @@ export async function POST(request: Request) {
       const order = state.orders.find((o) => o.id === orderId);
       if (!order) {
         return NextResponse.json({ error: "Order not found." }, { status: 404 });
+      }
+      if (!doesOrderBelongToCustomer(order, customerSession)) {
+        return NextResponse.json({ error: "Forbidden: you can only report issues on your own orders." }, { status: 403 });
       }
       const claim: FreshnessClaim = {
         id: crypto.randomUUID(),
@@ -1493,11 +1545,11 @@ export async function POST(request: Request) {
         creditAmount: 0,
         createdAt: new Date().toISOString(),
       };
-      const saved = await writeMarketplace({
-        ...state,
-        freshnessClaims: [claim, ...state.freshnessClaims].slice(0, 100),
-      });
-      return NextResponse.json({ claim, freshnessClaims: saved.freshnessClaims });
+      await mutateMarketplace((latest) => ({
+        ...latest,
+        freshnessClaims: [claim, ...latest.freshnessClaims].slice(0, 200),
+      }));
+      return NextResponse.json({ claim });
     }
 
     if (body.action === "create_bulk_inquiry") {
@@ -1526,11 +1578,11 @@ export async function POST(request: Request) {
         status: "NEW",
         createdAt: new Date().toISOString(),
       };
-      const saved = await writeMarketplace({
-        ...state,
-        bulkInquiries: [inquiry, ...state.bulkInquiries].slice(0, 100),
-      });
-      return NextResponse.json({ inquiry, bulkInquiries: saved.bulkInquiries });
+      await mutateMarketplace((latest) => ({
+        ...latest,
+        bulkInquiries: [inquiry, ...latest.bulkInquiries].slice(0, 200),
+      }));
+      return NextResponse.json({ inquiry });
     }
 
     if (body.action === "create_subscription") {
@@ -1561,10 +1613,10 @@ export async function POST(request: Request) {
           .slice(0, 10),
         createdAt: new Date().toISOString(),
       };
-      const saved = await writeMarketplace({
-        ...state,
-        subscriptions: [sub, ...state.subscriptions].slice(0, 100),
-      });
+      const saved = await mutateMarketplace((latest) => ({
+        ...latest,
+        subscriptions: [sub, ...latest.subscriptions].slice(0, 200),
+      }));
       const res = NextResponse.json({
         subscription: sub,
         subscriptions: [
@@ -1575,9 +1627,9 @@ export async function POST(request: Request) {
           ),
         ],
       });
+      // SECURITY: Do NOT bind unverified subscription phone into session.verifiedPhones!
       attachCustomerSessionCookie(res, customerSession, {
         subscriptionId: sub.id,
-        phone: sub.customerPhone,
       });
       return res;
     }
@@ -1598,11 +1650,11 @@ export async function POST(request: Request) {
         customerPhone: formatIndianPhone(digits),
         createdAt: new Date().toISOString(),
       };
-      const saved = await writeMarketplace({
-        ...state,
-        stockAlerts: [alertReq, ...state.stockAlerts].slice(0, 100),
-      });
-      return NextResponse.json({ alert: alertReq, stockAlerts: saved.stockAlerts });
+      await mutateMarketplace((latest) => ({
+        ...latest,
+        stockAlerts: [alertReq, ...latest.stockAlerts].slice(0, 200),
+      }));
+      return NextResponse.json({ alert: alertReq });
     }
 
     return NextResponse.json({ error: "Unknown marketplace action." }, { status: 400 });
@@ -1632,13 +1684,60 @@ export async function PATCH(request: Request) {
         "Out for Delivery",
         "Delivered",
         "Picked Up",
+        "Cancelled",
+        "Rejected",
       ];
-      const nextStatus = allowed.includes(body.orderStatus as OrderStatus)
-        ? (body.orderStatus as OrderStatus)
-        : "Cleaning & Cutting";
+      if (!allowed.includes(body.orderStatus as OrderStatus)) {
+        return NextResponse.json({ error: "Invalid order status." }, { status: 400 });
+      }
+      const nextStatus = body.orderStatus as OrderStatus;
 
-      // SECURITY: Prevent marking Delivery orders as Delivered without handover proof
-      if (nextStatus === "Delivered" && targetOrder.orderType === "Delivery" && !targetOrder.isWalkIn) {
+      // SECURITY: Enforce valid order state transitions per fulfillment type (blocks backward jumps & skips)
+      const isPickupOrder = targetOrder.orderType === "Pickup" || targetOrder.fulfillmentType === "pickup";
+      const validNext: Record<string, OrderStatus[]> = {
+        "Order Received": ["Order Received", "Cleaning & Cutting", "Cancelled", "Rejected"],
+        "Cleaning & Cutting": isPickupOrder
+          ? ["Cleaning & Cutting", "Sealed & Ready", "Ready for Pickup", "Cancelled"]
+          : ["Cleaning & Cutting", "Sealed & Ready", "Cancelled"],
+        "Sealed & Ready": isPickupOrder
+          ? ["Sealed & Ready", "Ready for Pickup", "Picked Up", "Cancelled"]
+          : ["Sealed & Ready", "Out for Delivery", "Cancelled"],
+        "Ready for Pickup": isPickupOrder
+          ? ["Ready for Pickup", "Picked Up", "Cancelled"]
+          : ["Ready for Pickup", "Out for Delivery", "Cancelled"],
+        "Out for Delivery": isPickupOrder
+          ? ["Out for Delivery", "Picked Up", "Delivered"]
+          : ["Out for Delivery", "Delivered"],
+        Delivered: ["Delivered"],
+        "Picked Up": ["Picked Up"],
+        Cancelled: ["Cancelled"],
+        Rejected: ["Rejected"],
+      };
+      if (!(validNext[targetOrder.orderStatus] || []).includes(nextStatus)) {
+        return NextResponse.json(
+          {
+            error: `Invalid status transition: "${targetOrder.orderStatus}" → "${nextStatus}" is not allowed for ${targetOrder.orderType} orders.`,
+            code: "INVALID_STATUS_TRANSITION",
+          },
+          { status: 409 }
+        );
+      }
+
+      // SECURITY: Prevent completing ANY Delivery order without handover proof (blocks "Picked Up" bypass too!)
+      if (
+        (nextStatus === "Delivered" || nextStatus === "Picked Up") &&
+        targetOrder.orderType === "Delivery" &&
+        !targetOrder.isWalkIn
+      ) {
+        if (nextStatus === "Picked Up") {
+          return NextResponse.json(
+            {
+              error: 'Use "Delivered" (with handover proof) to complete Home Delivery orders.',
+              code: "WRONG_COMPLETION_STATUS",
+            },
+            { status: 400 }
+          );
+        }
         const activeBooking = state.deliveryBookings.find(
           (b) => b.orderId === targetOrder.id && b.bookingStatus !== "CANCELLED"
         );
@@ -1698,6 +1797,23 @@ export async function PATCH(request: Request) {
         }
       }
 
+      const isCancelling =
+        (nextStatus === "Cancelled" || nextStatus === "Rejected") &&
+        targetOrder.orderStatus !== "Cancelled" &&
+        targetOrder.orderStatus !== "Rejected" &&
+        targetOrder.orderStatus !== "Delivered" &&
+        targetOrder.orderStatus !== "Picked Up";
+
+      const restoreGramsByProduct = new Map<string, number>();
+      if (isCancelling) {
+        for (const it of targetOrder.items || []) {
+          restoreGramsByProduct.set(
+            it.productId,
+            (restoreGramsByProduct.get(it.productId) || 0) + Number(it.weightGrams || 0)
+          );
+        }
+      }
+
       const saved = await mutateMarketplace((latest) => ({
         ...latest,
         orders: latest.orders.map((o) => {
@@ -1707,31 +1823,40 @@ export async function PATCH(request: Request) {
             orderStatus: nextStatus,
           };
         }),
+        products: isCancelling
+          ? latest.products.map((p) => {
+              const addBack = restoreGramsByProduct.get(p.id);
+              if (!addBack || p.shopId !== targetOrder.shopId) return p;
+              const nextStock = Math.round(Number(p.stockGrams || 0) + addBack);
+              return { ...p, stockGrams: nextStock, inStock: nextStock > 0 };
+            })
+          : latest.products,
         deliveryBookings: autoBookedBooking
-          ? [autoBookedBooking, ...latest.deliveryBookings].slice(0, 200)
+          ? [autoBookedBooking, ...latest.deliveryBookings]
           : latest.deliveryBookings,
         deliveryEvents: autoBookedBooking
-          ? [
-              ...(nextEvents.slice(0, 1)),
-              ...latest.deliveryEvents,
-            ].slice(0, 250)
+          ? [...nextEvents.slice(0, 1), ...latest.deliveryEvents]
           : latest.deliveryEvents,
       }));
       const updatedOrd = saved.orders.find((o) => o.id === body.orderId);
       if (updatedOrd) {
         try {
           await syncNeonOrderAndCustomer(updatedOrd);
-        } catch {
-          // Non-blocking sync
+        } catch (syncErr) {
+          console.error("[order-status] neon sync failed", syncErr instanceof Error ? syncErr.message : "unknown");
         }
         // Idempotently award FissoFish Rewards & referral bonus ONLY when Delivered / Picked Up
         if (nextStatus === "Delivered" || nextStatus === "Picked Up") {
           await awardOrderRewardsIdempotent(updatedOrd, saved.orders, saved.shops).catch(() => {});
-        } else if (updatedOrd.paymentStatus === "REFUNDED") {
+        } else if (
+          updatedOrd.paymentStatus === "REFUNDED" ||
+          nextStatus === "Cancelled" ||
+          nextStatus === "Rejected"
+        ) {
           await reverseOrderRewardsIdempotent({
             orderId: updatedOrd.id,
             customerPhone: updatedOrd.customerPhone,
-            reason: "Order refunded",
+            reason: `Order ${nextStatus.toLowerCase()}`,
             refundRatio: 1,
             actorUserId: auth.owner.id,
           }).catch(() => {});
@@ -1769,9 +1894,9 @@ export async function PATCH(request: Request) {
           ? body.parcelPhotoUrl.trim()
           : target.sealedParcelPhotoUrl;
 
-      const saved = await writeMarketplace({
-        ...state,
-        orders: state.orders.map((o) =>
+      const saved = await mutateMarketplace((latest) => ({
+        ...latest,
+        orders: latest.orders.map((o) =>
           o.id === body.orderId
             ? {
                 ...o,
@@ -1788,15 +1913,15 @@ export async function PATCH(request: Request) {
               }
             : o
         ),
-        deliveryBookings: state.deliveryBookings.map((b) =>
+        deliveryBookings: latest.deliveryBookings.map((b) =>
           b.orderId === body.orderId && parcelPhotoUrl
             ? { ...b, sealedParcelPhotoUrl: parcelPhotoUrl }
             : b
         ),
-      });
+      }));
       return NextResponse.json({
-        orders: saved.orders,
-        deliveryBookings: saved.deliveryBookings,
+        orders: saved.orders.filter((o) => o.shopId === auth.owner.shopId),
+        deliveryBookings: saved.deliveryBookings.filter((b) => b.shopId === auth.owner.shopId),
       });
     }
 
@@ -1853,17 +1978,15 @@ export async function PATCH(request: Request) {
         ),
       };
 
-      const nextList = existing
-        ? state.deliverySettings.map((d) => (d.shopId === shopId ? updated : d))
-        : [...state.deliverySettings, updated];
-
-      const saved = await writeMarketplace({
-        ...state,
-        deliverySettings: nextList,
-      });
+      const saved = await mutateMarketplace((latest) => ({
+        ...latest,
+        deliverySettings: latest.deliverySettings.some((d) => d.shopId === shopId)
+          ? latest.deliverySettings.map((d) => (d.shopId === shopId ? updated : d))
+          : [...latest.deliverySettings, updated],
+      }));
       return NextResponse.json({
         settings: updated,
-        deliverySettings: saved.deliverySettings,
+        deliverySettings: saved.deliverySettings.filter((d) => d.shopId === auth.owner.shopId),
       });
     }
 
@@ -1904,9 +2027,9 @@ export async function PATCH(request: Request) {
           : body.status === "WALLET_CREDITED" || body.status === "APPROVED_WALLET"
           ? "WALLET_CREDITED"
           : "CLOSED";
-      const saved = await writeMarketplace({
-        ...state,
-        freshnessClaims: state.freshnessClaims.map((c) =>
+      const saved = await mutateMarketplace((latest) => ({
+        ...latest,
+        freshnessClaims: latest.freshnessClaims.map((c) =>
           c.id === body.claimId
             ? {
                 ...c,
@@ -1915,8 +2038,10 @@ export async function PATCH(request: Request) {
               }
             : c
         ),
+      }));
+      return NextResponse.json({
+        freshnessClaims: saved.freshnessClaims.filter((c) => c.shopId === auth.owner.shopId),
       });
-      return NextResponse.json({ freshnessClaims: saved.freshnessClaims });
     }
 
     if (body.action === "quote_bulk_inquiry" && typeof body.inquiryId === "string") {
@@ -1926,9 +2051,9 @@ export async function PATCH(request: Request) {
       }
       const auth = await requireOwnerForShop(state, existingInq.shopId);
       if (!auth.ok) return auth.response;
-      const saved = await writeMarketplace({
-        ...state,
-        bulkInquiries: state.bulkInquiries.map((q) =>
+      const saved = await mutateMarketplace((latest) => ({
+        ...latest,
+        bulkInquiries: latest.bulkInquiries.map((q) =>
           q.id === body.inquiryId
             ? {
                 ...q,
@@ -1942,20 +2067,45 @@ export async function PATCH(request: Request) {
               }
             : q
         ),
+      }));
+      return NextResponse.json({
+        bulkInquiries: saved.bulkInquiries.filter((q) => q.shopId === auth.owner.shopId),
       });
-      return NextResponse.json({ bulkInquiries: saved.bulkInquiries });
     }
 
     if (body.action === "toggle_subscription" && typeof body.subscriptionId === "string") {
+      const targetSub = state.subscriptions.find((s) => s.id === body.subscriptionId);
+      if (!targetSub) {
+        return NextResponse.json({ error: "Subscription not found." }, { status: 404 });
+      }
+      const [custSess, subOwner] = await Promise.all([
+        getCustomerSession(),
+        getAuthenticatedOwner(state),
+      ]);
+      const isSubOwner = Boolean(subOwner && subOwner.shopId === targetSub.shopId);
+      const subDigits = extractIndian10Digits(targetSub.customerPhone || "") || "";
+      const isSubCustomer =
+        custSess.subscriptionIds.includes(targetSub.id) ||
+        (subDigits.length === 10 && custSess.verifiedPhones.includes(subDigits));
+      if (!isSubOwner && !isSubCustomer) {
+        return NextResponse.json(
+          { error: "Forbidden: you cannot modify this subscription." },
+          { status: 403 }
+        );
+      }
       const nextStatus: CatchSubscription["status"] =
         body.status === "ACTIVE" ? "ACTIVE" : "PAUSED";
-      const saved = await writeMarketplace({
-        ...state,
-        subscriptions: state.subscriptions.map((s) =>
+      const saved = await mutateMarketplace((latest) => ({
+        ...latest,
+        subscriptions: latest.subscriptions.map((s) =>
           s.id === body.subscriptionId ? { ...s, status: nextStatus } : s
         ),
+      }));
+      return NextResponse.json({
+        subscriptions: isSubOwner
+          ? saved.subscriptions.filter((s) => s.shopId === subOwner!.shopId)
+          : filterSubscriptionsForCustomer(saved.subscriptions, custSess),
       });
-      return NextResponse.json({ subscriptions: saved.subscriptions });
     }
 
     if (body.action === "add_wholesale_batch") {
@@ -1978,11 +2128,14 @@ export async function PATCH(request: Request) {
         wastageKg,
         createdAt: new Date().toISOString(),
       };
-      const saved = await writeMarketplace({
-        ...state,
-        wholesaleBatches: [batch, ...state.wholesaleBatches].slice(0, 100),
+      const saved = await mutateMarketplace((latest) => ({
+        ...latest,
+        wholesaleBatches: [batch, ...latest.wholesaleBatches].slice(0, 200),
+      }));
+      return NextResponse.json({
+        batch,
+        wholesaleBatches: saved.wholesaleBatches.filter((b) => b.shopId === auth.owner.shopId),
       });
-      return NextResponse.json({ batch, wholesaleBatches: saved.wholesaleBatches });
     }
 
     if (body.action === "delete_wholesale_batch" && typeof body.batchId === "string") {
@@ -1992,10 +2145,10 @@ export async function PATCH(request: Request) {
       }
       const auth = await requireOwnerForShop(state, targetBatch.shopId);
       if (!auth.ok) return auth.response;
-      const saved = await writeMarketplace({
-        ...state,
-        wholesaleBatches: state.wholesaleBatches.filter((b) => b.id !== body.batchId),
-      });
+      const saved = await mutateMarketplace((latest) => ({
+        ...latest,
+        wholesaleBatches: latest.wholesaleBatches.filter((b) => b.id !== body.batchId),
+      }));
       return NextResponse.json({
         wholesaleBatches: saved.wholesaleBatches.filter((b) => b.shopId === auth.owner.shopId),
       });
@@ -2016,18 +2169,33 @@ export async function PATCH(request: Request) {
         ...latest,
         products: latest.products.map((p) => {
           if (p.id !== pid) return p;
+          const nextKgPrice =
+            typeof body.pricePerKg === "number" && body.pricePerKg >= 0
+              ? Math.round(body.pricePerKg)
+              : p.pricePerKg;
+          const rateChanged = nextKgPrice !== p.pricePerKg;
+          const nextStockGrams =
+            typeof body.stockGrams === "number" && body.stockGrams >= 0
+              ? Math.round(body.stockGrams)
+              : p.stockGrams;
           return {
             ...p,
             isSample: false,
-            pricePerKg:
-              typeof body.pricePerKg === "number" && body.pricePerKg >= 0
-                ? Math.round(body.pricePerKg)
-                : p.pricePerKg,
-            stockGrams:
-              typeof body.stockGrams === "number" && body.stockGrams >= 0
-                ? Math.round(body.stockGrams)
-                : p.stockGrams,
-            inStock: typeof body.inStock === "boolean" ? body.inStock : p.inStock,
+            pricePerKg: nextKgPrice,
+            ...(rateChanged
+              ? {
+                  price1kg: nextKgPrice,
+                  price500g: Math.round(nextKgPrice / 2),
+                  price250g: Math.round(nextKgPrice / 4),
+                }
+              : {}),
+            stockGrams: nextStockGrams,
+            inStock:
+              typeof body.inStock === "boolean"
+                ? body.inStock
+                : nextStockGrams > 0
+                ? p.inStock
+                : false,
             caughtToday: typeof body.caughtToday === "boolean" ? body.caughtToday : p.caughtToday,
           };
         }),
@@ -2046,8 +2214,11 @@ export async function PATCH(request: Request) {
         return NextResponse.json({ error: "Invalid shopId." }, { status: 400 });
       }
 
-      const pricePerKg = Math.max(50, Math.round(Number(body.pricePerKg || 450)));
-      const stockGrams = Math.max(0, Math.round(Number(body.stockGrams || 10000)));
+      const pricePerKg = Math.max(50, Math.round(Number(body.pricePerKg ?? 450)));
+      const stockGrams =
+        body.stockGrams !== undefined && body.stockGrams !== null && body.stockGrams !== ""
+          ? Math.max(0, Math.round(Number(body.stockGrams)))
+          : 10000;
       const pricingMode: "per_kg" | "custom_packs" =
         body.pricingMode === "custom_packs" ? "custom_packs" : "per_kg";
       const allow250g = body.allow250g !== false;
@@ -2152,17 +2323,25 @@ export async function PATCH(request: Request) {
         Array.isArray(body.cutOptions) && body.cutOptions.length > 0
           ? body.cutOptions.map(String)
           : ["Curry Cut", "Fry Slices", "Whole Cleaned"];
-      const imageUrl = String(body.imageUrl || "/images/seer-fish.webp");
+      const rawImageUrl = String(body.imageUrl || "/images/seer-fish.webp").trim();
+      const imageUrl =
+        rawImageUrl.startsWith("/") || rawImageUrl.startsWith("https://")
+          ? rawImageUrl
+          : "/images/seer-fish.webp";
       const description = String(
         body.description || "Fresh morning catch cleaned and custom-cut to order."
       ).trim();
+      const productTags =
+        itemCategory === "fish"
+          ? [baseTag, ...cutOptions]
+          : [ITEM_CATEGORY_META[itemCategory].labelEn, ...cutOptions];
 
       const customLibEntry: FishLibraryItem = {
         id: `lib-custom-${crypto.randomUUID().slice(0, 8)}`,
         name,
         tamilName: tamilName || name,
         waterType,
-        categoryTags: [baseTag, ...cutOptions],
+        categoryTags: productTags,
         defaultCutOptions: cutOptions,
         suggestedPricePerKg: pricePerKg,
         description,
@@ -2179,7 +2358,7 @@ export async function PATCH(request: Request) {
         name,
         tamilName: tamilName || name,
         waterType,
-        categoryTags: [baseTag, ...cutOptions],
+        categoryTags: productTags,
         pricePerKg: price1kg,
         ...packFields,
         stockGrams,
@@ -2236,7 +2415,25 @@ export async function PATCH(request: Request) {
         ...latest,
         products: latest.products.map((p) => {
           if (p.id !== pid) return p;
-          return {
+            const nextCat: ItemCategory = ALL_ITEM_CATEGORIES.includes(body.itemCategory as ItemCategory)
+              ? (body.itemCategory as ItemCategory)
+              : p.itemCategory || "fish";
+            const nextImg =
+              typeof body.imageUrl === "string" &&
+              (body.imageUrl.trim().startsWith("/") || body.imageUrl.trim().startsWith("https://"))
+                ? body.imageUrl.trim()
+                : p.imageUrl;
+            const nextPrice1kg =
+              typeof body.price1kg === "number" && body.price1kg >= 50
+                ? Math.round(body.price1kg)
+                : typeof body.pricePerKg === "number" && body.pricePerKg >= 50
+                ? Math.round(body.pricePerKg)
+                : p.pricePerKg;
+            const kgEditedWithoutPacks =
+              typeof body.pricePerKg === "number" &&
+              body.pricePerKg >= 50 &&
+              body.price1kg === undefined;
+            return {
             ...p,
             isSample: false,
             name:
@@ -2247,21 +2444,23 @@ export async function PATCH(request: Request) {
                 : p.tamilName,
             waterType,
             cutOptions,
-            categoryTags: [baseTag, ...cutOptions],
+            categoryTags:
+              nextCat === "fish"
+                ? [baseTag, ...cutOptions]
+                : [ITEM_CATEGORY_META[nextCat].labelEn, ...cutOptions],
             description:
               typeof body.description === "string" && body.description.trim()
                 ? body.description.trim()
                 : p.description,
-            imageUrl:
-              typeof body.imageUrl === "string" && body.imageUrl.trim()
-                ? body.imageUrl.trim()
-                : p.imageUrl,
-            pricePerKg:
-              typeof body.price1kg === "number" && body.price1kg >= 50
-                ? Math.round(body.price1kg)
-                : typeof body.pricePerKg === "number" && body.pricePerKg >= 50
-                ? Math.round(body.pricePerKg)
-                : p.pricePerKg,
+            imageUrl: nextImg,
+            pricePerKg: nextPrice1kg,
+            ...(kgEditedWithoutPacks
+              ? {
+                  price1kg: nextPrice1kg,
+                  price500g: Math.round(nextPrice1kg / 2),
+                  price250g: Math.round(nextPrice1kg / 4),
+                }
+              : {}),
             ...(body.pricingMode === "per_kg" || body.pricingMode === "custom_packs"
               ? { pricingMode: body.pricingMode }
               : {}),
@@ -2388,14 +2587,19 @@ export async function PATCH(request: Request) {
             if (selectedIds && selectedIds.size > 0 && !selectedIds.has(p.id)) return p;
             if (filterWater && p.waterType !== filterWater) return p;
             updatedCount += 1;
-            const nextPrice =
+            const nextPrice = Math.max(
+              50,
               mode === "percent"
                 ? Math.round(p.pricePerKg * (1 + amount / 100))
-                : Math.round(p.pricePerKg + amount);
+                : Math.round(p.pricePerKg + amount)
+            );
             return {
               ...p,
               isSample: false,
-              pricePerKg: Math.max(50, nextPrice),
+              pricePerKg: nextPrice,
+              price1kg: nextPrice,
+              price500g: Math.round(nextPrice / 2),
+              price250g: Math.round(nextPrice / 4),
             };
           }),
         };
@@ -2564,11 +2768,18 @@ export async function PATCH(request: Request) {
             isOpen: typeof body.isOpen === "boolean" ? body.isOpen : s.isOpen,
             ...(Array.isArray(body.shopCategories)
               ? {
-                  shopCategories: (body.shopCategories as unknown[])
-                    .map(String)
-                    .filter((c): c is ItemCategory =>
-                      ALL_ITEM_CATEGORIES.includes(c as ItemCategory)
-                    ),
+                  shopCategories: Array.from(
+                    new Set(
+                      (body.shopCategories as unknown[])
+                        .map(String)
+                        .filter(
+                          (c): c is ItemCategory =>
+                            ALL_ITEM_CATEGORIES.includes(c as ItemCategory) &&
+                            (!ITEM_CATEGORY_META[c as ItemCategory].requiresComplianceApproval ||
+                              (s.shopCategories || []).includes(c as ItemCategory))
+                        )
+                    )
+                  ),
                 }
               : {}),
             ...(typeof body.halalCertified === "boolean"
@@ -2622,7 +2833,7 @@ export async function PATCH(request: Request) {
           };
         }),
       }));
-      return NextResponse.json({ shops: saved.shops });
+      return NextResponse.json({ shops: saved.shops.filter((s) => s.id === auth.owner.shopId) });
     }
 
     if (body.action === "set_shop_availability" && typeof body.shopId === "string") {
@@ -2929,6 +3140,23 @@ export async function PATCH(request: Request) {
       const auth = await requireOwnerForShop(state, targetOrder.shopId);
       if (!auth.ok) return auth.response;
 
+      if (targetOrder.orderType !== "Pickup" && targetOrder.fulfillmentType !== "pickup") {
+        return NextResponse.json(
+          { error: "Only Self-Pickup orders can be marked Ready for Pickup." },
+          { status: 400 }
+        );
+      }
+      if (
+        targetOrder.orderStatus === "Picked Up" ||
+        targetOrder.orderStatus === "Delivered" ||
+        targetOrder.orderStatus === "Cancelled" ||
+        targetOrder.orderStatus === "Rejected"
+      ) {
+        return NextResponse.json(
+          { error: `Order is already "${targetOrder.orderStatus}".` },
+          { status: 409 }
+        );
+      }
       const nowIso = new Date().toISOString();
       const saved = await mutateMarketplace((latest) => ({
         ...latest,
@@ -2949,11 +3177,49 @@ export async function PATCH(request: Request) {
       const auth = await requireOwnerForShop(state, targetOrder.shopId);
       if (!auth.ok) return auth.response;
 
+      if (
+        targetOrder.paymentStatus === "PAID" ||
+        targetOrder.paymentStatus === "REFUNDED" ||
+        targetOrder.paymentStatus === "FAILED"
+      ) {
+        return NextResponse.json(
+          { error: `Cannot collect balance on order with payment status "${targetOrder.paymentStatus}".` },
+          { status: 409 }
+        );
+      }
+      const isAllowedBalanceCollection =
+        targetOrder.paymentStatus === "COD" ||
+        targetOrder.paymentStage === "token_paid" ||
+        targetOrder.paymentStatus === "PARTIAL";
+      if (!isAllowedBalanceCollection) {
+        return NextResponse.json(
+          { error: "Verify the initial payment proof or wait for Razorpay confirmation before collecting balance." },
+          { status: 400 }
+        );
+      }
+
       const method =
         body.balancePaymentMethod === "upi_qr" || body.balancePaymentMethod === "razorpay"
           ? body.balancePaymentMethod
           : "cash";
+      const dueInr =
+        (targetOrder.balanceDueAmount ?? 0) > 0
+          ? Number(targetOrder.balanceDueAmount)
+          : Math.max(0, Number(targetOrder.grandTotal) - Number(targetOrder.amountPaid || 0));
       const nowIso = new Date().toISOString();
+      const balEvent = makePaymentEvent({
+        orderId: targetOrder.id,
+        shopId: targetOrder.shopId,
+        invoiceNumber: targetOrder.invoiceNumber,
+        eventType: "balance_collected",
+        paymentMethod: method === "razorpay" ? "RAZORPAY" : method === "upi_qr" ? "UPI_QR" : "COD",
+        status: "PAID",
+        expectedAmountPaise: Math.round(dueInr * 100),
+        receivedAmountPaise: Math.round(dueInr * 100),
+        mismatchFlag: false,
+        actor: auth.owner.name,
+        notes: `Balance ₹${dueInr} collected via ${method}.`,
+      });
       const saved = await mutateMarketplace((latest) => ({
         ...latest,
         orders: latest.orders.map((o) =>
@@ -2971,6 +3237,7 @@ export async function PATCH(request: Request) {
                 paymentStatus: "PAID",
               }
         ),
+        paymentEvents: [balEvent, ...latest.paymentEvents],
       }));
       return NextResponse.json({
         orders: saved.orders.filter((o) => o.shopId === auth.owner.shopId),

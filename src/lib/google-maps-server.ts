@@ -36,7 +36,8 @@ export async function searchPlacesWithFallback(
           clean
         )}&components=country:in&location=11.01827,76.96777&radius=35000&key=${encodeURIComponent(
           serverKey
-        )}`
+        )}`,
+        { signal: AbortSignal.timeout(6000) }
       );
       const autoData = (await autoRes.json()) as {
         status?: string;
@@ -61,7 +62,8 @@ export async function searchPlacesWithFallback(
                 const detRes = await fetch(
                   `https://maps.googleapis.com/maps/api/place/details/json?place_id=${encodeURIComponent(
                     placeId
-                  )}&fields=geometry,formatted_address,name&key=${encodeURIComponent(serverKey)}`
+                  )}&fields=geometry,formatted_address,name&key=${encodeURIComponent(serverKey)}`,
+                  { signal: AbortSignal.timeout(6000) }
                 );
                 const detData = (await detRes.json()) as {
                   result?: {
@@ -106,7 +108,7 @@ export async function searchPlacesWithFallback(
       `https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&countrycodes=in&viewbox=76.75,11.20,77.25,10.85&limit=6&q=${encodeURIComponent(
         queryWithBias
       )}`,
-      { headers: { "User-Agent": "Fisso-Marketplace/1.0" } }
+      { headers: { "User-Agent": "Fisso-Marketplace/1.0" }, signal: AbortSignal.timeout(6000) }
     );
     if (res.ok) {
       const data = (await res.json()) as Array<{
@@ -171,7 +173,8 @@ export async function reverseGeocodeWithFallback(
       const res = await fetch(
         `https://maps.googleapis.com/maps/api/geocode/json?latlng=${lat},${lng}&key=${encodeURIComponent(
           serverKey
-        )}`
+        )}`,
+        { signal: AbortSignal.timeout(6000) }
       );
       const data = (await res.json()) as {
         status?: string;
@@ -210,7 +213,7 @@ export async function reverseGeocodeWithFallback(
   try {
     const res = await fetch(
       `https://nominatim.openstreetmap.org/reverse?format=jsonv2&addressdetails=1&lat=${lat}&lon=${lng}`,
-      { headers: { Accept: "application/json", "User-Agent": "Fisso-Marketplace/1.0" } }
+      { headers: { Accept: "application/json", "User-Agent": "Fisso-Marketplace/1.0" }, signal: AbortSignal.timeout(6000) }
     );
     if (!res.ok) return null;
     const data = (await res.json()) as {
@@ -267,7 +270,7 @@ export async function getRoadDistanceWithFallback(
       const url = `https://maps.googleapis.com/maps/api/distancematrix/json?origins=${originLat},${originLng}&destinations=${destLat},${destLng}&mode=driving&departure_time=now&key=${encodeURIComponent(
         serverKey
       )}`;
-      const res = await fetch(url);
+      const res = await fetch(url, { signal: AbortSignal.timeout(6000) });
       const data = (await res.json()) as {
         status?: string;
         rows?: Array<{
@@ -337,7 +340,7 @@ export async function resolveGoogleMapsLinkServer(rawInput: string): Promise<{
 }> {
   const input = rawInput.trim();
   const looksLikeHttp = /^https?:\/\//i.test(input);
-  let currentUrlObj = isAllowedMapsUrl(input);
+  const currentUrlObj = isAllowedMapsUrl(input);
   if (looksLikeHttp && !currentUrlObj) {
     return {
       ok: false,

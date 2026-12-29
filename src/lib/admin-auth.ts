@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { ensureAdminSchema, getAdminSql } from "./admin-db";
+import { resolveServerSecret } from "./server-secrets";
 import type {
   AdminResource,
   AdminRole,
@@ -14,11 +15,11 @@ export const ADMIN_COOKIE_NAME = "fisso_admin_session";
 const BASE32_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 
 function getEncryptionKey(): Buffer {
-  const material =
-    process.env.ADMIN_SESSION_SECRET ||
-    process.env.ADMIN_TOTP_KEY ||
-    process.env.DATABASE_URL ||
-    "fisso-dev-fallback-key-change-in-production";
+  const material = resolveServerSecret("admin-encryption", [
+    process.env.ADMIN_SESSION_SECRET,
+    process.env.ADMIN_TOTP_KEY,
+    process.env.DATABASE_URL,
+  ]);
   return crypto.createHash("sha256").update(material).digest();
 }
 

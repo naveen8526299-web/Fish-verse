@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { extractIndian10Digits, readMarketplace, writeMarketplace } from "@/lib/marketplace";
+import { extractIndian10Digits, mutateMarketplace, readMarketplace } from "@/lib/marketplace";
 import { requireOwnerForShop } from "@/lib/owner-auth";
 import {
   buildPaymentLinkCallbackUrl,
@@ -48,7 +48,13 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Order is already PAID." }, { status: 400 });
     }
 
-    const expectedAmountPaise = Math.round(Number(order.grandTotal) * 100);
+    const chargeInr =
+      order.paymentPlan === "advance_token" && (order.advancePaidAmount ?? 0) <= 0
+        ? Number(order.advanceTokenAmount || order.grandTotal)
+        : (order.balanceDueAmount ?? 0) > 0
+        ? Number(order.balanceDueAmount)
+        : Number(order.grandTotal);
+    const expectedAmountPaise = Math.round(chargeInr * 100);
     const digits = extractIndian10Digits(order.customerPhone);
     const contact = digits ? `+91${digits}` : undefined;
 
@@ -111,17 +117,17 @@ export async function POST(request: Request) {
       notes: `Generated Razorpay Payment Link ${rzpRes.data.short_url}`,
     });
 
-    const saved = await writeMarketplace({
-      ...state,
-      orders: state.orders.map((o) => (o.id === order.id ? updatedOrder : o)),
-      paymentEvents: [ev, ...state.paymentEvents].slice(0, 200),
-    });
+    const saved = await mutateMarketplace((latest) => ({
+      ...latest,
+      orders: latest.orders.map((o) => (o.id === order.id ? updatedOrder : o)),
+      paymentEvents: [ev, ...latest.paymentEvents],
+    }));
 
     return NextResponse.json({
       short_url: rzpRes.data.short_url,
       razorpay_payment_link_id: rzpRes.data.id,
-      order: updatedOrder,
-      orders: saved.orders,
+      order: saved.orders.find((o) => o.id === order.id) || updatedOrder,
+      orders: saved.orders.filter((o) => o.shopId === auth.owner.shopId),
     });
   } catch {
     return NextResponse.json({ error: "Could not create payment link." }, { status: 400 });

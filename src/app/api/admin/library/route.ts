@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireAdmin, writeAuditLog } from "@/lib/admin-auth";
-import { readMarketplace, writeMarketplace } from "@/lib/marketplace";
+import { mutateMarketplace, readMarketplace } from "@/lib/marketplace";
 
 export async function GET(request: Request) {
   const auth = await requireAdmin(request, "catalogue", "view");
@@ -39,17 +39,17 @@ export async function POST(request: Request) {
     }
 
     const nextStatus = action === "approve" ? "APPROVED" : "REJECTED";
-    const saved = await writeMarketplace({
-      ...state,
-      fishLibrary: state.fishLibrary.map((f) =>
+    const saved = await mutateMarketplace((latest) => ({
+      ...latest,
+      fishLibrary: latest.fishLibrary.map((f) =>
         f.id === libraryItemId ? { ...f, status: nextStatus } : f
       ),
-      products: state.products.map((p) =>
+      products: latest.products.map((p) =>
         p.libraryItemId === libraryItemId
           ? { ...p, libraryApprovalStatus: nextStatus }
           : p
       ),
-    });
+    }));
 
     await writeAuditLog({
       actorUserId: auth.user.id,
