@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { LegalDocumentView } from "@/components/legal/LegalDocumentView";
 
 export const metadata: Metadata = {
-  title: "Privacy Policy (DPDP Act 2023 Ready) | FissoFish",
+  title: "Privacy Policy (DPDP Act 2023 Ready)",
   description: "How FissoFish by VABNEX Innovations collects, protects, retains, and deletes customer and partner data under India's DPDP Act 2023.",
 };
 

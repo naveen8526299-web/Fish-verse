@@ -219,7 +219,7 @@ export default function PermissionsPage() {
               <div className="flex items-center gap-2 font-extrabold text-[#031628]">
                 <MapPin className="h-5 w-5 text-[#FC8019]" /> Location / GPS
               </div>
-              <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-bold uppercase text-slate-700">
+              <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-bold uppercase text-[#102B2E]">
                 {gpsStatus}
               </span>
             </div>
@@ -241,7 +241,7 @@ export default function PermissionsPage() {
               <div className="flex items-center gap-2 font-extrabold text-[#031628]">
                 <Bell className="h-5 w-5 text-[#10B981]" /> Order Notifications
               </div>
-              <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-bold uppercase text-slate-700">
+              <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-bold uppercase text-[#102B2E]">
                 {notifStatus}
               </span>
             </div>
@@ -266,7 +266,7 @@ export default function PermissionsPage() {
               <strong>Why:</strong> Optional UPI screenshot or fresh-fish defect proof photo upload.
               <br /><strong>Privacy:</strong> Strictly on-demand only — never accesses your gallery in background.
             </p>
-            <span className="inline-block rounded-full bg-emerald-50 px-3 py-1 text-[11px] font-bold text-emerald-800">
+            <span className="inline-block rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-900">
               On-Demand Only
             </span>
           </div>
@@ -404,9 +404,8 @@ export default function PermissionsPage() {
             </Link>
             <a
               href="https://dpbi.gov.in"
-              target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 text-emerald-700 hover:underline"
+              className="inline-flex items-center gap-1 text-[#14532D] hover:underline"
             >
               Data Protection Board of India <ExternalLink className="h-3 w-3" />
             </a>

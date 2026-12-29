@@ -45,6 +45,7 @@ export function OtpAuthWidget({
   showNameField = false,
   showShopFields = false,
   tone = "light",
+  lang = "en",
   submitLabel = "Verify & Continue",
   onSuccess,
 }: {
@@ -54,9 +55,12 @@ export function OtpAuthWidget({
   showNameField?: boolean;
   showShopFields?: boolean;
   tone?: "light" | "dark";
+  lang?: "en" | "ta";
   submitLabel?: string;
   onSuccess: (payload: OtpVerifySuccessPayload) => void;
 }) {
+  const isTa = lang === "ta";
+  const isCustomer = purpose === "customer_login";
   const [channel, setChannel] = useState<OtpChannel>(defaultChannel);
   const [destination, setDestination] = useState(defaultDestination);
   const [name, setName] = useState("");
@@ -206,10 +210,10 @@ export function OtpAuthWidget({
   const isDark = tone === "dark";
   const inputCls = isDark
     ? "w-full min-h-[48px] rounded-xl bg-[#0A2238] px-4 py-2.5 text-base text-white ring-1 ring-white/15 focus:outline-none focus:ring-2 focus:ring-[#29D9F2]"
-    : "w-full min-h-[50px] rounded-2xl bg-slate-50 px-4 py-2.5 text-base font-semibold text-[#0F2942] ring-1 ring-slate-300 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#FC8019]";
+    : "w-full min-h-[50px] rounded-2xl bg-[#F8F7F2] px-4 py-2.5 text-base font-semibold text-[#102B2E] placeholder:text-[#52696C] ring-1 ring-[#CBD5CD] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#205651]";
   const labelCls = isDark
-    ? "block text-xs font-bold uppercase tracking-wider text-[#AAB8C5] mb-1.5"
-    : "block text-sm font-bold text-[#0F2942] mb-1.5";
+    ? "block text-xs font-bold uppercase tracking-wider text-slate-200 mb-1.5"
+    : "block text-sm font-bold text-[#102B2E] mb-1.5";
 
   return (
     <div className="space-y-4">
@@ -221,9 +225,9 @@ export function OtpAuthWidget({
       >
         {(
           [
-            { id: "email", label: "Email OTP", icon: Mail },
-            { id: "sms", label: "SMS OTP", icon: Phone },
-            { id: "whatsapp", label: "Message OTP", icon: MessageSquare },
+            { id: "email", label: isTa ? "மின்னஞ்சல்" : "Email", icon: Mail },
+            { id: "sms", label: "SMS", icon: Phone },
+            { id: "whatsapp", label: isTa ? "வாட்ஸ்அப்" : "WhatsApp", icon: MessageSquare },
           ] as const
         ).map((ch) => {
           const Icon = ch.icon;
@@ -238,18 +242,18 @@ export function OtpAuthWidget({
                 setErrorMsg(null);
                 setSentInfo(null);
               }}
-              className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-xs sm:text-sm font-extrabold cursor-pointer transition ${
+              className={`flex min-h-[44px] items-center justify-center gap-1 rounded-xl px-1.5 sm:px-2 py-2 text-xs sm:text-sm font-extrabold cursor-pointer transition whitespace-nowrap ${
                 active
                   ? isDark
                     ? "bg-[#29D9F2] text-[#061526]"
-                    : "bg-white text-[#0F2942] shadow-xs"
+                    : "bg-white text-[#102B2E] shadow-xs"
                   : isDark
-                  ? "text-[#AAB8C5] hover:text-white"
-                  : "text-slate-600"
+                  ? "text-slate-200 hover:text-white"
+                  : "text-[#2E4649]"
               }`}
             >
-              <Icon className="h-4 w-4 shrink-0" />
-              <span className="truncate">{ch.label}</span>
+              <Icon className="h-3.5 w-3.5 shrink-0" />
+              <span>{ch.label}</span>
             </button>
           );
         })}
@@ -322,11 +326,21 @@ export function OtpAuthWidget({
 
           {showNameField && !showShopFields && (
             <div>
-              <label className={labelCls}>Your Name (for new accounts)</label>
+              <label className={labelCls}>
+                {isTa
+                  ? "உங்கள் பெயர் (புதிய கணக்கிற்கு)"
+                  : "Your Name (for new accounts)"}
+              </label>
               <input
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="Aravind / Shopkeeper Name"
+                placeholder={
+                  isCustomer
+                    ? isTa
+                      ? "எ.கா. கார்த்திக்"
+                      : "Your full name"
+                    : "Aravind / Shopkeeper Name"
+                }
                 className={inputCls}
               />
             </div>
@@ -335,7 +349,11 @@ export function OtpAuthWidget({
           <div>
             <label className={labelCls}>
               {channel === "email"
-                ? "Email Address *"
+                ? isTa
+                  ? "மின்னஞ்சல் முகவரி *"
+                  : "Email Address *"
+                : isTa
+                ? "10-இலக்க மொபைல் / வாட்ஸ்அப் எண் (+91) *"
                 : "10-Digit Mobile / WhatsApp Number (+91) *"}
             </label>
             <input
@@ -345,7 +363,11 @@ export function OtpAuthWidget({
               value={destination}
               onChange={(e) => setDestination(e.target.value)}
               placeholder={
-                channel === "email" ? "owner@marinafresh.in" : "9840155214"
+                channel === "email"
+                  ? isCustomer
+                    ? "you@example.com"
+                    : "owner@marinafresh.in"
+                  : "9840155214"
               }
               className={inputCls}
             />
@@ -384,16 +406,24 @@ export function OtpAuthWidget({
             className={`w-full min-h-[52px] rounded-2xl px-5 py-3 text-base font-extrabold cursor-pointer transition disabled:opacity-60 ${
               isDark
                 ? "bg-gradient-to-r from-[#00C9B7] to-[#29D9F2] text-[#061526]"
-                : "bg-[#C2410C] text-white hover:bg-[#9A3412]"
+                : "bg-[#205651] text-white hover:bg-[#173F3B]"
             }`}
           >
             {busy
-              ? "Sending OTP..."
+              ? isTa
+                ? "OTP அனுப்பப்படுகிறது..."
+                : "Sending OTP..."
               : channel === "email"
-              ? "Send Email OTP"
+              ? isTa
+                ? "மின்னஞ்சல் OTP அனுப்பு"
+                : "Send Email OTP"
               : channel === "sms"
-              ? "Send SMS Message OTP"
-              : "Send Message OTP"}
+              ? isTa
+                ? "SMS OTP அனுப்பு"
+                : "Send SMS OTP"
+              : isTa
+              ? "வாட்ஸ்அப் OTP அனுப்பு"
+              : "Send WhatsApp OTP"}
           </button>
         </form>
       ) : (

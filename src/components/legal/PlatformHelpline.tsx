@@ -56,7 +56,7 @@ export function PlatformHelplineInline({ theme = "dark" }: { theme?: "dark" | "l
   const formatted = formatIndianPhone(info.phone);
   return (
     <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-bold">
-      <span className={theme === "dark" ? "text-amber-300" : "text-rose-700"}>
+      <span className={theme === "dark" ? "text-amber-200" : "text-rose-900"}>
         Big Issue Helpline (FissoFish):
       </span>
       <a
@@ -72,10 +72,9 @@ export function PlatformHelplineInline({ theme = "dark" }: { theme?: "dark" | "l
           info.whatsapp,
           "Hi FissoFish Support, I need help with a major order/payment/safety issue."
         )}
-        target="_blank"
         rel="noopener noreferrer"
         className={`inline-flex min-h-[44px] items-center gap-1.5 px-1.5 ${
-          theme === "dark" ? "text-emerald-300 hover:underline" : "text-emerald-700 hover:underline"
+          theme === "dark" ? "text-emerald-200 hover:underline" : "text-[#14532D] hover:underline"
         }`}
       >
         <MessageCircle className="h-3.5 w-3.5 shrink-0" /> WhatsApp

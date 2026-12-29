@@ -39,7 +39,7 @@ export default function FoodSafetyPage() {
                 : "Active Partner Shop Disclosures"}
             </h2>
             {loading ? (
-              <p className="text-xs text-slate-500">Loading active partner shops...</p>
+              <p className="text-xs text-[#2E4649]">Loading active partner shops...</p>
             ) : shops.length === 0 ? (
               <p className="rounded-2xl bg-slate-50 p-4 text-xs text-slate-600 ring-1 ring-slate-200">
                 No active partner shops listed yet.
@@ -83,7 +83,7 @@ export default function FoodSafetyPage() {
                         ? "FSSAI: கடை சரிபார்ப்பு நடைபெறுகிறது"
                         : "FSSAI: Pending / Provided directly by shop"}
                     </p>
-                    <p className="text-[11px] text-slate-500">
+                    <p className="text-xs text-[#2E4649]">
                       Origin: {s.specialistType === "dam" ? "Freshwater / Dam Catch" : s.specialistType === "sea" ? "Coastal Sea Catch" : "Dam & Sea Catch"} · Best consumed chilled same day.
                     </p>
                   </div>

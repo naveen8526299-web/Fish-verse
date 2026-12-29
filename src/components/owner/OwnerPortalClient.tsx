@@ -681,7 +681,7 @@ export function OwnerPortalClient() {
                 type="button"
                 onClick={() => toggleLanguage(lang === "en" ? "ta" : "en")}
                 className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#0F2942] px-3 text-sm font-extrabold text-white hover:bg-[#1a3b5c] cursor-pointer"
-                aria-label="Switch Tamil or English"
+                aria-label={lang === "en" ? "தமிழ் — Switch to Tamil" : "English — Switch to English"}
               >
                 <Languages className="h-4 w-4 text-[#FC8019]" />
                 {lang === "en" ? "தமிழ்" : "English"}
@@ -1913,7 +1913,7 @@ export function OwnerPortalClient() {
               type="button"
               onClick={() => toggleLanguage(lang === "en" ? "ta" : "en")}
               className="inline-flex min-h-[48px] items-center gap-2 rounded-2xl bg-[#0F2942] px-4 py-2 text-base font-extrabold text-white shadow-xs hover:bg-[#1a3b5c] cursor-pointer"
-              aria-label="Switch Tamil or English"
+              aria-label={lang === "en" ? "தமிழ் — Switch to Tamil" : "English — Switch to English"}
             >
               <Languages className="h-5 w-5 text-[#C2410C]" />
               {lang === "en" ? "தமிழ்" : "English"}

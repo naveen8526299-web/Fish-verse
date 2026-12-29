@@ -70,9 +70,8 @@ export default function ContactPage() {
                       settings.platformEscalationWhatsapp || settings.platformEscalationPhone,
                       "Hi FissoFish Support, I need assistance."
                     )}
-                    target="_blank"
                     rel="noopener noreferrer"
-                    className="text-xs font-bold text-emerald-700 underline"
+                    className="text-xs font-bold text-[#14532D] underline"
                   >
                     WhatsApp
                   </a>

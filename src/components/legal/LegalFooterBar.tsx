@@ -14,13 +14,13 @@ export function LegalFooterBar({
 }) {
   const linkClass =
     theme === "dark"
-      ? "inline-flex min-h-[44px] items-center px-1 text-slate-300 hover:text-white transition-colors"
-      : "inline-flex min-h-[44px] items-center px-1 text-slate-600 hover:text-[#031628] transition-colors";
+      ? "inline-flex min-h-[44px] items-center px-1 text-slate-200 hover:text-white transition-colors"
+      : "inline-flex min-h-[44px] items-center px-1 text-[#1D3B3E] hover:text-[#031628] transition-colors";
 
   return (
     <div
       className={`border-t pt-4 mt-4 flex flex-wrap items-center justify-between gap-2 text-xs font-semibold ${
-        theme === "dark" ? "border-white/10 text-slate-400" : "border-slate-200 text-slate-600"
+        theme === "dark" ? "border-white/10 text-slate-200" : "border-slate-200 text-[#1D3B3E]"
       }`}
     >
       <div className="flex flex-wrap items-center gap-x-3 gap-y-0">
@@ -52,10 +52,9 @@ export function LegalFooterBar({
           © {new Date().getFullYear()} FissoFish · Operated by{" "}
           <a
             href="https://vabnex.lovable.app"
-            target="_blank"
             rel="noopener noreferrer"
             className={`inline-flex min-h-[44px] items-center px-1 font-bold hover:underline ${
-              theme === "dark" ? "text-cyan-300" : "text-[#031628]"
+              theme === "dark" ? "text-cyan-200" : "text-[#031628]"
             }`}
           >
             VABNEX Innovations

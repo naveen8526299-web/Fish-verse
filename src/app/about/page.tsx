@@ -1,4 +1,12 @@
+import type { Metadata } from "next";
 import Link from "next/link";
+
+export const metadata: Metadata = {
+  title: "About FissoFish & VABNEX Innovations",
+  description:
+    "Built in Tamil Nadu for coastal and local seafood shops. Transparent Gross vs Net weights, bilingual UI, and digital storefront tools.",
+  alternates: { canonical: "/about" },
+};
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { Eyebrow } from "@/components/MotionPrimitives";

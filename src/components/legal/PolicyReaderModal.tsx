@@ -217,7 +217,7 @@ export function PolicyReaderModal({
               <ShieldCheck className="h-5 w-5 text-[#10B981] shrink-0" />
               {doc.title} (v{version})
             </h2>
-            <p className="text-[11px] text-slate-300">
+            <p className="text-xs text-slate-100">
               {settings.legalEntityName} · Reading progress: {scrollPct}% ({elapsedSeconds}s)
             </p>
           </div>
@@ -284,7 +284,7 @@ export function PolicyReaderModal({
               <button
                 type="button"
                 onClick={handleJumpToEnd}
-                className="text-[11px] font-bold text-[#031628] underline cursor-pointer"
+                className="text-xs font-bold text-[#031628] underline cursor-pointer"
               >
                 {lang === "ta" ? "இறுதிக்குச் செல் ↓" : "Jump to End ↓"}
               </button>
@@ -305,7 +305,7 @@ export function PolicyReaderModal({
                 onClick={() => {
                   scrollRef.current?.querySelector(`#sec-${sec.id}`)?.scrollIntoView({ behavior: "smooth" });
                 }}
-                className="rounded-full bg-slate-100 px-3 py-1 text-[11px] font-bold text-[#031628] hover:bg-slate-200 cursor-pointer"
+                className="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-[#031628] hover:bg-slate-200 cursor-pointer"
               >
                 {sec.heading}
               </button>
@@ -326,7 +326,7 @@ export function PolicyReaderModal({
             </section>
           ))}
 
-          <div className="rounded-2xl bg-slate-50 p-3 text-[11px] text-slate-500 border border-slate-200">
+          <div className="rounded-2xl bg-slate-50 p-3 text-xs text-[#2E4649] border border-slate-200">
             {lang === "ta"
               ? "நீங்கள் ஆவணத்தின் இறுதியை அடைந்துவிட்டீர்கள். இப்போது கீழே உள்ள பெட்டிகளைத் தேர்வு செய்யலாம்."
               : "You have reached the end of this policy document. You may now confirm your choices below."}
@@ -336,7 +336,7 @@ export function PolicyReaderModal({
         {/* Unchecked Affirmative Consent Footer */}
         <div className="border-t border-slate-200 bg-slate-50 p-4 space-y-2.5 pb-[calc(1rem+env(safe-area-inset-bottom))]">
           {!scrollCompleted && (
-            <p className="text-[11px] font-bold text-amber-800">
+            <p className="text-xs font-bold text-amber-900">
               {lang === "ta"
                 ? `உறுதிப்படுத்த கீழே இறுதிவரை ஸ்க்ரோல் செய்யவும் (${scrollPct}% / 100%).`
                 : `Scroll to the end of the policy to unlock the checkbox (${scrollPct}% / 100%).`}

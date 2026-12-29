@@ -56,12 +56,12 @@ export function FishverseLogo({
           Fisso
         </span>
         {showByline && (
-          <span className="mt-0.5 text-[11px] font-medium uppercase tracking-[0.16em] text-[#AAB8C5]">
+          <span className="mt-0.5 text-xs font-medium uppercase tracking-[0.16em] text-slate-200">
             Fresh Dam &amp; Sea Fish
           </span>
         )}
         {size === "lg" && !showByline && (
-          <span className="mt-1 text-[11px] font-medium uppercase tracking-[0.22em] text-[#AAB8C5]">
+          <span className="mt-1 text-xs font-medium uppercase tracking-[0.22em] text-slate-200">
             Fresh Dam &amp; Sea Fish
           </span>
         )}

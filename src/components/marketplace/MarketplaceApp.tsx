@@ -856,7 +856,7 @@ export function MarketplaceApp({
                 <span className="font-display text-base sm:text-lg font-extrabold tracking-tight text-[#102B2E]">
                   Fisso
                 </span>
-                <span className="mt-0.5 text-[11px] font-bold tracking-wider text-[#205651] uppercase">
+                <span className="mt-0.5 text-xs font-bold tracking-wider text-[#205651] uppercase">
                   Fresh Dam &amp; Sea Fish
                 </span>
               </div>
@@ -869,14 +869,14 @@ export function MarketplaceApp({
             >
               <MapPin className="h-4 w-4 text-[#205651] shrink-0" />
               <span className="truncate text-xs font-bold text-[#102B2E]">{location.label}</span>
-              <ChevronDown className="h-3.5 w-3.5 text-slate-500 shrink-0" />
+              <ChevronDown className="h-3.5 w-3.5 text-[#2E4649] shrink-0" />
             </button>
           </div>
 
           {/* Center: Wide Rounded Search Bar */}
           <div className="order-3 w-full lg:order-2 lg:flex-1 lg:max-w-md lg:min-w-[260px]">
             <div className="relative">
-              <Search className="absolute left-3.5 top-3.5 h-4 w-4 text-slate-500" />
+              <Search className="absolute left-3.5 top-3.5 h-4 w-4 text-[#2E4649]" />
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
@@ -892,7 +892,7 @@ export function MarketplaceApp({
               <button
                 type="button"
                 onClick={() => openInstallFor(env.os === "ios" ? "ios" : "android")}
-                aria-label="Download Mobile App for Android and iOS"
+                aria-label="Get App — Download for Android and iOS"
                 className="inline-flex min-h-[44px] items-center gap-1 rounded-full bg-[#E7EFE9] px-2.5 sm:px-3 py-2 text-xs font-bold text-[#205651] ring-1 ring-[#DCE3DD] hover:bg-[#d8e5dc] cursor-pointer"
               >
                 <Download className="h-3.5 w-3.5" />
@@ -903,7 +903,7 @@ export function MarketplaceApp({
             <button
               type="button"
               onClick={toggleLanguage}
-              aria-label="Switch Tamil or English language"
+              aria-label={lang === "en" ? "தமிழ் — Switch to Tamil" : "EN — Switch to English"}
               className="inline-flex min-h-[44px] items-center gap-1 rounded-full bg-[#E7EFE9]/70 px-2.5 xl:px-3 py-2 text-xs font-bold text-[#102B2E] ring-1 ring-[#DCE3DD] hover:bg-[#DCE6DF] cursor-pointer"
             >
               <Languages className="h-3.5 w-3.5 text-[#205651]" />
@@ -911,7 +911,7 @@ export function MarketplaceApp({
             </button>
             <Link
               href="/rewards"
-              aria-label="FissoFish Rewards Wallet"
+              aria-label={lang === "en" ? "Rewards — FissoFish Wallet" : "ரிவார்ட்ஸ் — FissoFish வாலட்"}
               title="FissoFish Rewards Wallet"
               className="hidden sm:inline-flex min-h-[44px] items-center gap-1 rounded-full bg-[#E7EFE9] px-2.5 xl:px-3 py-2 text-xs font-bold text-[#102B2E] ring-1 ring-[#DCE3DD] hover:bg-[#d8e5dc]"
             >
@@ -962,7 +962,7 @@ export function MarketplaceApp({
               <FileText className="h-3.5 w-3.5 text-[#E7EFE9]" />
               <span>{t.myBills}</span>
               {orders.length > 0 && (
-                <span className="rounded-full bg-[#F2EAE0] px-1.5 text-[10px] text-[#102B2E]">
+                <span className="rounded-full bg-[#F2EAE0] px-1.5 text-xs text-[#102B2E]">
                   {orders.length}
                 </span>
               )}
@@ -988,7 +988,7 @@ export function MarketplaceApp({
                     <p className="font-display text-sm font-extrabold text-[#102B2E]">
                       Find the nearest fresh fish shops in your area
                     </p>
-                    <p className="text-xs text-slate-600">
+                    <p className="text-xs text-[#2E4649]">
                       Allow location access once so we can sort shops by distance and show accurate delivery times.
                     </p>
                   </div>
@@ -1036,10 +1036,10 @@ export function MarketplaceApp({
                     <X className="h-3.5 w-3.5" />
                   </button>
                 </div>
-                <p className="text-[11px]">
+                <p className="text-xs">
                   You can still browse all shops below by choosing your area — or turn Location back on:
                 </p>
-                <ul className="list-disc list-inside text-[11px] space-y-0.5 text-amber-900">
+                <ul className="list-disc list-inside text-xs space-y-0.5 text-amber-900">
                   <li>
                     <strong>Android Chrome:</strong> Tap the Lock/Tune icon in the address bar →{" "}
                     <strong>Permissions</strong> → <strong>Location → Allow</strong>.
@@ -1060,14 +1060,14 @@ export function MarketplaceApp({
                   <button
                     type="button"
                     onClick={() => setShowAreaSearchBox(false)}
-                    className="text-xs font-semibold text-slate-600 hover:text-[#102B2E] cursor-pointer"
+                    className="text-xs font-semibold text-[#2E4649] hover:text-[#102B2E] cursor-pointer"
                   >
                     Hide
                   </button>
                 </div>
                 <div className="flex gap-2">
                   <div className="relative flex-1">
-                    <Search className="absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
+                    <Search className="absolute left-3.5 top-3 h-4 w-4 text-[#2E4649]" />
                     <input
                       value={inlineAreaQuery}
                       onChange={(e) => setInlineAreaQuery(e.target.value)}
@@ -1113,7 +1113,7 @@ export function MarketplaceApp({
                       key={areaItem.label}
                       type="button"
                       onClick={() => applyAreaSelection(areaItem)}
-                      className="min-h-[44px] rounded-full bg-[#E7EFE9]/70 px-3 py-1.5 text-[11px] font-bold text-[#102B2E] hover:bg-[#F2EAE0] hover:text-[#205651] cursor-pointer"
+                      className="min-h-[44px] rounded-full bg-[#E7EFE9]/70 px-3 py-1.5 text-xs font-bold text-[#102B2E] hover:bg-[#F2EAE0] hover:text-[#205651] cursor-pointer"
                     >
                       {areaItem.label} ({areaItem.pincode})
                     </button>
@@ -1164,7 +1164,7 @@ export function MarketplaceApp({
                       } p-5 text-left text-white shadow-md hover:scale-[1.01] transition-transform cursor-pointer flex flex-col justify-between`}
                     >
                       <div>
-                        <span className="inline-block rounded-full bg-white/20 px-2.5 py-0.5 font-mono text-[10px] font-bold tracking-wider">
+                        <span className="inline-block rounded-full bg-white/20 px-2.5 py-0.5 font-mono text-xs font-bold tracking-wider">
                           CODE: {off.couponCode}
                         </span>
                         <h2 className="mt-2.5 font-display text-lg font-extrabold leading-snug">
@@ -1172,7 +1172,7 @@ export function MarketplaceApp({
                         </h2>
                         <p className="mt-1 text-xs text-white/85">{off.subtitle}</p>
                       </div>
-                      <div className="mt-4 flex items-center justify-between text-[11px] font-bold text-white/95 pt-2 border-t border-white/15">
+                      <div className="mt-4 flex items-center justify-between text-xs font-bold text-white/95 pt-2 border-t border-white/15">
                         <span>{shop?.name ?? "Eligible Shops"}</span>
                         <span>Tap to Apply →</span>
                       </div>
@@ -1210,7 +1210,7 @@ export function MarketplaceApp({
             </div>
           </div>
 
-          <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar" aria-label="Main Store Categories">
+          <nav className="flex gap-2 overflow-x-auto pb-1 no-scrollbar" aria-label="Main Store Categories">
             {(["all", "fish", "chicken", "mutton", "eggs_marinades"] as const)
               .filter(
                 (cat) =>
@@ -1251,7 +1251,7 @@ export function MarketplaceApp({
                 </button>
               );
             })}
-          </div>
+          </nav>
 
           <div className="flex gap-4 overflow-x-auto pb-2 no-scrollbar">
             {CATEGORY_TILES.map((cat) => {
@@ -1290,7 +1290,7 @@ export function MarketplaceApp({
                     >
                       {displayLabel}
                     </p>
-                    <p className="text-[10px] text-slate-600">{displaySub}</p>
+                    <p className="text-xs text-[#2E4649]">{displaySub}</p>
                   </div>
                 </button>
               );
@@ -1310,14 +1310,14 @@ export function MarketplaceApp({
                 <button
                   type="button"
                   onClick={() => setWalletModalOpen(true)}
-                  className="sm:hidden inline-flex min-h-[44px] items-center gap-1 rounded-full bg-[#E7EFE9] px-3 py-1.5 text-[11px] font-bold text-[#102B2E] ring-1 ring-[#DCE3DD] cursor-pointer"
+                  className="sm:hidden inline-flex min-h-[44px] items-center gap-1 rounded-full bg-[#E7EFE9] px-3 py-1.5 text-xs font-bold text-[#102B2E] ring-1 ring-[#DCE3DD] cursor-pointer"
                 >
                   <Gift className="h-3 w-3" /> FISH-9840
                 </button>
                 <button
                   type="button"
                   onClick={() => setBulkModalOpen(true)}
-                  className="inline-flex min-h-[44px] items-center gap-1 rounded-full bg-white px-3.5 py-2 text-[11px] font-bold text-[#102B2E] ring-1 ring-[#DCE3DD] hover:bg-[#F8F7F2] cursor-pointer"
+                  className="inline-flex min-h-[44px] items-center gap-1 rounded-full bg-white px-3.5 py-2 text-xs font-bold text-[#102B2E] ring-1 ring-[#DCE3DD] hover:bg-[#F8F7F2] cursor-pointer"
                 >
                   <ChefHat className="h-3.5 w-3.5 text-[#205651]" />
                   {lang === "ta" ? "விருந்து / ஹோட்டல் (5kg+)" : "Hotel / Event Catering (5kg+)"}
@@ -1338,13 +1338,13 @@ export function MarketplaceApp({
                     className="min-w-[235px] shrink-0 rounded-2xl bg-white p-3.5 ring-1 ring-[#DCE3DD] shadow-xs flex items-center justify-between gap-3"
                   >
                     <div className="min-w-0">
-                      <p className="text-[10px] font-bold uppercase text-[#205651] truncate">
+                      <p className="text-xs font-bold uppercase text-[#205651] truncate">
                         {ord.shopName}
                       </p>
                       <p className="text-xs font-extrabold text-[#102B2E] truncate">
                         {matchingProduct.name}
                       </p>
-                      <p className="text-[10px] text-slate-500">
+                      <p className="text-xs text-[#2E4649]">
                         {(firstLine.weightGrams / 1000).toFixed(2)}kg • {firstLine.cutStyle}
                       </p>
                     </div>
@@ -1357,7 +1357,7 @@ export function MarketplaceApp({
                         }));
                         addOrSetCartItem(matchingProduct, firstLine.weightGrams);
                       }}
-                      className="shrink-0 min-h-[44px] rounded-xl bg-[#205651] px-3.5 py-2 text-[11px] font-extrabold text-white hover:bg-[#18423E] cursor-pointer"
+                      className="shrink-0 min-h-[44px] rounded-xl bg-[#205651] px-3.5 py-2 text-xs font-extrabold text-white hover:bg-[#18423E] cursor-pointer"
                     >
                       {t.reorder}
                     </button>
@@ -1414,7 +1414,7 @@ export function MarketplaceApp({
                 <p className="font-display text-base font-extrabold text-[#102B2E]">
                   {t.noShopsYet.replace("{area}", location.label)}
                 </p>
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-[#2E4649]">
                   Try switching your delivery neighborhood or clearing active category filters.
                 </p>
                 <div className="flex flex-wrap justify-center gap-2.5">
@@ -1496,7 +1496,7 @@ export function MarketplaceApp({
                                   ? "CLOSED NOW · PRE-BOOK TOMORROW"
                                   : "CLOSED"}
                               </span>
-                              <span className="rounded-full bg-[#102B2E]/90 px-3 py-0.5 text-[11px] font-bold text-white shadow">
+                              <span className="rounded-full bg-[#102B2E]/90 px-3 py-0.5 text-xs font-bold text-white shadow">
                                 {isShopExpired
                                   ? lang === "ta"
                                     ? "ஆர்டர்கள் நிறுத்தப்பட்டுள்ளன"
@@ -1504,34 +1504,34 @@ export function MarketplaceApp({
                                   : avail.reopensInLabel || avail.nextOpenLabel}
                               </span>
                               {!isShopExpired && avail.reason && (
-                                <span className="rounded-full bg-white/90 px-2.5 py-0.5 text-[10px] font-bold text-rose-800">
+                                <span className="rounded-full bg-white/90 px-2.5 py-0.5 text-xs font-bold text-rose-800">
                                   {avail.reason}
                                 </span>
                               )}
                             </div>
                           )}
                           {shopOffer && !isShopClosed && (
-                            <span className="absolute bottom-3 left-3 rounded-lg bg-[#F2EAE0] px-2.5 py-1 text-[11px] font-extrabold text-[#4E3D28] shadow">
+                            <span className="absolute bottom-3 left-3 rounded-lg bg-[#F2EAE0] px-2.5 py-1 text-xs font-extrabold text-[#4E3D28] shadow">
                               {shopOffer.title}
                             </span>
                           )}
                           <div className="absolute top-3 left-3 flex flex-wrap gap-1">
                             {shop.isSample && (
-                              <span className="rounded-full bg-slate-900/85 px-2.5 py-0.5 text-[10px] font-bold text-slate-100">
+                              <span className="rounded-full bg-slate-900/85 px-2.5 py-0.5 text-xs font-bold text-slate-100">
                                 {t.sampleBadge}
                               </span>
                             )}
                             {shop.isVerified && (
-                              <span className="inline-flex items-center gap-0.5 rounded-full bg-[#205651] px-2.5 py-0.5 text-[10px] font-bold text-white">
+                              <span className="inline-flex items-center gap-0.5 rounded-full bg-[#205651] px-2.5 py-0.5 text-xs font-bold text-white">
                                 <CheckCircle2 className="h-3 w-3" /> {t.verifiedBadge}
                               </span>
                             )}
                             {shop.halalCertified && (
-                              <span className="rounded-full bg-emerald-950/90 px-2.5 py-0.5 text-[10px] font-extrabold text-[#E7EFE9]">
+                              <span className="rounded-full bg-emerald-950/90 px-2.5 py-0.5 text-xs font-extrabold text-[#E7EFE9]">
                                 HALAL ✓
                               </span>
                             )}
-                            <span className="rounded-full bg-[#F8F7F2]/95 px-2.5 py-0.5 text-[10px] font-extrabold text-[#102B2E]">
+                            <span className="rounded-full bg-[#F8F7F2]/95 px-2.5 py-0.5 text-xs font-extrabold text-[#102B2E]">
                               {getShopCategoriesList(shop)
                                 .map((c) => ITEM_CATEGORY_META[c].emoji)
                                 .join(" ")}
@@ -1539,7 +1539,7 @@ export function MarketplaceApp({
                           </div>
                           {!isShopClosed && (
                             <span
-                              className={`absolute top-3 right-3 inline-flex items-center gap-1 rounded-full bg-[#F8F7F2]/95 px-2.5 py-0.5 text-[10px] font-bold shadow ${
+                              className={`absolute top-3 right-3 inline-flex items-center gap-1 rounded-full bg-[#F8F7F2]/95 px-2.5 py-0.5 text-xs font-bold shadow ${
                                 !canDeliver
                                   ? "text-[#102B2E]"
                                   : outOfZone
@@ -1566,7 +1566,7 @@ export function MarketplaceApp({
                             <h3 className="font-display text-base font-extrabold text-[#102B2E] group-hover:text-[#205651] transition-colors">
                               {shop.name}
                             </h3>
-                            <span className="inline-flex items-center gap-0.5 rounded-lg bg-[#205651] px-1.5 py-0.5 text-[11px] font-bold text-white shrink-0">
+                            <span className="inline-flex items-center gap-0.5 rounded-lg bg-[#205651] px-1.5 py-0.5 text-xs font-bold text-white shrink-0">
                               <Star className="h-3 w-3 fill-white" /> {shop.rating}
                             </span>
                           </div>
@@ -1588,7 +1588,7 @@ export function MarketplaceApp({
                               </span>
                             )}
                           </p>
-                          <p className="text-xs text-slate-600 truncate">{shop.specialty}</p>
+                          <p className="text-xs text-[#2E4649] truncate">{shop.specialty}</p>
                         </div>
                       </div>
 
@@ -1603,7 +1603,7 @@ export function MarketplaceApp({
                         <button
                           type="button"
                           onClick={() => setDirectionsShop(shop)}
-                          className="inline-flex min-h-[44px] items-center gap-1 rounded-full bg-[#E7EFE9]/70 px-3 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-[#DCE6DF] cursor-pointer"
+                          className="inline-flex min-h-[44px] items-center gap-1 rounded-full bg-[#E7EFE9]/70 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-[#DCE6DF] cursor-pointer"
                         >
                           <Navigation className="h-3 w-3 text-[#205651]" /> Directions
                         </button>
@@ -1699,19 +1699,19 @@ export function MarketplaceApp({
                   <h2 className="font-display text-2xl font-extrabold text-[#102B2E]">
                     {activeShop.name}
                   </h2>
-                  <p className="text-xs text-slate-600 mt-0.5">{activeShop.tagline}</p>
-                  <p className="text-xs font-medium text-slate-600 mt-1">
+                  <p className="text-xs text-[#2E4649] mt-0.5">{activeShop.tagline}</p>
+                  <p className="text-xs font-medium text-[#2E4649] mt-1">
                     {activeShop.address} • {activeShop.hours}
                   </p>
                   <div className="flex flex-wrap items-center gap-2 mt-2">
-                    <span className="text-[11px] font-bold text-[#102B2E]">
+                    <span className="text-xs font-bold text-[#102B2E]">
                       {lang === "ta" ? "கடை ஆர்டர் உதவி:" : "Shop Order Support:"}{" "}
                       {formatIndianPhone(activeShop.customerCarePhone || activeShop.phone)}
                       {activeShop.customerCareHours ? ` (${activeShop.customerCareHours})` : ""}
                     </span>
                     <a
                       href={buildTelHref(activeShop.customerCarePhone || activeShop.phone)}
-                      className="inline-flex min-h-[44px] items-center gap-1 rounded-full bg-[#102B2E] px-3 text-[11px] font-bold text-white"
+                      className="inline-flex min-h-[44px] items-center gap-1 rounded-full bg-[#102B2E] px-3 text-xs font-bold text-white"
                     >
                       <Phone className="h-3 w-3" /> Call
                     </a>
@@ -1720,7 +1720,6 @@ export function MarketplaceApp({
                         activeShop.customerCareWhatsapp || activeShop.customerCarePhone || activeShop.whatsapp || activeShop.phone,
                         `Hi ${activeShop.name}, I have a question about fresh fish orders on FissoFish.`
                       )}
-                      target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex min-h-[44px] items-center gap-1 rounded-full bg-[#047857] px-3 text-xs font-bold text-white"
                     >
@@ -1732,7 +1731,7 @@ export function MarketplaceApp({
                   <span className="inline-flex items-center gap-1 rounded-lg bg-[#205651] px-2 py-0.5 text-xs font-bold text-white">
                     <Star className="h-3.5 w-3.5 fill-white" /> {activeShop.rating}
                   </span>
-                  <p className="text-[11px] text-slate-600 mt-1">
+                  <p className="text-xs text-[#2E4649] mt-1">
                     {activeShop.reviewCount} {activeShop.reviewCount === 1 ? "rating" : "ratings"}
                     {activeShop.isSample ? ` • ${t.sampleBadge}` : ""}
                     {activeShop.deliveryEnabled === false ? ` • ${t.pickupOnly}` : ""}
@@ -1749,7 +1748,7 @@ export function MarketplaceApp({
                 <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#102B2E]">
                   {t.menuHeading}
                 </h2>
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-[#2E4649]">
                   {t.estimatedWeightNote}
                 </p>
               </div>
@@ -1834,7 +1833,7 @@ export function MarketplaceApp({
                     <div className="flex-1 min-w-0 space-y-2">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span
-                          className={`rounded-md px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider ${
+                          className={`rounded-md px-2 py-0.5 text-xs font-extrabold uppercase tracking-wider ${
                             product.waterType === "DAM FISH"
                               ? "bg-[#E7EFE9] text-[#205651] ring-1 ring-[#DCE3DD]"
                               : "bg-[#102B2E] text-white"
@@ -1843,30 +1842,30 @@ export function MarketplaceApp({
                           {product.waterType}
                         </span>
                         {product.isSample && (
-                          <span className="rounded-md bg-[#E7EFE9]/70 px-2 py-0.5 text-[10px] font-bold text-slate-600 ring-1 ring-[#DCE3DD]">
+                          <span className="rounded-md bg-[#E7EFE9]/70 px-2 py-0.5 text-xs font-bold text-[#2E4649] ring-1 ring-[#DCE3DD]">
                             {t.sampleBadge}
                           </span>
                         )}
                         {product.caughtToday && product.inStock && (
-                          <span className="rounded-md bg-[#E7EFE9] px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-[#205651] ring-1 ring-[#DCE3DD]">
+                          <span className="rounded-md bg-[#E7EFE9] px-2 py-0.5 text-xs font-extrabold uppercase tracking-wider text-[#205651] ring-1 ring-[#DCE3DD]">
                             CAUGHT TODAY
                           </span>
                         )}
                         {product.inStock && product.stockGrams > 0 && product.stockGrams <= 4000 && (
-                          <span className="inline-flex items-center gap-0.5 rounded-md bg-amber-50 px-2 py-0.5 text-[10px] font-extrabold text-amber-800 ring-1 ring-amber-200">
+                          <span className="inline-flex items-center gap-0.5 rounded-md bg-amber-50 px-2 py-0.5 text-xs font-extrabold text-amber-800 ring-1 ring-amber-200">
                             <Flame className="h-2.5 w-2.5 text-[#205651]" />
                             Only {(product.stockGrams / 1000).toFixed(1)}kg left today!
                           </span>
                         )}
                         {!product.inStock && (
-                          <span className="rounded-md bg-rose-50 px-2 py-0.5 text-[10px] font-extrabold uppercase text-rose-600">
+                          <span className="rounded-md bg-rose-50 px-2 py-0.5 text-xs font-extrabold uppercase text-rose-600">
                             {t.soldOut}
                           </span>
                         )}
                       </div>
 
                     {/* Licious / FreshToHome Trust & Catch Origin Strip */}
-                    <p className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#205651] bg-[#E7EFE9]/75 px-2 py-0.5 rounded-md">
+                    <p className="inline-flex items-center gap-1 text-xs font-semibold text-[#205651] bg-[#E7EFE9]/75 px-2 py-0.5 rounded-md">
                       <ShieldCheck className="h-3 w-3 shrink-0" />
                       {product.caughtTimeNote || "5:30 AM Catch • 0–4°C Ice-Packed • Zero Chemicals"}
                       {product.catchOrigin ? ` • ${product.catchOrigin}` : ""}
@@ -1876,7 +1875,7 @@ export function MarketplaceApp({
                       <h3 className="font-display text-base sm:text-lg font-extrabold text-[#102B2E]">
                         {product.name}
                       </h3>
-                      <p className="text-xs font-medium text-slate-500">
+                      <p className="text-xs font-medium text-[#2E4649]">
                         {product.tamilName} {!selectedShopId && shop ? `• ${shop.name}` : ""}
                       </p>
                     </div>
@@ -1890,7 +1889,7 @@ export function MarketplaceApp({
                             <span className="inline-flex items-center gap-0.5 font-bold text-[#205651]">
                               <Star className="h-3.5 w-3.5 fill-[#205651]" /> {product.rating}
                             </span>
-                            <span className="text-slate-600">({product.ratingCount})</span>
+                            <span className="text-[#2E4649]">({product.ratingCount})</span>
                             <span className="font-mono text-sm font-extrabold text-[#102B2E] ml-1">
                               ₹{front.price} / {lang === "ta" ? front.unitTa : front.unitEn}
                             </span>
@@ -1900,7 +1899,7 @@ export function MarketplaceApp({
                               {enabledPacks.map((pk) => (
                                 <span
                                   key={pk.grams}
-                                  className="rounded-lg bg-[#E7EFE9]/70 px-2 py-0.5 font-mono text-[11px] font-bold text-[#102B2E]"
+                                  className="rounded-lg bg-[#E7EFE9]/70 px-2 py-0.5 font-mono text-xs font-bold text-[#102B2E]"
                                 >
                                   {pk.label}: ₹{pk.price}
                                 </span>
@@ -1911,7 +1910,7 @@ export function MarketplaceApp({
                       );
                     })()}
                     {(product.morningPricePerKg || product.eveningPricePerKg || product.tomorrowPricePerKg) && (
-                      <p className="text-[11px] font-bold text-sky-800 bg-sky-50 px-2 py-0.5 rounded-md inline-block">
+                      <p className="text-xs font-bold text-sky-800 bg-sky-50 px-2 py-0.5 rounded-md inline-block">
                         {product.morningPricePerKg != null ? `Morning ₹${product.morningPricePerKg}` : ""}
                         {product.morningPricePerKg != null && product.eveningPricePerKg != null ? " · " : ""}
                         {product.eveningPricePerKg != null ? `Evening ₹${product.eveningPricePerKg}` : ""}
@@ -1919,7 +1918,7 @@ export function MarketplaceApp({
                       </p>
                     )}
 
-                    <p className="text-xs text-slate-600 line-clamp-2">{product.description}</p>
+                    <p className="text-xs text-[#2E4649] line-clamp-2">{product.description}</p>
 
                     {/* Cut Type & Cleaning Preference Pills */}
                     <div className="flex flex-wrap gap-1.5 pt-1">
@@ -1962,7 +1961,7 @@ export function MarketplaceApp({
                                   [product.id]: activePref ? "" : pref,
                                 }))
                               }
-                              className={`min-h-[40px] sm:min-h-[32px] rounded-xl px-3 py-1.5 text-[11px] font-bold cursor-pointer ${
+                              className={`min-h-[40px] sm:min-h-[32px] rounded-xl px-3 py-1.5 text-xs font-bold cursor-pointer ${
                                 activePref
                                   ? "bg-[#205651] text-white"
                                   : "bg-[#E7EFE9]/70 text-slate-700 hover:bg-[#DCE6DF]"
@@ -1984,7 +1983,7 @@ export function MarketplaceApp({
                             setCartOpen(true);
                             toast.info("Choose 'Every Sunday' or 'Twice a Week' inside Cart for 5% OFF!");
                           }}
-                          className="inline-flex min-h-[44px] items-center gap-1 rounded-lg bg-[#E7EFE9] px-3 py-1.5 text-[11px] font-bold text-[#205651] ring-1 ring-[#DCE3DD] hover:bg-teal-100 cursor-pointer"
+                          className="inline-flex min-h-[44px] items-center gap-1 rounded-lg bg-[#E7EFE9] px-3 py-1.5 text-xs font-bold text-[#205651] ring-1 ring-[#DCE3DD] hover:bg-teal-100 cursor-pointer"
                         >
                           Subscribe (Every Sunday • 5% OFF)
                         </button>
@@ -1993,7 +1992,7 @@ export function MarketplaceApp({
                     {/* Quick Weight Selector Popover */}
                     {showWeightPicker && (
                       <div className="mt-2 rounded-2xl bg-[#F8F7F2] p-3 ring-1 ring-[#205651]/40 space-y-2">
-                        <p className="text-[11px] font-bold text-[#102B2E]">
+                        <p className="text-xs font-bold text-[#102B2E]">
                           Choose Pack Weight:
                         </p>
                         <div className="flex flex-wrap gap-1.5">
@@ -2060,7 +2059,7 @@ export function MarketplaceApp({
                         <button
                           type="button"
                           disabled
-                          className="min-h-[44px] rounded-xl bg-slate-200 px-3.5 py-2 text-[11px] font-extrabold text-slate-600 shadow ring-1 ring-[#CBD5CD] cursor-not-allowed"
+                          className="min-h-[44px] rounded-xl bg-slate-200 px-3.5 py-2 text-xs font-extrabold text-[#2E4649] shadow ring-1 ring-[#CBD5CD] cursor-not-allowed"
                         >
                           Currently Closed
                         </button>
@@ -2071,7 +2070,7 @@ export function MarketplaceApp({
                             setNotifyProduct(product);
                             setNotifyPhone("");
                           }}
-                          className="inline-flex min-h-[44px] items-center gap-1 rounded-xl bg-amber-100 px-3 py-1.5 text-[11px] font-extrabold text-amber-900 shadow ring-1 ring-amber-300 hover:bg-amber-200 cursor-pointer"
+                          className="inline-flex min-h-[44px] items-center gap-1 rounded-xl bg-amber-100 px-3 py-1.5 text-xs font-extrabold text-amber-900 shadow ring-1 ring-amber-300 hover:bg-amber-200 cursor-pointer"
                         >
                           <BellRing className="h-3 w-3" /> {t.notifyMe}
                         </button>
@@ -2127,7 +2126,7 @@ export function MarketplaceApp({
                     </div>
 
                     {inCart && (
-                      <p className="mt-1 font-mono text-[11px] font-bold text-[#102B2E]">
+                      <p className="mt-1 font-mono text-xs font-bold text-[#102B2E]">
                         Est. ₹{computePackLineTotal(product, inCart.weightGrams)}
                       </p>
                     )}
@@ -2169,7 +2168,7 @@ export function MarketplaceApp({
               <h2 className="font-display text-xl font-extrabold text-[#102B2E]">
                 {t.reviewsHeading}
               </h2>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-[#2E4649]">
                 Real buyer feedback on cut cleanliness, freshness, and delivery speed
               </p>
             </div>
@@ -2195,7 +2194,7 @@ export function MarketplaceApp({
               ))}
             </div>
           ) : visibleReviews.length === 0 ? (
-            <div className="rounded-2xl bg-white p-6 text-center ring-1 ring-[#DCE3DD] text-xs text-slate-500">
+            <div className="rounded-2xl bg-white p-6 text-center ring-1 ring-[#DCE3DD] text-xs text-[#2E4649]">
               {t.noReviewsYet}
             </div>
           ) : (
@@ -2212,16 +2211,16 @@ export function MarketplaceApp({
                       </p>
                       <div className="flex flex-wrap items-center gap-1.5">
                         {rev.isSample && (
-                          <span className="rounded bg-[#E7EFE9]/70 px-1.5 py-0.5 text-[10px] font-bold text-slate-600">
+                          <span className="rounded bg-[#E7EFE9]/70 px-1.5 py-0.5 text-xs font-bold text-[#2E4649]">
                             {t.sampleBadge}
                           </span>
                         )}
                         {rev.verifiedBuyer && (
-                          <span className="text-[10px] text-[#205651] font-semibold inline-flex items-center gap-1">
+                          <span className="text-xs text-[#205651] font-semibold inline-flex items-center gap-1">
                             <CheckCircle2 className="h-3 w-3" /> {t.verifiedBadge}
                           </span>
                         )}
-                        <span className="text-[10px] text-slate-600">{rev.createdAt}</span>
+                        <span className="text-xs text-[#2E4649]">{rev.createdAt}</span>
                       </div>
                     </div>
                     <span className="inline-flex items-center gap-0.5 rounded-lg bg-[#205651] px-2 py-0.5 text-xs font-bold text-white">
@@ -2229,14 +2228,14 @@ export function MarketplaceApp({
                     </span>
                   </div>
                   {rev.productName && (
-                    <p className="text-[11px] font-semibold text-[#205651]">{rev.productName}</p>
+                    <p className="text-xs font-semibold text-[#205651]">{rev.productName}</p>
                   )}
                   <p className="text-xs text-slate-700 leading-relaxed">{rev.comment}</p>
                   <div className="flex flex-wrap gap-1.5">
                     {rev.tags.map((tag) => (
                       <span
                         key={tag}
-                        className="rounded-full bg-[#E7EFE9] px-2.5 py-0.5 text-[10px] font-semibold text-[#205651]"
+                        className="rounded-full bg-[#E7EFE9] px-2.5 py-0.5 text-xs font-semibold text-[#205651]"
                       >
                         {tag}
                       </span>
@@ -2364,7 +2363,7 @@ export function MarketplaceApp({
               <p className="text-sm font-extrabold">
                 {cart.length} {cart.length === 1 ? "Item" : "Items"} | Est. ₹{cartSubtotal}
               </p>
-              <p className="text-[11px] text-[#E7EFE9]">
+              <p className="text-xs text-[#E7EFE9]">
                 {cartSavings > 0
                   ? `Extra ₹${cartSavings} ${selectedCoupon} savings ready!`
                   : t.estimatedWeightNote}
@@ -2428,8 +2427,8 @@ export function MarketplaceApp({
                   document.getElementById("shops-grid")?.scrollIntoView({ behavior: "smooth" });
                 }
               }}
-              className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold cursor-pointer ${
-                active ? "text-[#205651]" : "text-slate-600"
+              className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 text-xs font-bold cursor-pointer ${
+                active ? "text-[#205651]" : "text-[#2E4649]"
               }`}
             >
               <Icon className="h-4 w-4" />
@@ -2453,13 +2452,13 @@ export function MarketplaceApp({
                 <h3 className="font-display text-lg font-bold text-[#102B2E]">
                   {directionsShop.name}
                 </h3>
-                <p className="text-xs text-slate-500">{directionsShop.specialty}</p>
+                <p className="text-xs text-[#2E4649]">{directionsShop.specialty}</p>
               </div>
               <button
                 type="button"
                 aria-label="Close shop details"
                 onClick={() => setDirectionsShop(null)}
-                className="rounded-full bg-[#E7EFE9]/70 p-1.5 text-slate-600 cursor-pointer"
+                className="rounded-full bg-[#E7EFE9]/70 p-1.5 text-[#2E4649] cursor-pointer"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -2478,7 +2477,7 @@ export function MarketplaceApp({
                 <Phone className="h-4 w-4 text-[#102B2E] shrink-0" />
                 <span>{directionsShop.phone}</span>
               </p>
-              <p className="flex items-center gap-2 text-slate-500">
+              <p className="flex items-center gap-2 text-[#2E4649]">
                 <Smartphone className="h-4 w-4 shrink-0" />
                 <span>FSSAI: {directionsShop.fssaiNumber}</span>
               </p>
@@ -2487,7 +2486,6 @@ export function MarketplaceApp({
             <div className="grid grid-cols-2 gap-2.5">
               <a
                 href={directionsShop.mapsUrl}
-                target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#102B2E] py-2.5 text-xs font-bold text-white"
               >
@@ -2674,12 +2672,12 @@ export function MarketplaceApp({
                 type="button"
                 aria-label="Close restock alert"
                 onClick={() => setNotifyProduct(null)}
-                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full bg-[#E7EFE9]/70 text-slate-600 cursor-pointer"
+                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full bg-[#E7EFE9]/70 text-[#2E4649] cursor-pointer"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <p className="text-xs text-slate-600">
+            <p className="text-xs text-[#2E4649]">
               We&apos;ll ping you on WhatsApp as soon as fresh{" "}
               <strong>{notifyProduct.name}</strong> is unloaded at dawn.
             </p>
@@ -2769,7 +2767,7 @@ export function MarketplaceApp({
                 <h2 className="font-display text-xl font-extrabold">
                   {verifiedCustomer?.signedIn ? "Your Verified Account" : "Sign In / Verify Account"}
                 </h2>
-                <p className="text-sm text-slate-600">
+                <p className="text-sm text-[#2E4649]">
                   Sync orders, bills &amp; saved addresses via Email or Mobile OTP.
                 </p>
               </div>

@@ -251,9 +251,13 @@ export function RewardsWalletClient() {
                   ? "வாங்கும் ஒவ்வொரு முறையும் புள்ளிகள் பெறுங்கள்"
                   : "Earn real rewards on every delivered order."}
               </h2>
-              <p className="text-sm text-[#E7EFE9]/90 max-w-xl">
+              <p className="text-sm text-[#E7EFE9] max-w-xl">
                 {rules
-                  ? `Earn ${rules.pointsPer100Inr} points per ₹100 spent (worth ₹${rules.pointValueInr} each). Credited automatically after delivery — never on cancelled or refunded orders.`
+                  ? lang === "ta"
+                    ? `செலவழிக்கும் ஒவ்வொரு ₹100-க்கும் ${rules.pointsPer100Inr} புள்ளிகள் (ஒவ்வொன்றும் ₹${rules.pointValueInr} மதிப்பு). டெலிவரிக்குப் பின் தானாகச் சேரும் — ரத்து/திருப்பிய ஆர்டர்களுக்கு இல்லை.`
+                    : `Earn ${rules.pointsPer100Inr} points per ₹100 spent (worth ₹${rules.pointValueInr} each). Credited automatically after delivery — never on cancelled or refunded orders.`
+                  : lang === "ta"
+                  ? "உங்கள் புள்ளிகள், நிலை, பரிந்துரைகள் மற்றும் சேமித்த பட்டியல்களைப் பார்க்க உள்நுழையவும்."
                   : "Sign in with your verified mobile number to view your points, tier, referrals, and saved items."}
               </p>
             </div>
@@ -265,6 +269,7 @@ export function RewardsWalletClient() {
                 </h3>
                 <OtpAuthWidget
                   purpose="customer_login"
+                  lang={lang}
                   showNameField
                   submitLabel={lang === "ta" ? "சரிபார்த்து உள்நுழை" : "Verify & Open Wallet"}
                   onSuccess={() => void load()}
@@ -289,9 +294,13 @@ export function RewardsWalletClient() {
                           {t.earnMultiplier}x pts
                         </span>
                       </div>
-                      <p className="text-xs text-[#102B2E]/70">
+                      <p className="text-xs text-[#2E4649]">
                         {t.minSpend12m === 0
-                          ? "Default level for every shopper"
+                          ? lang === "ta"
+                            ? "ஒவ்வொரு வாடிக்கையாளருக்கும் தொடக்க நிலை"
+                            : "Default level for every shopper"
+                          : lang === "ta"
+                          ? `12 மாதங்களில் ₹${t.minSpend12m.toLocaleString("en-IN")} & ${t.minOrders12m} டெலிவரி ஆர்டர்கள்`
                           : `₹${t.minSpend12m.toLocaleString("en-IN")} spend & ${t.minOrders12m} delivered orders / 12m`}
                       </p>
                     </div>
@@ -344,7 +353,7 @@ export function RewardsWalletClient() {
                       style={{ width: `${Math.min(100, Math.max(4, tier.progressPct))}%` }}
                     />
                   </div>
-                  <p className="text-[11px] opacity-80">
+                  <p className="text-xs opacity-90">
                     ₹{Math.round(acct.tierSpend12m).toLocaleString("en-IN")} / ₹
                     {tier.next.minSpend12m.toLocaleString("en-IN")} &amp; {acct.tierOrders12m} /{" "}
                     {tier.next.minOrders12m} delivered orders · Review:{" "}
@@ -366,7 +375,7 @@ export function RewardsWalletClient() {
                   key={k.label}
                   className="rounded-2xl border border-[#DCE3DD] bg-white p-4"
                 >
-                  <p className="text-xs font-semibold text-[#102B2E]/65">{k.label}</p>
+                  <p className="text-xs font-semibold text-[#2E4649]">{k.label}</p>
                   <p className="mt-1 font-mono text-2xl font-bold text-[#102B2E]">
                     {k.value.toLocaleString("en-IN")}
                   </p>
@@ -424,7 +433,7 @@ export function RewardsWalletClient() {
                             <p className="text-sm font-semibold text-[#102B2E] truncate">
                               {tx.note || tx.tx_type}
                             </p>
-                            <p className="text-[11px] text-[#102B2E]/60">
+                            <p className="text-xs text-[#2E4649]">
                               {new Date(tx.created_at).toLocaleString("en-IN")} · {tx.tx_type.replace("_", " ")}
                             </p>
                           </div>
@@ -497,7 +506,6 @@ export function RewardsWalletClient() {
                       href={`https://wa.me/?text=${encodeURIComponent(
                         `Order fresh fish on FissoFish! Use my referral code ${acct.referralCode} and we both earn rewards after your first delivered order: ${shareUrl}`
                       )}`}
-                      target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex min-h-[46px] items-center gap-1.5 rounded-xl bg-[#102B2E] px-4 text-xs font-bold text-[#F8F7F2]"
                     >

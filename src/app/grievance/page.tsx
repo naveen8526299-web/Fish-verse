@@ -165,7 +165,7 @@ export default function GrievancePage() {
 
           <div className="grid gap-3 sm:grid-cols-2 text-xs">
             <div className="rounded-2xl bg-white/10 p-4 space-y-1">
-              <p className="font-bold text-cyan-300 uppercase tracking-wider text-[10px]">
+              <p className="font-bold text-cyan-200 uppercase tracking-wider text-xs">
                 {settings.grievanceOfficerDesignation}
               </p>
               <p className="text-base font-extrabold">{settings.grievanceOfficerName}</p>
@@ -188,9 +188,8 @@ export default function GrievancePage() {
                       settings.platformEscalationWhatsapp || settings.grievanceOfficerPhone,
                       "Hi FissoFish Support, I need help with a grievance or escalation."
                     )}
-                    target="_blank"
                     rel="noopener noreferrer"
-                    className="rounded-lg bg-emerald-600 px-2.5 py-1 font-bold text-white hover:bg-emerald-500"
+                    className="rounded-lg bg-emerald-700 px-2.5 py-1 font-bold text-white hover:bg-emerald-800"
                   >
                     WhatsApp
                   </a>
@@ -198,7 +197,7 @@ export default function GrievancePage() {
               )}
             </div>
             <div className="rounded-2xl bg-white/10 p-4 space-y-1">
-              <p className="font-bold text-emerald-300 uppercase tracking-wider text-[10px]">
+              <p className="font-bold text-emerald-200 uppercase tracking-wider text-xs">
                 Operator &amp; Service Base
               </p>
               <p className="text-base font-extrabold">{settings.legalEntityName}</p>
@@ -381,7 +380,6 @@ export default function GrievancePage() {
         <div className="grid gap-3 sm:grid-cols-2 text-xs">
           <a
             href={settings.nchUrl}
-            target="_blank"
             rel="noopener noreferrer"
             className="rounded-2xl bg-white p-4 ring-1 ring-slate-200 hover:bg-slate-50 flex items-center justify-between gap-2"
           >
@@ -393,7 +391,6 @@ export default function GrievancePage() {
           </a>
           <a
             href={settings.dpbPortalUrl}
-            target="_blank"
             rel="noopener noreferrer"
             className="rounded-2xl bg-white p-4 ring-1 ring-slate-200 hover:bg-slate-50 flex items-center justify-between gap-2"
           >

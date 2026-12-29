@@ -74,7 +74,7 @@ export default function GetAppsPage() {
             <div className="rounded-2xl bg-white p-3">
               <UpiQrCodeImage value={customerUrl} size={148} alt="Fisso Customer App QR" />
             </div>
-            <p className="font-mono text-[11px] text-sky-300 break-all">{customerUrl}</p>
+            <p className="font-mono text-xs text-sky-200 break-all">{customerUrl}</p>
 
             <button
               type="button"
@@ -109,7 +109,7 @@ export default function GetAppsPage() {
             <div className="rounded-2xl bg-white p-3">
               <UpiQrCodeImage value={partnerUrl} size={148} alt="Fisso Partner App QR" />
             </div>
-            <p className="font-mono text-[11px] text-emerald-300 break-all">{partnerUrl}</p>
+            <p className="font-mono text-xs text-emerald-200 break-all">{partnerUrl}</p>
 
             <button
               type="button"

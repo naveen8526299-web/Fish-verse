@@ -61,11 +61,11 @@ const googleVerificationTokens = Array.from(
 export const metadata: Metadata = {
   metadataBase: new URL(LIVE_SITE_URL),
   title: {
-    default: "FissoFish (Fisso) — Fresh Fish, Seafood, Chicken, Mutton & Eggs Delivery",
+    default: "FissoFish — Fresh Fish, Seafood & Meat Delivery Coimbatore",
     template: "%s | FissoFish",
   },
   description:
-    "Order fresh fish, seafood, prawns, crab, chicken, naatu kozhi, goat mutton & farm eggs from verified local shops in Coimbatore on FissoFish (Fisso). Custom cuts, transparent weights & live delivery or pickup.",
+    "Order fresh fish, prawns, crab, chicken, mutton & eggs from verified local shops in Coimbatore on FissoFish. Custom cuts & transparent weights.",
   keywords: [
     "FissoFish",
     "Fisso",
