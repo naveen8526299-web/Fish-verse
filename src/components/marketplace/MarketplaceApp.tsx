@@ -1938,7 +1938,12 @@ export function MarketplaceApp({
                 const shop = shops.find((s) => s.id === product.shopId);
                 const prodShopAvail = shop ? computeShopAvailability(shop, new Date(nowMs)) : null;
                 const isProdShopClosed = Boolean(prodShopAvail && !prodShopAvail.isOpen);
-                const showWeightPicker = weightPickerProductId === product.id && !isProdShopClosed;
+                const canPreorderProductClosed =
+                  !shop ||
+                  (shop.allowTomorrowPreorder !== false && shop.allowPreorderWhenClosed !== false);
+                const showWeightPicker =
+                  weightPickerProductId === product.id &&
+                  (!isProdShopClosed || canPreorderProductClosed);
 
                 return (
                   <div
