@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { readMarketplace, writeMarketplace } from "@/lib/marketplace";
+import { mutateMarketplace, readMarketplace } from "@/lib/marketplace";
 import {
   getRazorpayServerSecrets,
   makePaymentEvent,
@@ -89,10 +89,10 @@ export async function POST(request: Request) {
         actor: "create-razorpay-order",
         notes: rzpRes.data?.error?.description || "Razorpay API rejected order creation.",
       });
-      await writeMarketplace({
-        ...state,
-        paymentEvents: [failEv, ...state.paymentEvents].slice(0, 200),
-      });
+      await mutateMarketplace((latest) => ({
+        ...latest,
+        paymentEvents: [failEv, ...latest.paymentEvents].slice(0, 500),
+      }));
       return NextResponse.json(
         { error: rzpRes.data?.error?.description || "Could not create Razorpay order." },
         { status: 502 }
@@ -121,11 +121,11 @@ export async function POST(request: Request) {
       notes: `Created Razorpay order ${rzpRes.data.id} for ₹${order.grandTotal}`,
     });
 
-    await writeMarketplace({
-      ...state,
-      orders: state.orders.map((o) => (o.id === order.id ? updatedOrder : o)),
-      paymentEvents: [ev, ...state.paymentEvents].slice(0, 200),
-    });
+    await mutateMarketplace((latest) => ({
+      ...latest,
+      orders: latest.orders.map((o) => (o.id === order.id ? updatedOrder : o)),
+      paymentEvents: [ev, ...latest.paymentEvents].slice(0, 500),
+    }));
 
     return NextResponse.json({
       configured: true,

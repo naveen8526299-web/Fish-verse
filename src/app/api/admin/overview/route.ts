@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { ensureAdminSchema, getAdminSql } from "@/lib/admin-db";
 import { requireAdmin } from "@/lib/admin-auth";
 import { syncMarketplaceIntoAdminOps } from "@/lib/admin-sync";
+import { readMarketplace } from "@/lib/marketplace";
 
 export async function GET(request: Request) {
   const auth = await requireAdmin(request, "overview", "view");
@@ -19,7 +20,7 @@ export async function GET(request: Request) {
   else if (range === "30d") days = 30;
   else if (range === "custom") days = Math.max(1, Math.min(90, Number(url.searchParams.get("days") || 14)));
 
-  const [shopStats, orderStats, custStats, ticketStats, alertStats, subStats, trendRows] = await Promise.all([
+  const [shopStats, orderStats, custStats, ticketStats, alertStats, subStats, trendRows, liveState] = await Promise.all([
     sql`
       SELECT
         COUNT(*) FILTER (WHERE status = 'active')::int AS active_shops,
@@ -81,7 +82,28 @@ export async function GET(request: Request) {
       GROUP BY 1, 2
       ORDER BY 2 ASC
     `,
+    readMarketplace(),
   ]);
+
+  const activeShopIds = new Set(
+    liveState.shops
+      .filter((s) => s.status === "active" && (includeDemo || !s.isDemo))
+      .map((s) => s.id)
+  );
+  const activeProducts = liveState.products.filter((p) => activeShopIds.has(p.shopId));
+  const availableProducts = activeProducts.filter((p) => p.inStock && Number(p.stockGrams ?? 0) > 0).length;
+  const lowStockProducts = activeProducts.filter((p) => !p.inStock || Number(p.stockGrams ?? 0) <= 1000).length;
+  const liveOrders = liveState.orders.filter((o) => activeShopIds.has(o.shopId));
+  const newOrders = liveOrders.filter((o) => o.orderStatus === "Order Received").length;
+  const preparingOrders = liveOrders.filter((o) =>
+    ["Cleaning & Cutting", "Sealed & Ready", "Ready for Pickup", "Out for Delivery"].includes(o.orderStatus)
+  ).length;
+  const completedOrders = liveOrders.filter((o) =>
+    ["Delivered", "Picked Up"].includes(o.orderStatus)
+  ).length;
+  const cancelledOrders = liveOrders.filter((o) =>
+    String(o.orderStatus).toLowerCase() === "cancelled" || String(o.orderStatus).toLowerCase() === "rejected"
+  ).length;
 
   return NextResponse.json({
     range,
@@ -92,6 +114,12 @@ export async function GET(request: Request) {
       gmv: Math.round(Number(orderStats[0]?.gmv || 0)),
       platformRevenue: Math.round(Number(orderStats[0]?.platform_rev || 0)),
       activeShops: Number(shopStats[0]?.active_shops || 0),
+      availableProducts,
+      lowStockProducts,
+      newOrders,
+      preparingOrders,
+      completedOrders,
+      cancelledOrders,
       activeCustomers: Number(custStats[0]?.total_customers || 0),
       newSignups: Number(custStats[0]?.new_signups || 0),
       pendingApprovals: Number(shopStats[0]?.pending_shops || 0),

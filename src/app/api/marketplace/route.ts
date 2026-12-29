@@ -389,6 +389,7 @@ export async function POST(request: Request) {
       }
 
       const verifiedItems: OrderLineItem[] = [];
+      const requestedGramsByProduct = new Map<string, number>();
       let subtotal = 0;
 
       for (const raw of rawItems) {
@@ -403,6 +404,33 @@ export async function POST(request: Request) {
           100,
           Math.min(50000, Math.round(Number(entry.weightGrams || 500)))
         );
+        // CRITICAL: Never allow ordering out-of-stock products or exceeding available stock.
+        const totalRequested = (requestedGramsByProduct.get(product.id) || 0) + weightGrams;
+        const availableGrams = Number(product.stockGrams ?? 0);
+        if (!product.inStock || availableGrams <= 0) {
+          return NextResponse.json(
+            {
+              error: `${product.name} is currently out of stock at ${shop.name}.`,
+              code: "OUT_OF_STOCK",
+            },
+            { status: 409 }
+          );
+        }
+        if (totalRequested > availableGrams) {
+          const remainLabel =
+            availableGrams >= 1000
+              ? `${(availableGrams / 1000).toFixed(2).replace(/\.00$/, "")} kg`
+              : `${availableGrams} g`;
+          return NextResponse.json(
+            {
+              error: `Only ${remainLabel} of ${product.name} is left in stock.`,
+              code: "INSUFFICIENT_STOCK",
+              availableGrams,
+            },
+            { status: 409 }
+          );
+        }
+        requestedGramsByProduct.set(product.id, totalRequested);
         const cutStyle = String(entry.cutStyle || product.cutOptions[0] || "Curry Cut");
         const { netGrams: fallbackNet, yieldPercent: fallbackYield } = estimateNetYield(cutStyle, weightGrams);
         const yieldPercent =
@@ -558,7 +586,11 @@ export async function POST(request: Request) {
       if (typeof body.couponCode === "string" && body.couponCode.trim()) {
         const code = body.couponCode.trim().toUpperCase();
         const offer = state.offers.find(
-          (o) => o.active && o.couponCode.toUpperCase() === code && subtotal >= o.minBillAmount
+          (o) =>
+            o.active &&
+            (!o.shopId || o.shopId === shop.id) &&
+            o.couponCode.toUpperCase() === code &&
+            subtotal >= o.minBillAmount
         );
         if (offer) {
           appliedOfferCode = offer.couponCode;
@@ -752,7 +784,8 @@ export async function POST(request: Request) {
         (effectivePaymentPlan === "advance_token" ? amountDueNow : grandTotal) * 100
       );
 
-      const invoiceNumber = `FF-INV-${Math.floor(2100 + Math.random() * 7800)}`;
+      const istDateCompact = dates.todayIso.replace(/-/g, "").slice(2);
+      const invoiceNumber = `FF-INV-${istDateCompact}-${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
       const upiDeepLink = `upi://pay?pa=${encodeURIComponent(shop.upiId)}&pn=${encodeURIComponent(
         shop.upiPayeeName || shop.name
       )}&am=${amountDueNow > 0 ? amountDueNow : grandTotal}&cu=INR&tn=${encodeURIComponent(invoiceNumber)}`;
@@ -961,46 +994,127 @@ export async function POST(request: Request) {
         notes: `${orderType} bill ₹${grandTotal} initialized (${paymentMethod}).`,
       });
 
-      const savedAfterCreate = await mutateMarketplace((latest) => ({
-        ...latest,
-        orders: [order, ...latest.orders].slice(0, 250),
-        paymentEvents: [orderEvent, ...latest.paymentEvents].slice(0, 250),
-        subscriptions: createdSubscription
-          ? [createdSubscription, ...latest.subscriptions].slice(0, 250)
-          : latest.subscriptions,
-      }));
+      const itemFingerprint = verifiedItems
+        .map((it) => `${it.productId}:${it.weightGrams}:${it.cutStyle}`)
+        .sort()
+        .join("|");
+      const nowMs = Date.now();
+      let stockError: { error: string; code: string; availableGrams?: number } | null = null;
+      let duplicateOrder: MarketplaceOrder | null = null;
 
-      try {
-        await syncNeonOrderAndCustomer(order);
-      } catch {
-        // Non-blocking customer index sync
+      const savedAfterCreate = await mutateMarketplace((latest) => {
+        stockError = null;
+        duplicateOrder = null;
+
+        // 1. Prevent accidental double-tap duplicate orders within 20 seconds
+        const dup = latest.orders.find((o) => {
+          if (o.shopId !== shop.id || o.customerPhone !== customerPhone) return false;
+          if (Math.abs(Number(o.grandTotal || 0) - grandTotal) > 0.01) return false;
+          const ageMs = nowMs - new Date(o.createdAt).getTime();
+          if (!Number.isFinite(ageMs) || ageMs > 20_000) return false;
+          const fp = (o.items || [])
+            .map((it) => `${it.productId}:${it.weightGrams}:${it.cutStyle}`)
+            .sort()
+            .join("|");
+          return fp === itemFingerprint;
+        });
+        if (dup) {
+          duplicateOrder = dup;
+          return latest;
+        }
+
+        // 2. Atomic oversell check against latest DB stock before committing order
+        for (const [pid, needGrams] of requestedGramsByProduct.entries()) {
+          const liveProd = latest.products.find((p) => p.id === pid && p.shopId === shop.id);
+          const avail = Number(liveProd?.stockGrams ?? 0);
+          if (!liveProd || !liveProd.inStock || avail <= 0) {
+            stockError = {
+              error: `${liveProd?.name || "Selected item"} just sold out.`,
+              code: "OUT_OF_STOCK",
+              availableGrams: 0,
+            };
+            return latest;
+          }
+          if (needGrams > avail) {
+            const remainLabel =
+              avail >= 1000
+                ? `${(avail / 1000).toFixed(2).replace(/\.00$/, "")} kg`
+                : `${avail} g`;
+            stockError = {
+              error: `Only ${remainLabel} of ${liveProd.name} remains in stock. Please adjust weight.`,
+              code: "INSUFFICIENT_STOCK",
+              availableGrams: avail,
+            };
+            return latest;
+          }
+        }
+
+        // 3. Atomically decrement stock and flip inStock to false when depleted
+        const updatedProducts = latest.products.map((p) => {
+          const need = requestedGramsByProduct.get(p.id);
+          if (!need || p.shopId !== shop.id) return p;
+          const nextStock = Math.max(0, Math.round(Number(p.stockGrams ?? 0) - need));
+          return {
+            ...p,
+            stockGrams: nextStock,
+            inStock: nextStock > 0,
+          };
+        });
+
+        // Never truncate real customer orders (keep full history)
+        return {
+          ...latest,
+          products: updatedProducts,
+          orders: [order, ...latest.orders],
+          paymentEvents: [orderEvent, ...latest.paymentEvents].slice(0, 500),
+          subscriptions: createdSubscription
+            ? [createdSubscription, ...latest.subscriptions]
+            : latest.subscriptions,
+        };
+      });
+
+      if (stockError) {
+        return NextResponse.json(stockError, { status: 409 });
       }
 
-      if (serverRedeemedPoints > 0 && orderPhone10) {
-        await redeemOrderPointsIdempotent({
-          customerPhone: orderPhone10,
-          orderId: order.id,
-          points: serverRedeemedPoints,
-          discountInr: walletUsed,
-          shopId: order.shopId,
-        }).catch(() => {});
+      const finalOrder = duplicateOrder || order;
+      const isDuplicate = Boolean(duplicateOrder);
+
+      if (!isDuplicate) {
+        try {
+          await syncNeonOrderAndCustomer(finalOrder);
+        } catch {
+          // Non-blocking customer index sync
+        }
+
+        if (serverRedeemedPoints > 0 && orderPhone10) {
+          await redeemOrderPointsIdempotent({
+            customerPhone: orderPhone10,
+            orderId: finalOrder.id,
+            points: serverRedeemedPoints,
+            discountInr: walletUsed,
+            shopId: finalOrder.shopId,
+          }).catch(() => {});
+        }
       }
 
       const nextSessionPreview = {
         ...customerSession,
-        orderIds: [order.id, ...customerSession.orderIds],
-        subscriptionIds: createdSubscriptionId
-          ? [createdSubscriptionId, ...customerSession.subscriptionIds]
-          : customerSession.subscriptionIds,
+        orderIds: [finalOrder.id, ...customerSession.orderIds],
+        subscriptionIds:
+          !isDuplicate && createdSubscriptionId
+            ? [createdSubscriptionId, ...customerSession.subscriptionIds]
+            : customerSession.subscriptionIds,
       };
       const res = NextResponse.json({
-        order,
+        order: finalOrder,
+        ...(isDuplicate ? { duplicate: true } : {}),
         subscriptions: filterSubscriptionsForCustomer(savedAfterCreate.subscriptions, nextSessionPreview),
       });
       attachCustomerSessionCookie(res, customerSession, {
-        orderId: order.id,
-        subscriptionId: createdSubscriptionId,
-        phone: order.customerPhone,
+        orderId: finalOrder.id,
+        subscriptionId: isDuplicate ? undefined : createdSubscriptionId,
+        phone: finalOrder.customerPhone,
       });
       return res;
     }

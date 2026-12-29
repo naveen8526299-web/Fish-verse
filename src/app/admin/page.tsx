@@ -23,6 +23,12 @@ interface OverviewData {
     gmv: number;
     platformRevenue: number;
     activeShops: number;
+    availableProducts?: number;
+    lowStockProducts?: number;
+    newOrders?: number;
+    preparingOrders?: number;
+    completedOrders?: number;
+    cancelledOrders?: number;
     activeCustomers: number;
     newSignups: number;
     pendingApprovals: number;
@@ -140,6 +146,12 @@ export default function AdminOverviewPage() {
                 { label: "Active Subs / MRR", value: k ? `${k.activeSubscriptions ?? 0} • ₹${(k.subscriptionMrr ?? 0).toLocaleString("en-IN")}` : "—", href: "/admin/finance", accent: "text-cyan-300" },
                 { label: "Active Shops", value: k ? String(k.activeShops) : "—", href: "/admin/shops" },
                 { label: "Pending Approvals", value: k ? String(k.pendingApprovals) : "—", href: "/admin/shops", accent: "text-amber-300" },
+                { label: "Products Available", value: k ? String(k.availableProducts ?? 0) : "—", href: "/admin/catalogue", accent: "text-emerald-300" },
+                { label: "Low / Out of Stock", value: k ? String(k.lowStockProducts ?? 0) : "—", href: "/admin/catalogue", accent: "text-amber-300" },
+                { label: "New Orders", value: k ? String(k.newOrders ?? 0) : "—", href: "/admin/orders", accent: "text-cyan-300" },
+                { label: "Preparing / Dispatch", value: k ? String(k.preparingOrders ?? 0) : "—", href: "/admin/orders", accent: "text-sky-300" },
+                { label: "Completed Orders", value: k ? String(k.completedOrders ?? 0) : "—", href: "/admin/orders", accent: "text-emerald-300" },
+                { label: "Cancelled Orders", value: k ? String(k.cancelledOrders ?? 0) : "—", href: "/admin/orders", accent: "text-rose-300" },
                 { label: "Active Customers", value: k ? k.activeCustomers.toLocaleString("en-IN") : "—", href: "/admin/customers" },
                 { label: "New Sign-ups", value: k ? String(k.newSignups) : "—", href: "/admin/customers" },
                 { label: "Open Complaints", value: k ? String(k.openComplaints) : "—", href: "/admin/support", accent: "text-rose-300" },

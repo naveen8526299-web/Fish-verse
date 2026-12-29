@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { readMarketplace, writeMarketplace } from "@/lib/marketplace";
+import { mutateMarketplace, readMarketplace } from "@/lib/marketplace";
 import { ensureAdminSchema, getAdminSql } from "@/lib/admin-db";
 import {
   getRazorpayServerSecrets,
@@ -113,11 +113,11 @@ export async function POST(request: Request) {
           keySecret,
           actor: `razorpay-webhook:${eventName}`,
         });
-        await writeMarketplace({
-          ...state,
-          orders: state.orders.map((o) => (o.id === order.id ? settled.order : o)),
-          paymentEvents: [settled.event, ...state.paymentEvents].slice(0, 200),
-        });
+        await mutateMarketplace((latest) => ({
+          ...latest,
+          orders: latest.orders.map((o) => (o.id === order.id ? settled.order : o)),
+          paymentEvents: [settled.event, ...latest.paymentEvents].slice(0, 500),
+        }));
         return NextResponse.json({ received: true, matched: true, status: settled.status });
       }
 
@@ -171,11 +171,11 @@ export async function POST(request: Request) {
         actor: "razorpay-webhook",
       });
 
-      await writeMarketplace({
-        ...state,
-        orders: state.orders.map((o) => (o.id === order.id ? updatedOrder : o)),
-        paymentEvents: [ev, ...state.paymentEvents].slice(0, 200),
-      });
+      await mutateMarketplace((latest) => ({
+        ...latest,
+        orders: latest.orders.map((o) => (o.id === order.id ? updatedOrder : o)),
+        paymentEvents: [ev, ...latest.paymentEvents].slice(0, 500),
+      }));
       return NextResponse.json({ received: true, matched: true, status: nextStatus });
     }
 
@@ -200,11 +200,11 @@ export async function POST(request: Request) {
         actor: "razorpay-webhook",
         notes: failedOrder.rejectionReason,
       });
-      await writeMarketplace({
-        ...state,
-        orders: state.orders.map((o) => (o.id === order.id ? failedOrder : o)),
-        paymentEvents: [ev, ...state.paymentEvents].slice(0, 200),
-      });
+      await mutateMarketplace((latest) => ({
+        ...latest,
+        orders: latest.orders.map((o) => (o.id === order.id ? failedOrder : o)),
+        paymentEvents: [ev, ...latest.paymentEvents].slice(0, 500),
+      }));
     }
 
     return NextResponse.json({ received: true, matched: true, event: eventName });

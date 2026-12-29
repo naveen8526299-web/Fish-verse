@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { readMarketplace, writeMarketplace } from "@/lib/marketplace";
+import { mutateMarketplace, readMarketplace } from "@/lib/marketplace";
 import {
   getRazorpayServerSecrets,
   hmacSha256Hex,
@@ -76,11 +76,11 @@ export async function POST(request: Request) {
         actor: "verify-razorpay-payment",
         notes: "HMAC-SHA256 signature mismatch; payment rejected.",
       });
-      await writeMarketplace({
-        ...state,
-        orders: state.orders.map((o) => (o.id === order.id ? failedOrder : o)),
-        paymentEvents: [ev, ...state.paymentEvents].slice(0, 200),
-      });
+      await mutateMarketplace((latest) => ({
+        ...latest,
+        orders: latest.orders.map((o) => (o.id === order.id ? failedOrder : o)),
+        paymentEvents: [ev, ...latest.paymentEvents].slice(0, 500),
+      }));
       return NextResponse.json(
         { verified: false, status: "FAILED", order: failedOrder, error: "Invalid payment signature." },
         { status: 400 }
@@ -97,11 +97,11 @@ export async function POST(request: Request) {
       actor: "verify-razorpay-payment",
     });
 
-    await writeMarketplace({
-      ...state,
-      orders: state.orders.map((o) => (o.id === order.id ? settled.order : o)),
-      paymentEvents: [settled.event, ...state.paymentEvents].slice(0, 200),
-    });
+    await mutateMarketplace((latest) => ({
+      ...latest,
+      orders: latest.orders.map((o) => (o.id === order.id ? settled.order : o)),
+      paymentEvents: [settled.event, ...latest.paymentEvents].slice(0, 500),
+    }));
 
     return NextResponse.json(
       {
