@@ -1,12 +1,18 @@
 import type { Metadata, Viewport } from "next";
 import Script from "next/script";
-import { Plus_Jakarta_Sans, Manrope, JetBrains_Mono, Noto_Sans_Tamil } from "next/font/google";
+import { Fraunces, Plus_Jakarta_Sans, Manrope, JetBrains_Mono, Noto_Sans_Tamil } from "next/font/google";
 import { Toaster } from "sonner";
 import { CookieConsentBanner } from "@/components/legal/CookieConsentBanner";
 import { NavigationHistoryProvider } from "@/components/navigation/NavigationHistoryProvider";
 import { LIVE_SITE_URL } from "@/lib/marketplace-types";
 import { safeJsonLd } from "@/lib/security";
 import "./globals.css";
+
+const fraunces = Fraunces({
+  subsets: ["latin"],
+  variable: "--font-fraunces",
+  display: "swap",
+});
 
 const jakarta = Plus_Jakarta_Sans({
   subsets: ["latin"],
@@ -39,7 +45,7 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: "#031628",
+  themeColor: "#102B2E",
 };
 
 const googleVerificationTokens = Array.from(
@@ -165,9 +171,9 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${jakarta.variable} ${manrope.variable} ${jetbrains.variable} ${notoTamil.variable} h-full`}
+      className={`${fraunces.variable} ${jakarta.variable} ${manrope.variable} ${jetbrains.variable} ${notoTamil.variable} h-full`}
     >
-      <body className="min-h-full flex flex-col bg-[#F8FAFC] text-[#0F2942] selection:bg-[#0EA5E9]/20 selection:text-[#031628]">
+      <body className="min-h-full flex flex-col bg-[#F8F7F2] text-[#102B2E] selection:bg-[#205651]/20 selection:text-[#102B2E]">
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: safeJsonLd(jsonLd) }}
@@ -195,9 +201,9 @@ export default function RootLayout({
             position="top-center"
             toastOptions={{
               style: {
-                background: "#031628",
-                color: "#ffffff",
-                border: "1px solid rgba(14, 165, 233, 0.35)",
+                background: "#102B2E",
+                color: "#F8F7F2",
+                border: "1px solid rgba(231, 239, 233, 0.25)",
               },
             }}
           />

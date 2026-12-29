@@ -9,8 +9,6 @@ import {
   MapPin,
   ChevronDown,
   Search,
-  Tag,
-  FileText,
   Star,
   Clock,
   Navigation,
@@ -34,7 +32,6 @@ import {
   RotateCcw,
   Languages,
   Download,
-  LocateFixed,
   UserCheck,
   LogOut,
   BookOpen,
@@ -75,7 +72,6 @@ import {
   ITEM_CATEGORY_META,
   type ItemCategory,
 } from "@/lib/marketplace-types";
-import { getOneTimeCurrentLocation } from "@/lib/browser-gps";
 import {
   type AppLang,
   CATEGORY_TRANSLATIONS,
@@ -91,6 +87,11 @@ import {
 } from "@/lib/cart-utils";
 import { usePwaInstall } from "@/lib/use-pwa-install";
 import type { MarketplaceCategoryRow, ShopAdRow } from "@/lib/categories-db";
+import {
+  EditorialStorefrontHome,
+  type EditorialCategoryKey,
+} from "./EditorialStorefrontHome";
+import { ChooseCutPanel } from "./ChooseCutPanel";
 import {
   attachGtagConsentListener,
   trackAddToCart,
@@ -160,13 +161,6 @@ const PROMO_GRADIENTS = [
 ];
 
 const CLIENT_CACHE_TTL_MS = 20_000;
-const QUICK_AREA_OPTIONS = [
-  { label: "Gandhipuram, Coimbatore", pincode: "641012", lat: 11.01827, lng: 76.96777 },
-  { label: "RS Puram, Coimbatore", pincode: "641002", lat: 11.0082, lng: 76.9496 },
-  { label: "Peelamedu, Coimbatore", pincode: "641004", lat: 11.0289, lng: 77.0029 },
-  { label: "Saibaba Colony, Coimbatore", pincode: "641011", lat: 11.0273, lng: 76.9465 },
-  { label: "Singanallur, Coimbatore", pincode: "641005", lat: 10.9999, lng: 77.0287 },
-];
 
 export function MarketplaceApp({
   initialShopSlug,
@@ -226,22 +220,9 @@ export function MarketplaceApp({
       slot: "Express Delivery",
     };
   });
-  const [locationPrompted, setLocationPrompted] = useState<boolean>(
-    () => Boolean(initialData?.customerPrefs?.locationPrompted)
-  );
   const [locationSortByNearest, setLocationSortByNearest] = useState<boolean>(
     () => Boolean(initialData?.customerPrefs?.areaLabel)
   );
-  const [detectingOpenLoc, setDetectingOpenLoc] = useState(false);
-  const [locationBlockedState, setLocationBlockedState] = useState<
-    "denied" | "unavailable" | null
-  >(null);
-  const [showAreaSearchBox, setShowAreaSearchBox] = useState(false);
-  const [inlineAreaQuery, setInlineAreaQuery] = useState("");
-  const [inlineAreaResults, setInlineAreaResults] = useState<
-    Array<{ fullAddress: string; lat?: number; lng?: number }>
-  >([]);
-  const [inlineSearching, setInlineSearching] = useState(false);
   const [locationModalOpen, setLocationModalOpen] = useState(false);
 
   const [search, setSearch] = useState("");
@@ -264,6 +245,9 @@ export function MarketplaceApp({
   const [cleaningNotes, setCleaningNotes] = useState<Record<string, string>>({});
   const [weightPickerProductId, setWeightPickerProductId] = useState<string | null>(null);
   const [customWeightInput, setCustomWeightInput] = useState<Record<string, string>>({});
+  const [editorialCat, setEditorialCat] = useState<EditorialCategoryKey>("ALL");
+  const [showAllCatch, setShowAllCatch] = useState(false);
+  const [chooseCutProduct, setChooseCutProduct] = useState<MarketplaceProduct | null>(null);
 
   const [cart, setCart] = useState<CartEntry[]>([]);
   const [cartOpen, setCartOpen] = useState(false);
@@ -380,97 +364,6 @@ export function MarketplaceApp({
   }, [lang]);
 
   const t = UI_TEXT[lang];
-
-  const applyAreaSelection = useCallback(
-    (picked: { label: string; lat: number; lng: number; pincode?: string; street?: string }) => {
-      setLocation((prev) => ({
-        ...prev,
-        label: picked.label,
-        area: picked.label,
-        pincode: picked.pincode || prev.pincode,
-        street: picked.street || prev.street,
-        address: picked.street ? `${picked.street}, ${picked.label}` : picked.label,
-        lat: picked.lat,
-        lng: picked.lng,
-        mapsUrl: `https://maps.google.com/?q=${picked.lat.toFixed(6)},${picked.lng.toFixed(6)}`,
-      }));
-      setLocationPrompted(true);
-      setLocationSortByNearest(true);
-      setShowAreaSearchBox(false);
-      setLocationBlockedState(null);
-      void persistCustomerPrefs({
-        locationPrompted: true,
-        areaLabel: picked.label,
-        lat: picked.lat,
-        lng: picked.lng,
-        pincode: picked.pincode,
-      });
-    },
-    [persistCustomerPrefs]
-  );
-
-  const handleRequestOpenLocation = async () => {
-    setLocationPrompted(true);
-    void persistCustomerPrefs({ locationPrompted: true });
-    setDetectingOpenLoc(true);
-    const gps = await getOneTimeCurrentLocation();
-    if (!gps.ok) {
-      setDetectingOpenLoc(false);
-      setLocationBlockedState(gps.code === "denied" ? "denied" : "unavailable");
-      setShowAreaSearchBox(true);
-      toast.info(gps.message);
-      return;
-    }
-    let label = "Current Location";
-    let street = "";
-    let area = "";
-    let pincode = "";
-    try {
-      const rev = await fetch(
-        `/api/maps?action=reverse_geocode&lat=${encodeURIComponent(gps.lat)}&lng=${encodeURIComponent(gps.lng)}`
-      );
-      if (rev.ok) {
-        const d = (await rev.json()) as {
-          result?: { street?: string; area?: string; city?: string; pincode?: string };
-        };
-        if (d.result?.area || d.result?.street) {
-          label =
-            d.result.area ||
-            d.result.street?.split(",")[0]?.trim() ||
-            d.result.city ||
-            "Current Location";
-          area = d.result.area || label;
-          pincode = d.result.pincode || "";
-          street = `${d.result.street || area}${d.result.city ? `, ${d.result.city}` : ""}`;
-        }
-      }
-    } catch {
-      // Keep exact GPS coordinates if reverse geocode fails
-    } finally {
-      setDetectingOpenLoc(false);
-      applyAreaSelection({ label, lat: gps.lat, lng: gps.lng, street, pincode });
-      toast.success(`Live location set: ${label}!`);
-    }
-  };
-
-  const handleInlineAreaSearch = async () => {
-    const q = inlineAreaQuery.trim();
-    if (!q) return;
-    setInlineSearching(true);
-    try {
-      const res = await fetch(`/api/maps?action=autocomplete&q=${encodeURIComponent(q)}`);
-      if (res.ok) {
-        const data = (await res.json()) as {
-          results?: Array<{ fullAddress: string; lat?: number; lng?: number }>;
-        };
-        setInlineAreaResults((data.results || []).filter((r) => typeof r.lat === "number"));
-      }
-    } catch {
-      // Fallback to preset areas below
-    } finally {
-      setInlineSearching(false);
-    }
-  };
 
   const loadData = useCallback(
     async (force = false) => {
@@ -834,298 +727,195 @@ export function MarketplaceApp({
     selectedShopId ? r.shopId === selectedShopId : true
   );
 
+  const handleEditorialAddToBasket = ({
+    product,
+    cutStyle,
+    weightGrams,
+    cleaningNote,
+    estimatedPrice,
+  }: {
+    product: MarketplaceProduct;
+    cutStyle: string;
+    weightGrams: number;
+    cleaningNote?: string;
+    estimatedPrice: number;
+  }) => {
+    const prodShop = shops.find((s) => s.id === product.shopId);
+    if (cart.length > 0 && cart[0].product.shopId !== product.shopId) {
+      toast.info(`Switched basket to ${prodShop?.name || "selected shop"}`);
+      setCart([{ product, cutStyle, cleaningNote, weightGrams }]);
+    } else {
+      setCart((prev) => {
+        const idx = prev.findIndex((c) => c.product.id === product.id && c.cutStyle === cutStyle);
+        if (idx >= 0) {
+          const next = [...prev];
+          next[idx] = { ...next[idx], weightGrams, cleaningNote };
+          return next;
+        }
+        return [...prev, { product, cutStyle, cleaningNote, weightGrams }];
+      });
+    }
+    trackAddToCart({
+      productId: product.id,
+      shopId: product.shopId,
+      name: product.name,
+      category: product.itemCategory || "fish",
+      price: estimatedPrice,
+      weightGrams,
+      shopName: prodShop?.name,
+    });
+    const wtLabel = weightGrams >= 1000 ? `${weightGrams / 1000} kg` : `${weightGrams} g`;
+    toast.success(`Added ${product.name} (${cutStyle}, ${wtLabel})`, {
+      action: {
+        label: lang === "ta" ? "கூடையைப் பார்" : "View basket",
+        onClick: () => setCartOpen(true),
+      },
+    });
+  };
+
   return (
-    <div className="min-h-screen overflow-x-hidden bg-[#F8FAFC] text-[#0F2942] pb-36 md:pb-16 flex flex-col">
-      {/* A. STICKY SWIGGY-STYLE TOP HEADER */}
-      <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/95 backdrop-blur-md shadow-xs">
-        <div className="mx-auto max-w-7xl px-3 sm:px-6 py-2.5 flex flex-wrap items-center gap-2 sm:gap-3 justify-between">
-          {/* Left: Brand + Location Selector */}
-          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-            <Link href="/" className="group flex items-center gap-2.5 shrink-0 min-h-[44px]">
-              <div className="relative h-11 w-11 sm:h-12 sm:w-12 overflow-hidden rounded-2xl bg-[#031628] ring-1 ring-sky-400/55 shadow-[0_6px_18px_rgba(3,22,40,0.25)]">
+    <div className="min-h-screen overflow-x-hidden bg-[#F8F7F2] text-[#102B2E] pb-32 md:pb-12 flex flex-col">
+      {/* A. COMPACT EDITORIAL HEADER (Brand, Delivery Area, Search, Language, Basket) */}
+      <header className="sticky top-0 z-40 border-b border-[#DCE3DD] bg-[#F8F7F2]/95 backdrop-blur-md">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 py-3 flex flex-wrap lg:flex-nowrap items-center gap-2.5 sm:gap-4 justify-between">
+          {/* Brand + Compact Delivery Area */}
+          <div className="flex items-center gap-3 min-w-0 shrink-0">
+            <Link
+              href="/"
+              onClick={() => {
+                setSelectedShopId(null);
+                setEditorialCat("ALL");
+                setSearch("");
+              }}
+              className="flex items-center gap-2.5 shrink-0 min-h-[44px]"
+            >
+              <div className="relative h-9 w-9 overflow-hidden rounded-xl bg-[#102B2E] border border-[#DCE3DD]">
                 <Image
                   src="/icons/customer-logo.webp"
-                  alt="Fisso"
-                  width={48}
-                  height={48}
+                  alt="FissoFish"
+                  width={36}
+                  height={36}
                   priority
                   className="h-full w-full object-cover"
                 />
               </div>
-              <div className="hidden sm:flex flex-col leading-none">
-                <span className="font-display text-base sm:text-lg font-extrabold tracking-tight text-[#031628]">
-                  Fisso
-                </span>
-                <span className="mt-0.5 text-[11px] font-bold tracking-wider text-[#0369A1] uppercase">
-                  Fresh Dam &amp; Sea Fish
-                </span>
-              </div>
+              <span className="font-serif text-xl font-semibold tracking-tight text-[#102B2E]">
+                FissoFish
+              </span>
             </Link>
 
             <button
               type="button"
               onClick={() => setLocationModalOpen(true)}
-              className="flex min-h-[44px] items-center gap-1.5 rounded-full bg-slate-50 px-3 py-2 text-left ring-1 ring-slate-200 hover:bg-slate-100 max-w-[165px] sm:max-w-xs cursor-pointer"
+              aria-label={`Change delivery area (currently ${location.label})`}
+              className="flex min-h-[44px] items-center gap-1 rounded-full border border-[#DCE3DD] bg-white px-3 text-xs font-semibold text-[#102B2E] hover:bg-[#E7EFE9] max-w-[155px] sm:max-w-[210px] cursor-pointer"
             >
-              <MapPin className="h-4 w-4 text-[#C2410C] shrink-0" />
-              <span className="truncate text-xs font-bold text-[#0F2942]">{location.label}</span>
-              <ChevronDown className="h-3.5 w-3.5 text-slate-500 shrink-0" />
+              <MapPin className="h-3.5 w-3.5 text-[#205651] shrink-0" />
+              <span className="truncate">{location.label}</span>
+              <ChevronDown className="h-3.5 w-3.5 text-[#102B2E]/60 shrink-0" />
             </button>
           </div>
 
-          {/* Center: Wide Rounded Search Bar */}
-          <div className="order-3 w-full lg:order-2 lg:flex-1 lg:max-w-md lg:min-w-[260px]">
+          {/* Search (fish name, Tamil name, cut, or shop) */}
+          <div className="order-3 w-full lg:order-2 lg:flex-1 lg:max-w-md">
             <div className="relative">
-              <Search className="absolute left-3.5 top-3.5 h-4 w-4 text-slate-500" />
+              <Search className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-[#102B2E]/55" />
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder={t.searchPlaceholder}
-                className="w-full min-h-[44px] rounded-full bg-slate-100/90 pl-10 pr-4 py-2 text-xs sm:text-sm text-[#0F2942] ring-1 ring-slate-200 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#FC8019]"
+                placeholder={
+                  lang === "ta"
+                    ? "மீன், வெட்டு அல்லது கடையைத் தேடுக..."
+                    : "Search fish, cut, or shop..."
+                }
+                aria-label="Search by fish name, cut, or shop"
+                className="w-full min-h-[44px] rounded-full border border-[#DCE3DD] bg-white pl-10 pr-9 py-2 text-sm text-[#102B2E] placeholder:text-[#102B2E]/50 focus:outline-none focus:border-[#205651] focus:ring-2 focus:ring-[#205651]/20"
               />
+              {search && (
+                <button
+                  type="button"
+                  onClick={() => setSearch("")}
+                  aria-label="Clear search"
+                  className="absolute right-2.5 top-2 min-h-[28px] min-w-[28px] flex items-center justify-center rounded-full text-[#102B2E]/60 hover:bg-[#E7EFE9] cursor-pointer"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
             </div>
           </div>
 
-          {/* Right: Language Switch, Get App, Rewards, Offers % & My Bills */}
-          <div className="order-2 lg:order-3 flex items-center gap-1.5 sm:gap-2 shrink-0">
-            {!isInstalled && (
-              <button
-                type="button"
-                onClick={() => openInstallFor(env.os === "ios" ? "ios" : "android")}
-                aria-label="Download Mobile App for Android and iOS"
-                className="inline-flex min-h-[44px] items-center gap-1 rounded-full bg-emerald-50 px-2.5 sm:px-3 py-2 text-xs font-bold text-[#15803D] ring-1 ring-emerald-200 hover:bg-emerald-100 cursor-pointer"
-              >
-                <Download className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline xl:hidden">App</span>
-                <span className="hidden xl:inline">Get App</span>
-              </button>
-            )}
+          {/* Right: Language Switch, Compact Account, Basket with Item Count */}
+          <div className="order-2 lg:order-3 flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={toggleLanguage}
               aria-label="Switch Tamil or English language"
-              className="inline-flex min-h-[44px] items-center gap-1 rounded-full bg-slate-100 px-2.5 xl:px-3 py-2 text-xs font-bold text-[#0F2942] ring-1 ring-slate-200 hover:bg-slate-200 cursor-pointer"
+              className="inline-flex min-h-[44px] items-center gap-1 rounded-full border border-[#DCE3DD] bg-white px-3 text-xs font-semibold text-[#102B2E] hover:bg-[#E7EFE9] cursor-pointer"
             >
-              <Languages className="h-3.5 w-3.5 text-[#FC8019]" />
+              <Languages className="h-3.5 w-3.5 text-[#205651]" />
               <span>{lang === "en" ? "தமிழ்" : "EN"}</span>
             </button>
             <button
               type="button"
-              onClick={() => setWalletModalOpen(true)}
-              aria-label={`${t.rewards} ₹120`}
-              title={`${t.rewards} ₹120`}
-              className="hidden sm:inline-flex min-h-[44px] items-center gap-1 rounded-full bg-emerald-50 px-2.5 xl:px-3 py-2 text-xs font-bold text-emerald-800 ring-1 ring-emerald-200 hover:bg-emerald-100 cursor-pointer"
-            >
-              <Gift className="h-3.5 w-3.5 text-emerald-600" />
-              <span className="hidden xl:inline">{t.rewards} ₹120</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setBulkModalOpen(true)}
-              aria-label={t.bulkOrders}
-              title={t.bulkOrders}
-              className="hidden 2xl:inline-flex min-h-[44px] items-center gap-1 rounded-full bg-slate-100 px-3 py-2 text-xs font-bold text-[#0F2942] ring-1 ring-slate-200 hover:bg-slate-200 cursor-pointer"
-            >
-              <ChefHat className="h-3.5 w-3.5 text-[#FC8019]" />
-              <span>{t.bulkOrders}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedShopId(null);
-                setShopFilter("Active Offers");
-                document.getElementById("promo-carousel")?.scrollIntoView({ behavior: "smooth" });
-              }}
-              aria-label={t.offers}
-              title={t.offers}
-              className="hidden sm:inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-orange-50 px-2.5 xl:px-3 py-2 text-xs font-bold text-[#C2410C] ring-1 ring-[#C2410C]/25 hover:bg-orange-100 cursor-pointer"
-            >
-              <Tag className="h-3.5 w-3.5" />
-              <span className="hidden xl:inline">{t.offers}</span>
-            </button>
-            <button
-              type="button"
               onClick={() => setCustomerAccountModalOpen(true)}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-slate-100 px-3 py-2 text-xs font-bold text-[#0F2942] ring-1 ring-slate-200 hover:bg-slate-200 cursor-pointer"
+              aria-label={verifiedCustomer?.signedIn ? "Account" : "Sign In"}
+              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-full border border-[#DCE3DD] bg-white px-3 text-xs font-semibold text-[#102B2E] hover:bg-[#E7EFE9] cursor-pointer"
             >
-              <UserCheck className="h-3.5 w-3.5 text-[#16A34A]" />
-              <span className="truncate max-w-[92px]">
-                {verifiedCustomer?.signedIn
-                  ? verifiedCustomer.name || "Account"
-                  : "Sign In"}
+              <UserCheck className="h-4 w-4 text-[#205651]" />
+              <span className="hidden xl:inline truncate max-w-[80px]">
+                {verifiedCustomer?.signedIn ? verifiedCustomer.name || "Account" : "Sign in"}
               </span>
             </button>
             <button
               type="button"
-              onClick={() => setBillsOpen(true)}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-[#0F2942] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#163a5c] cursor-pointer"
+              onClick={() => setCartOpen(true)}
+              aria-label={`Open basket (${cart.length} items)`}
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-[#205651] px-4 text-xs sm:text-sm font-semibold text-[#F8F7F2] hover:bg-[#18423E] transition cursor-pointer"
             >
-              <FileText className="h-3.5 w-3.5 text-[#FC8019]" />
-              <span>{t.myBills}</span>
-              {orders.length > 0 && (
-                <span className="rounded-full bg-[#C2410C] px-1.5 text-[10px] text-white">
-                  {orders.length}
-                </span>
-              )}
+              <ShoppingBag className="h-4 w-4" />
+              <span className="hidden sm:inline">{lang === "ta" ? "கூடை" : "Basket"}</span>
+              <span className="inline-flex min-w-[20px] h-5 items-center justify-center rounded-full bg-[#F8F7F2] px-1.5 text-[11px] font-bold text-[#102B2E]">
+                {cart.length}
+              </span>
             </button>
           </div>
         </div>
       </header>
 
-      <main className="flex-1 mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 space-y-8">
-        {/* LOCATION PERMISSION BANNER (ASK ONCE, NON-BLOCKING) + INLINE AREA PICKER / BLOCKED HELP */}
-        {(!locationPrompted || showAreaSearchBox || locationBlockedState) && (
-          <section
-            aria-label="Customer Delivery Location Prompt"
-            className="rounded-3xl bg-white p-4 sm:p-5 ring-1 ring-slate-200 shadow-xs space-y-3"
-          >
-            {!locationPrompted && !locationBlockedState && (
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="flex items-start gap-3">
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-orange-50 text-[#C2410C] ring-1 ring-orange-200">
-                    <LocateFixed className="h-5 w-5" />
-                  </span>
-                  <div className="space-y-0.5">
-                    <p className="font-display text-sm font-extrabold text-[#0F2942]">
-                      Find the nearest fresh fish shops in your area
-                    </p>
-                    <p className="text-xs text-slate-600">
-                      Allow location access once so we can sort shops by distance and show accurate delivery times.
-                    </p>
-                  </div>
-                </div>
-                <div className="flex flex-wrap items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    disabled={detectingOpenLoc}
-                    onClick={handleRequestOpenLocation}
-                    className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl bg-[#C2410C] px-4 py-2 text-xs font-extrabold text-white hover:bg-[#9A3412] cursor-pointer"
-                  >
-                    <LocateFixed className="h-3.5 w-3.5" />
-                    {detectingOpenLoc ? "Detecting..." : "Allow Location"}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setLocationPrompted(true);
-                      setShowAreaSearchBox(true);
-                      void persistCustomerPrefs({ locationPrompted: true });
-                    }}
-                    className="min-h-[44px] inline-flex items-center rounded-xl bg-slate-100 px-3.5 py-2 text-xs font-bold text-[#0F2942] hover:bg-slate-200 cursor-pointer"
-                  >
-                    Choose your area
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {locationBlockedState && (
-              <div className="rounded-2xl bg-amber-50 border border-amber-300 p-3.5 text-xs text-amber-950 space-y-1.5">
-                <div className="flex items-start justify-between gap-2">
-                  <p className="font-extrabold flex items-center gap-1.5">
-                    <AlertTriangle className="h-4 w-4 text-[#C2410C] shrink-0" />
-                    {locationBlockedState === "denied"
-                      ? "Location access is blocked in your browser"
-                      : "Location detection is unavailable right now"}
-                  </p>
-                  <button
-                    type="button"
-                    aria-label="Dismiss location notice"
-                    onClick={() => setLocationBlockedState(null)}
-                    className="rounded-full p-1 text-amber-900 hover:bg-amber-200/60 cursor-pointer"
-                  >
-                    <X className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-                <p className="text-[11px]">
-                  You can still browse all shops below by choosing your area — or turn Location back on:
-                </p>
-                <ul className="list-disc list-inside text-[11px] space-y-0.5 text-amber-900">
-                  <li>
-                    <strong>Android Chrome:</strong> Tap the Lock/Tune icon in the address bar →{" "}
-                    <strong>Permissions</strong> → <strong>Location → Allow</strong>.
-                  </li>
-                  <li>
-                    <strong>iPhone Safari:</strong> Open <strong>Settings → Privacy &amp; Security → Location Services → Safari Websites</strong> → select <strong>While Using the App</strong>.
-                  </li>
-                </ul>
-              </div>
-            )}
-
-            {showAreaSearchBox && (
-              <div className="space-y-2.5 pt-1">
-                <div className="flex items-center justify-between gap-2">
-                  <label className="text-xs font-extrabold text-[#0F2942]">
-                    Choose your area
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => setShowAreaSearchBox(false)}
-                    className="text-xs font-semibold text-slate-600 hover:text-[#0F2942] cursor-pointer"
-                  >
-                    Hide
-                  </button>
-                </div>
-                <div className="flex gap-2">
-                  <div className="relative flex-1">
-                    <Search className="absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
-                    <input
-                      value={inlineAreaQuery}
-                      onChange={(e) => setInlineAreaQuery(e.target.value)}
-                      onKeyDown={(e) => e.key === "Enter" && handleInlineAreaSearch()}
-                      placeholder="Search area or pincode (e.g. Gandhipuram, RS Puram, 641012)..."
-                      className="w-full min-h-[44px] rounded-xl bg-slate-50 pl-10 pr-3 py-2 text-xs text-[#0F2942] ring-1 ring-slate-200 focus:outline-none focus:ring-2 focus:ring-[#FC8019]"
-                    />
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleInlineAreaSearch}
-                    disabled={inlineSearching}
-                    className="min-h-[44px] rounded-xl bg-[#0F2942] px-4 py-2 text-xs font-bold text-white cursor-pointer"
-                  >
-                    {inlineSearching ? "..." : "Find"}
-                  </button>
-                </div>
-                {inlineAreaResults.length > 0 && (
-                  <div className="rounded-xl bg-slate-50 p-2 ring-1 ring-slate-200 space-y-1">
-                    {inlineAreaResults.slice(0, 5).map((r, i) => (
-                      <button
-                        key={`${r.fullAddress}-${i}`}
-                        type="button"
-                        onClick={() => {
-                          applyAreaSelection({
-                            label: r.fullAddress.split(",")[0]?.trim() || r.fullAddress,
-                            lat: r.lat!,
-                            lng: r.lng!,
-                            street: r.fullAddress,
-                          });
-                          setInlineAreaResults([]);
-                        }}
-                        className="w-full text-left rounded-lg px-3 py-2 text-xs text-[#0F2942] hover:bg-white cursor-pointer"
-                      >
-                        {r.fullAddress}
-                      </button>
-                    ))}
-                  </div>
-                )}
-                <div className="flex flex-wrap gap-1.5">
-                  {QUICK_AREA_OPTIONS.map((areaItem) => (
-                    <button
-                      key={areaItem.label}
-                      type="button"
-                      onClick={() => applyAreaSelection(areaItem)}
-                      className="min-h-[44px] rounded-full bg-slate-100 px-3 py-1.5 text-[11px] font-bold text-[#0F2942] hover:bg-orange-50 hover:text-[#C2410C] cursor-pointer"
-                    >
-                      {areaItem.label} ({areaItem.pincode})
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-          </section>
-        )}
-
-        {/* B. TOP PROMOTIONAL OFFER CAROUSEL TILES */}
+      <main className="flex-1 mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 sm:py-8 space-y-8">
+        {!activeShop ? (
+          <EditorialStorefrontHome
+            lang={lang}
+            search={search}
+            activeCat={editorialCat}
+            onSelectCat={(k) => setEditorialCat(k)}
+            onResetFilters={() => {
+              setEditorialCat("ALL");
+              setSearch("");
+              setShowAllCatch(false);
+            }}
+            showAllCatch={showAllCatch}
+            onToggleShowAllCatch={() => setShowAllCatch((v) => !v)}
+            shops={shops}
+            products={products}
+            offers={offers}
+            reviews={reviews}
+            loading={loading}
+            nowMs={nowMs}
+            onChooseCut={(p) => setChooseCutProduct(p)}
+            onViewShop={(shopId) => openShopWithScrollSave(shopId)}
+            onApplyOffer={(code) => {
+              setSelectedCoupon(code);
+              toast.success(`Offer ${code} saved for your basket.`);
+            }}
+            onWriteReview={() => {
+              if (!selectedShopId && shops[0]) setSelectedShopId(shops[0].id);
+              setReviewModalOpen(true);
+            }}
+          />
+        ) : (
+          <>
+        {/* B. ACTIVE SHOP DETAIL VIEW */}
         {activeShop?.rushModeUntil &&
           new Date(activeShop.rushModeUntil).getTime() > nowMs && (
             <div className="rounded-2xl bg-amber-50 border border-amber-300 px-4 py-3 flex items-center justify-between gap-3 text-xs text-amber-900">
@@ -2248,10 +2038,12 @@ export function MarketplaceApp({
             </div>
           )}
         </section>
+          </>
+        )}
       </main>
 
-      {/* SUBTLE FOOTER WITH ANDROID/IOS APP DOWNLOAD & PARTNER LOGIN */}
-      <footer className="border-t border-slate-200 bg-[#0F2942] text-slate-300 mt-10">
+      {/* Calm Deep Marine Footer */}
+      <footer className="border-t border-[#102B2E]/10 bg-[#102B2E] text-[#E7EFE9]/85 mt-12">
         <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 space-y-8">
           {/* Android & iOS Mobile App Download Strip */}
           <div className="rounded-3xl bg-white/8 border border-white/15 p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -2357,56 +2149,54 @@ export function MarketplaceApp({
         </div>
       </footer>
 
-      {/* F. FLOATING STICKY BOTTOM CART BAR */}
+      {/* STICKY BOTTOM BASKET SHORTCUT */}
       {cart.length > 0 && (
         <div className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] md:bottom-4 inset-x-0 z-40 px-4 pointer-events-none">
-          <div className="mx-auto max-w-2xl pointer-events-auto rounded-2xl bg-[#15803D] px-4 py-2.5 text-white shadow-2xl flex items-center justify-between gap-4">
+          <div className="mx-auto max-w-xl pointer-events-auto rounded-2xl bg-[#102B2E] border border-[#E7EFE9]/15 px-4 py-2.5 text-[#F8F7F2] shadow-lg flex items-center justify-between gap-4">
             <div>
-              <p className="text-sm font-extrabold">
-                {cart.length} {cart.length === 1 ? "Item" : "Items"} | Est. ₹{cartSubtotal}
+              <p className="text-sm font-bold">
+                {cart.length} {cart.length === 1 ? "item" : "items"} · Est. ₹{cartSubtotal}
               </p>
-              <p className="text-[11px] text-emerald-100">
+              <p className="text-[11px] text-[#E7EFE9]/75">
                 {cartSavings > 0
-                  ? `Extra ₹${cartSavings} ${selectedCoupon} savings ready!`
-                  : t.estimatedWeightNote}
+                  ? `₹${cartSavings} ${selectedCoupon} discount eligible`
+                  : "Estimated before cleaning"}
               </p>
             </div>
             <button
               type="button"
               onClick={() => {
-                if (cart.length > 0) {
-                  trackBeginCheckout({
-                    shopId: cart[0].product.shopId,
-                    value: cartSubtotal,
-                    items: cart.map((c) => ({
-                      id: c.product.id,
-                      name: c.product.name,
-                      category: c.product.itemCategory || "fish",
-                      price: computePackLineTotal(c.product, c.weightGrams),
-                    })),
-                  });
-                }
+                trackBeginCheckout({
+                  shopId: cart[0].product.shopId,
+                  value: cartSubtotal,
+                  items: cart.map((c) => ({
+                    id: c.product.id,
+                    name: c.product.name,
+                    category: c.product.itemCategory || "fish",
+                    price: computePackLineTotal(c.product, c.weightGrams),
+                  })),
+                });
                 setCartOpen(true);
               }}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-xs font-extrabold text-[#0F2942] shadow hover:bg-slate-50 cursor-pointer shrink-0"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-[#205651] px-4 text-xs font-semibold text-[#F8F7F2] hover:bg-[#286B64] cursor-pointer shrink-0"
             >
-              <ShoppingBag className="h-3.5 w-3.5 text-[#FC8019]" />
-              {t.viewCartBill}
+              <ShoppingBag className="h-3.5 w-3.5" />
+              {lang === "ta" ? "கூடையைப் பார்" : "View basket"}
             </button>
           </div>
         </div>
       )}
 
-      {/* MOBILE BOTTOM NAVIGATION BAR (44px+ targets & iPhone home bar safe area) */}
+      {/* SIMPLE MOBILE BOTTOM NAVIGATION: Home · Catch · Shops · Basket */}
       <nav
         aria-label="Mobile Bottom Navigation"
-        className="fixed bottom-0 inset-x-0 z-40 border-t border-slate-200 bg-white/95 backdrop-blur-md md:hidden grid grid-cols-4 pt-1.5 pb-[calc(0.5rem+env(safe-area-inset-bottom))]"
+        className="fixed bottom-0 inset-x-0 z-40 border-t border-[#DCE3DD] bg-[#F8F7F2]/96 backdrop-blur-md md:hidden grid grid-cols-4 pt-1.5 pb-[calc(0.5rem+env(safe-area-inset-bottom))]"
       >
         {[
-          { id: "home", label: t.homeNav, icon: Home },
-          { id: "dam_sea", label: t.damSeaNav, icon: Fish },
-          { id: "bills", label: t.billsNav, icon: FileText },
-          { id: "shops", label: t.shopsNav, icon: Store },
+          { id: "home", label: lang === "ta" ? "முகப்பு" : "Home", icon: Home },
+          { id: "dam_sea", label: lang === "ta" ? "மீன்கள்" : "Catch", icon: Fish },
+          { id: "shops", label: lang === "ta" ? "கடைகள்" : "Shops", icon: Store },
+          { id: "bills", label: lang === "ta" ? "கூடை" : "Basket", icon: ShoppingBag },
         ].map((item) => {
           const Icon = item.icon;
           const active = mobileNavTab === item.id;
@@ -2418,23 +2208,35 @@ export function MarketplaceApp({
                 setMobileNavTab(item.id as typeof mobileNavTab);
                 if (item.id === "home") {
                   setSelectedShopId(null);
-                  setWaterTab("ALL");
+                  setEditorialCat("ALL");
                   window.scrollTo({ top: 0, behavior: "smooth" });
                 } else if (item.id === "dam_sea") {
-                  document.getElementById("fish-menu")?.scrollIntoView({ behavior: "smooth" });
-                } else if (item.id === "bills") {
-                  setBillsOpen(true);
+                  setSelectedShopId(null);
+                  setTimeout(
+                    () => document.getElementById("fresh-catch")?.scrollIntoView({ behavior: "smooth" }),
+                    40
+                  );
                 } else if (item.id === "shops") {
                   setSelectedShopId(null);
-                  document.getElementById("shops-grid")?.scrollIntoView({ behavior: "smooth" });
+                  setTimeout(
+                    () => document.getElementById("local-shops")?.scrollIntoView({ behavior: "smooth" }),
+                    40
+                  );
+                } else if (item.id === "bills") {
+                  setCartOpen(true);
                 }
               }}
-              className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold cursor-pointer ${
-                active ? "text-[#C2410C]" : "text-slate-600"
+              className={`relative min-h-[44px] flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold cursor-pointer ${
+                active ? "text-[#205651]" : "text-[#102B2E]/65"
               }`}
             >
               <Icon className="h-4 w-4" />
               <span>{item.label}</span>
+              {item.id === "bills" && cart.length > 0 && (
+                <span className="absolute right-[24%] top-0.5 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#205651] px-1 text-[10px] font-bold text-[#F8F7F2]">
+                  {cart.length}
+                </span>
+              )}
             </button>
           );
         })}
@@ -2518,8 +2320,6 @@ export function MarketplaceApp({
           onSelect={(loc) => {
             setLocation(loc);
             setLocationSortByNearest(true);
-            setLocationPrompted(true);
-            setLocationBlockedState(null);
             void persistCustomerPrefs({
               locationPrompted: true,
               areaLabel: loc.area || loc.label,
@@ -2836,6 +2636,23 @@ export function MarketplaceApp({
           </div>
         </div>
       )}
+
+      <ChooseCutPanel
+        product={chooseCutProduct}
+        shop={
+          chooseCutProduct
+            ? shops.find((s) => s.id === chooseCutProduct.shopId)
+            : undefined
+        }
+        openAlternativeShop={shops.find(
+          (s) =>
+            s.id !== chooseCutProduct?.shopId &&
+            computeShopAvailability(s, new Date(nowMs)).isOpen
+        )}
+        lang={lang}
+        onClose={() => setChooseCutProduct(null)}
+        onAddToBasket={handleEditorialAddToBasket}
+      />
 
       <FishGuideModal
         open={fishGuideOpen}

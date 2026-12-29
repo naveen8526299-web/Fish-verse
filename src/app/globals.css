@@ -1,12 +1,17 @@
 @import "tailwindcss";
 
 :root {
-  --fv-canvas: #f8fafc;
+  --fv-canvas: #f8f7f2;
   --fv-card: #ffffff;
-  --fv-coral: #fc8019;
-  --fv-navy: #0f2942;
-  --fv-emerald: #16a34a;
-  --fv-teal: #0f766e;
+  --fv-ink: #102b2e;
+  --fv-primary: #205651;
+  --fv-sage: #e7efe9;
+  --fv-sand: #f2eae0;
+  --fv-border: #dce3dd;
+  --fv-coral: #205651;
+  --fv-navy: #102b2e;
+  --fv-emerald: #205651;
+  --fv-teal: #205651;
 }
 
 @theme inline {
@@ -15,20 +20,21 @@
   --color-fv-navy: var(--fv-navy);
   --color-fv-emerald: var(--fv-emerald);
   --font-sans: var(--font-manrope), var(--font-noto-tamil), ui-sans-serif, system-ui, sans-serif;
-  --font-display: var(--font-jakarta), var(--font-manrope), var(--font-noto-tamil), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-fraunces), var(--font-noto-tamil), Georgia, serif;
+  --font-display: var(--font-fraunces), var(--font-jakarta), var(--font-noto-tamil), Georgia, serif;
   --font-mono: var(--font-jetbrains), ui-monospace, monospace;
 }
 
 html {
   scroll-behavior: smooth;
-  background-color: #f8fafc;
-  color: #0f2942;
+  background-color: #f8f7f2;
+  color: #102b2e;
 }
 
 body {
   font-family: var(--font-sans);
-  background-color: #f8fafc;
-  color: #0f2942;
+  background-color: #f8f7f2;
+  color: #102b2e;
   overflow-x: hidden;
   font-size: 16px;
   line-height: 1.5;
@@ -52,7 +58,7 @@ html[lang="ta"] textarea {
 
 /* Senior-friendly crisp keyboard focus ring across all interactive controls */
 :focus-visible {
-  outline: 3px solid #0284c7;
+  outline: 3px solid #205651;
   outline-offset: 2px;
 }
 
