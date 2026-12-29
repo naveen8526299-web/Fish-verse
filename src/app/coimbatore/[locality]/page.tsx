@@ -8,6 +8,7 @@ import { safeJsonLd } from "@/lib/security";
 import { readCachedFullPublicMarketplace } from "@/lib/marketplace";
 import {
   getShopCategoriesList,
+  isApiMediaUrl,
   ITEM_CATEGORY_META,
   LIVE_SITE_URL,
 } from "@/lib/marketplace-types";
@@ -154,6 +155,7 @@ export default async function CoimbatoreLocalityPage({
                       alt={shop.name}
                       fill
                       sizes="(max-width: 640px) 100vw, 360px"
+                      unoptimized={isApiMediaUrl(shop.coverImage)}
                       className="object-cover"
                     />
                   </div>

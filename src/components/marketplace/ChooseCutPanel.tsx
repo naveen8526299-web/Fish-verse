@@ -11,6 +11,7 @@ import {
 } from "@/lib/cart-utils";
 import {
   estimateNetYield,
+  isApiMediaUrl,
   type MarketplaceProduct,
   type MarketplaceShop,
 } from "@/lib/marketplace-types";
@@ -113,6 +114,7 @@ export function ChooseCutPanel({
                 alt={product.name}
                 fill
                 sizes="56px"
+                unoptimized={isApiMediaUrl(product.imageUrl)}
                 className="object-cover"
               />
             </div>

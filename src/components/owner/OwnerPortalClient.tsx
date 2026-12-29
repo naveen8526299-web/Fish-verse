@@ -109,7 +109,7 @@ import {
 } from "./OwnerAnalyticsAndStockPanels";
 import { OwnerSeoPanel } from "./OwnerSeoPanel";
 import { OwnerAdsPanel } from "./OwnerAdsPanel";
-import { hasValidCoords } from "@/lib/marketplace-types";
+import { hasValidCoords, isApiMediaUrl } from "@/lib/marketplace-types";
 import {
   OwnerPaymentSettingsTab,
   OwnerShopLocationTab,
@@ -2188,7 +2188,7 @@ export function OwnerPortalClient() {
                   >
                     <div className="flex items-center gap-3.5 min-w-0">
                       <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-2xl ring-2 ring-slate-200">
-                        <Image src={p.imageUrl} alt={p.name} fill className="object-cover" />
+                        <Image src={p.imageUrl} alt={p.name} fill unoptimized={isApiMediaUrl(p.imageUrl)} className="object-cover" />
                       </div>
                       <div className="min-w-0 flex-1">
                         <span className="inline-block rounded-full bg-slate-100 px-3 py-1 text-sm font-extrabold text-[#0F2942]">
@@ -2404,7 +2404,7 @@ export function OwnerPortalClient() {
                   >
                     <div className="flex items-start gap-3.5 min-w-0">
                       <div className="relative h-20 w-24 shrink-0 overflow-hidden rounded-2xl ring-2 ring-slate-200">
-                        <Image src={p.imageUrl} alt={p.name} fill className="object-cover" />
+                        <Image src={p.imageUrl} alt={p.name} fill unoptimized={isApiMediaUrl(p.imageUrl)} className="object-cover" />
                       </div>
                       <div className="min-w-0 flex-1 space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
@@ -3393,6 +3393,7 @@ export function OwnerPortalClient() {
                               src={posterProd.imageUrl}
                               alt={posterProd.name}
                               fill
+                              unoptimized={isApiMediaUrl(posterProd.imageUrl)}
                               className="object-cover"
                             />
                           </div>

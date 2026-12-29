@@ -16,10 +16,17 @@ const BASE32_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 
 function getEncryptionKey(): Buffer {
   const material = resolveServerSecret("admin-encryption", [
-    process.env.ADMIN_SESSION_SECRET,
     process.env.ADMIN_TOTP_KEY,
+    process.env.ADMIN_SESSION_SECRET,
     process.env.DATABASE_URL,
   ]);
+  return crypto.createHash("sha256").update(material).digest();
+}
+
+function getLegacyDatabaseEncryptionKey(): Buffer | null {
+  if (!process.env.DATABASE_URL) return null;
+  if (!process.env.ADMIN_TOTP_KEY && !process.env.ADMIN_SESSION_SECRET) return null;
+  const material = resolveServerSecret("admin-encryption", [process.env.DATABASE_URL]);
   return crypto.createHash("sha256").update(material).digest();
 }
 
@@ -49,10 +56,9 @@ export function encryptSecret(plain: string): string {
   return `${iv.toString("hex")}:${tag.toString("hex")}:${enc.toString("hex")}`;
 }
 
-export function decryptSecret(payload: string): string {
+function decryptWithKey(payload: string, key: Buffer): string {
   const [ivHex, tagHex, encHex] = payload.split(":");
   if (!ivHex || !tagHex || !encHex) throw new Error("Invalid encrypted secret.");
-  const key = getEncryptionKey();
   const decipher = crypto.createDecipheriv("aes-256-gcm", key, Buffer.from(ivHex, "hex"));
   decipher.setAuthTag(Buffer.from(tagHex, "hex"));
   const plain = Buffer.concat([
@@ -60,6 +66,23 @@ export function decryptSecret(payload: string): string {
     decipher.final(),
   ]);
   return plain.toString("utf8");
+}
+
+export function decryptSecretDetailed(payload: string): {
+  plain: string;
+  usedLegacyKey: boolean;
+} {
+  try {
+    return { plain: decryptWithKey(payload, getEncryptionKey()), usedLegacyKey: false };
+  } catch (primaryErr) {
+    const legacyKey = getLegacyDatabaseEncryptionKey();
+    if (!legacyKey) throw primaryErr;
+    return { plain: decryptWithKey(payload, legacyKey), usedLegacyKey: true };
+  }
+}
+
+export function decryptSecret(payload: string): string {
+  return decryptSecretDetailed(payload).plain;
 }
 
 function base32Encode(buf: Buffer): string {

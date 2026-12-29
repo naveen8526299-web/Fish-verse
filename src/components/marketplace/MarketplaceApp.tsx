@@ -71,6 +71,7 @@ import {
   calculateEtaAndFee,
   estimateNetYield,
   getShopCategoriesList,
+  isApiMediaUrl,
   ITEM_CATEGORY_META,
   type ItemCategory,
 } from "@/lib/marketplace-types";
@@ -1356,6 +1357,7 @@ export function MarketplaceApp({
                       width={96}
                       height={96}
                       loading="lazy"
+                      unoptimized={isApiMediaUrl(cat.image)}
                       className="h-full w-full object-cover"
                     />
                   </div>
@@ -1542,6 +1544,7 @@ export function MarketplaceApp({
                             fetchPriority={isLcpShop ? "high" : undefined}
                             loading={idx < 2 ? "eager" : "lazy"}
                             sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 310px"
+                            unoptimized={isApiMediaUrl(shop.coverImage)}
                             className={`object-cover transition-transform duration-500 group-hover:scale-105 ${
                               isShopClosed ? "grayscale opacity-65" : ""
                             }`}
@@ -2182,6 +2185,7 @@ export function MarketplaceApp({
                         width={144}
                         height={144}
                         loading="lazy"
+                        unoptimized={isApiMediaUrl(product.imageUrl)}
                         className={`h-full w-full object-cover ${!product.inStock ? "grayscale opacity-55" : ""}`}
                       />
                     </div>

@@ -1,6 +1,12 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "nextjs",
+  "crons": [
+    {
+      "path": "/api/admin/cron-expiry",
+      "schedule": "0 1 * * *"
+    }
+  ],
   "redirects": [
     {
       "source": "/owner",

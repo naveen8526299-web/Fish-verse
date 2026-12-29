@@ -13,11 +13,12 @@ import {
 } from "lucide-react";
 import { getProductDisplayPrice } from "@/lib/cart-utils";
 import type { AppLang } from "@/lib/i18n";
-import type {
-  MarketplaceOffer,
-  MarketplaceProduct,
-  MarketplaceReview,
-  MarketplaceShop,
+import {
+  isApiMediaUrl,
+  type MarketplaceOffer,
+  type MarketplaceProduct,
+  type MarketplaceReview,
+  type MarketplaceShop,
 } from "@/lib/marketplace-types";
 import { computeShopAvailability } from "@/lib/shop-availability";
 
@@ -324,6 +325,7 @@ export function EditorialStorefrontHome({
                     alt={`${cat.titleEn} (${cat.titleTa})`}
                     fill
                     sizes="(max-width: 640px) 50vw, 25vw"
+                    unoptimized={isApiMediaUrl(cat.image)}
                     className="object-cover transition-transform duration-500 group-hover:scale-[1.03]"
                   />
                 </div>
@@ -443,6 +445,7 @@ export function EditorialStorefrontHome({
                         alt={`${product.name} (${product.tamilName || ""})`}
                         fill
                         sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+                        unoptimized={isApiMediaUrl(product.imageUrl)}
                         className={`object-cover ${!product.inStock || isClosed ? "grayscale opacity-70" : ""}`}
                       />
                     </div>
@@ -534,6 +537,7 @@ export function EditorialStorefrontHome({
                     alt={shop.name}
                     fill
                     sizes="(max-width: 640px) 100vw, 33vw"
+                    unoptimized={isApiMediaUrl(shop.coverImage)}
                     className={`object-cover ${!avail.isOpen ? "grayscale opacity-65" : ""}`}
                   />
                 </div>

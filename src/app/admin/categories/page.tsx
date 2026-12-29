@@ -5,6 +5,7 @@ import Image from "next/image";
 import { toast } from "sonner";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { CheckCircle2, RefreshCw, ShieldAlert } from "lucide-react";
+import { isApiMediaUrl } from "@/lib/marketplace-types";
 import type { MarketplaceCategoryRow, ShopCategoryApprovalRow } from "@/lib/categories-db";
 
 export default function AdminCategoriesPage() {
@@ -114,6 +115,7 @@ export default function AdminCategoriesPage() {
                       alt={cat.name_en}
                       fill
                       sizes="360px"
+                      unoptimized={isApiMediaUrl(cat.image_url)}
                       className="object-cover"
                     />
                     <span

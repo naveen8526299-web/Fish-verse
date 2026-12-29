@@ -4,7 +4,7 @@ import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { escapeHtml, sanitizeHttpsUrl } from "@/lib/sanitize";
-import { ITEM_CATEGORY_META } from "@/lib/marketplace-types";
+import { isApiMediaUrl, ITEM_CATEGORY_META } from "@/lib/marketplace-types";
 import {
   Printer,
   Download,
@@ -402,6 +402,7 @@ export function InvoiceModal({
                 src={shop?.coverImage || "/icons/customer-logo.webp"}
                 alt={order.shopName}
                 fill
+                unoptimized={isApiMediaUrl(shop?.coverImage)}
                 className="object-cover"
               />
             </div>

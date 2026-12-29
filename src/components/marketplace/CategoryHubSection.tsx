@@ -17,6 +17,7 @@ import {
 import type { AppLang } from "@/lib/i18n";
 import {
   getShopCategoriesList,
+  isApiMediaUrl,
   type ItemCategory,
   type MarketplaceProduct,
   type MarketplaceShop,
@@ -132,6 +133,7 @@ export function CategoryHubSection({
             priority={idx < 2 && eager}
             loading={eager ? "eager" : "lazy"}
             sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 380px"
+            unoptimized={isApiMediaUrl(cat.image_url)}
             className="object-cover transition-transform duration-300 group-hover:scale-105"
           />
           <span
@@ -231,6 +233,7 @@ export function CategoryHubSection({
                     fill
                     loading="eager"
                     sizes="(max-width: 640px) 20vw, 130px"
+                    unoptimized={isApiMediaUrl(ex.image_url)}
                     className="object-cover transition-transform duration-300 group-hover:scale-105"
                   />
                 </div>
@@ -324,6 +327,7 @@ export function CategoryHubSection({
                       alt={ad.title}
                       fill
                       sizes="96px"
+                      unoptimized={isApiMediaUrl(ad.banner_image)}
                       className="object-cover"
                     />
                   </div>

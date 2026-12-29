@@ -4,6 +4,7 @@ import { ChangeEvent, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { toast } from "sonner";
 import type { LiveCampaignRecord, LiveProductRecord, LiveStoreState } from "@/lib/store";
+import { isApiMediaUrl } from "@/lib/marketplace-types";
 import type { TvDevice } from "@/data/fishverse";
 import { DemoBadge, DoubleBezelCard } from "@/components/MotionPrimitives";
 import {
@@ -775,6 +776,7 @@ export function AiAdsPanel() {
                     src={activeImage}
                     alt={product?.nameEn ?? "Seafood offer"}
                     fill
+                    unoptimized={isApiMediaUrl(activeImage)}
                     className="object-cover"
                   />
                 </div>

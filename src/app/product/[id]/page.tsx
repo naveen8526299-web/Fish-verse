@@ -4,7 +4,7 @@ import Image from "next/image";
 import { notFound } from "next/navigation";
 import { ArrowLeft, MapPin, Store, CheckCircle2 } from "lucide-react";
 import { readCachedFullPublicMarketplace } from "@/lib/marketplace";
-import { ITEM_CATEGORY_META, LIVE_SITE_URL } from "@/lib/marketplace-types";
+import { isApiMediaUrl, ITEM_CATEGORY_META, LIVE_SITE_URL } from "@/lib/marketplace-types";
 import {
   buildBreadcrumbJsonLd,
   buildCanonicalProductUrl,
@@ -112,6 +112,7 @@ export default async function ProductSeoPage({
               fill
               priority
               sizes="(max-width: 768px) 100vw, 420px"
+              unoptimized={isApiMediaUrl(product.imageUrl)}
               className="object-cover"
             />
           </div>

@@ -8,6 +8,7 @@ import { FishverseLogo } from "@/components/FishverseLogo";
 import { DemoBadge, DoubleBezelCard } from "@/components/MotionPrimitives";
 import { DEMO_SHOPS, SEAFOOD_CATALOG, StockStatus } from "@/data/fishverse";
 import type { LiveProductRecord, LiveStoreState } from "@/lib/store";
+import { isApiMediaUrl } from "@/lib/marketplace-types";
 import {
   Search,
   ShoppingBag,
@@ -471,6 +472,7 @@ export function StorefrontClient({ shopSlug }: { shopSlug: string }) {
                           src={product.image}
                           alt={product.nameEn}
                           fill
+                          unoptimized={isApiMediaUrl(product.image)}
                           className={`object-cover ${isOut ? "grayscale opacity-60" : ""}`}
                         />
                         <div className="absolute inset-0 bg-gradient-to-t from-[#0A2238] via-transparent to-[#061526]/40" />

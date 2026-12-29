@@ -5,6 +5,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { toast as sonnerToast } from "sonner";
 import type { LiveProductRecord, LiveStoreState } from "@/lib/store";
+import { isApiMediaUrl } from "@/lib/marketplace-types";
 import {
   Scale,
   Tag,
@@ -329,6 +330,7 @@ export function LiveShopAdminPanel({
                         src={draft.image}
                         alt={product.nameEn}
                         fill
+                        unoptimized={isApiMediaUrl(draft.image)}
                         className="object-cover"
                       />
                     </div>

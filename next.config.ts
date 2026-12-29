@@ -10,9 +10,6 @@ const nextConfig: NextConfig = {
     formats: ["image/avif", "image/webp"],
     localPatterns: [
       {
-        pathname: "/api/media/**",
-      },
-      {
         pathname: "/images/**",
       },
       {

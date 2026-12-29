@@ -38,6 +38,16 @@ export const ALL_ITEM_CATEGORIES: ItemCategory[] = [
 export type SkinOption = "skinless" | "with_skin" | "not_applicable";
 export type SpecialistType = "dam" | "sea" | "both";
 
+/**
+ * Returns true when an image URL is served by our dynamic `/api/media/` route.
+ * Passing `unoptimized={isApiMediaUrl(src)}` to `next/image` prevents Next 16's
+ * `/_next/image` optimizer rewrite bug (`nxtPfilename` / `_next/image.js`) on Vercel.
+ */
+export function isApiMediaUrl(src?: string | null): boolean {
+  if (typeof src !== "string") return false;
+  return src.startsWith("/api/media/") || src.includes("/api/media/");
+}
+
 export const ITEM_CATEGORY_META: Record<
   ItemCategory,
   {

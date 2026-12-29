@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import QRCode from "qrcode";
 import { ensureAdminSchema, getAdminSql } from "@/lib/admin-db";
 import {
-  decryptSecret,
+  decryptSecretDetailed,
   encryptSecret,
   generateTotpSecret,
   generateTotpUri,
@@ -32,7 +32,11 @@ export async function GET() {
 
   let secret: string;
   if (rows[0].totp_secret_enc) {
-    secret = decryptSecret(String(rows[0].totp_secret_enc));
+    const dec = decryptSecretDetailed(String(rows[0].totp_secret_enc));
+    secret = dec.plain;
+    if (dec.usedLegacyKey) {
+      await sql`UPDATE admin_users SET totp_secret_enc = ${encryptSecret(secret)}, updated_at = NOW() WHERE id = ${sess.user.id}`;
+    }
   } else {
     secret = generateTotpSecret();
     const enc = encryptSecret(secret);
@@ -77,8 +81,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Run MFA setup first." }, { status: 400 });
   }
 
-  const secret = decryptSecret(String(enc));
-  const ok = verifyTotpCode(secret, code);
+  const dec = decryptSecretDetailed(String(enc));
+  const ok = verifyTotpCode(dec.plain, code);
   if (!ok) {
     await raiseSecurityAlert(
       `Failed MFA verification (${sess.user.email})`,
@@ -91,10 +95,17 @@ export async function POST(request: Request) {
     );
   }
 
-  await sql`
-    UPDATE admin_users SET totp_enabled = TRUE, mfa_verified_at = NOW(), updated_at = NOW()
-    WHERE id = ${sess.user.id}
-  `;
+  if (dec.usedLegacyKey) {
+    await sql`
+      UPDATE admin_users SET totp_secret_enc = ${encryptSecret(dec.plain)}, totp_enabled = TRUE, mfa_verified_at = NOW(), updated_at = NOW()
+      WHERE id = ${sess.user.id}
+    `;
+  } else {
+    await sql`
+      UPDATE admin_users SET totp_enabled = TRUE, mfa_verified_at = NOW(), updated_at = NOW()
+      WHERE id = ${sess.user.id}
+    `;
+  }
   await sql`
     UPDATE admin_sessions SET aal = 'aal2', last_active_at = NOW()
     WHERE token_hash = ${sess.tokenHash}

@@ -17,6 +17,7 @@ import {
 import { getProductDisplayPrice } from "@/lib/cart-utils";
 import {
   getShopCategoriesList,
+  isApiMediaUrl,
   ITEM_CATEGORY_META,
   type MarketplaceProduct,
   type MarketplaceShop,
@@ -175,6 +176,7 @@ export function CategoryMarketplaceClient({
                 fill
                 priority
                 sizes="(max-width: 768px) 100vw, 480px"
+                unoptimized={isApiMediaUrl(category.imageUrl)}
                 className="object-cover"
               />
             </div>
@@ -207,6 +209,7 @@ export function CategoryMarketplaceClient({
                       alt={other.nameEn}
                       fill
                       sizes="56px"
+                      unoptimized={isApiMediaUrl(other.imageUrl)}
                       className="object-cover"
                     />
                   </span>
@@ -350,6 +353,7 @@ export function CategoryMarketplaceClient({
                       alt={`${product.name} (${product.tamilName || ""})`}
                       fill
                       sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 280px"
+                      unoptimized={isApiMediaUrl(product.imageUrl || category.imageUrl)}
                       className="object-cover transition-transform duration-300 group-hover:scale-105"
                     />
                     {!product.inStock ? (
@@ -444,6 +448,7 @@ export function CategoryMarketplaceClient({
                       alt={shop.name}
                       fill
                       sizes="(max-width: 640px) 100vw, 380px"
+                      unoptimized={isApiMediaUrl(shop.coverImage || category.imageUrl)}
                       className="object-cover transition-transform duration-300 group-hover:scale-105"
                     />
                     <span
