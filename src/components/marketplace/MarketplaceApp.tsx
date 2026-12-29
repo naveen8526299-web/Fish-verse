@@ -38,6 +38,8 @@ import {
   UserCheck,
   LogOut,
   BookOpen,
+  ChevronUp,
+  Scissors,
 } from "lucide-react";
 const FishGuideModal = dynamic(
   () => import("./FishGuideModal").then((m) => m.FishGuideModal),
@@ -272,6 +274,7 @@ export function MarketplaceApp({
 
   const [selectedCuts, setSelectedCuts] = useState<Record<string, string>>({});
   const [cleaningNotes, setCleaningNotes] = useState<Record<string, string>>({});
+  const [openCutProductId, setOpenCutProductId] = useState<string | null>(null);
   const [weightPickerProductId, setWeightPickerProductId] = useState<string | null>(null);
   const [customWeightInput, setCustomWeightInput] = useState<Record<string, string>>({});
 
@@ -1947,23 +1950,34 @@ export function MarketplaceApp({
                 const showWeightPicker =
                   weightPickerProductId === product.id &&
                   (!isProdShopClosed || canPreorderProductClosed);
+                const showCutOptions = openCutProductId === product.id;
+                const isFishItem = !product.itemCategory || product.itemCategory === "fish";
+                const categoryBadgeText = isFishItem
+                  ? product.waterType
+                  : lang === "ta"
+                    ? ITEM_CATEGORY_META[product.itemCategory!].labelTa
+                    : ITEM_CATEGORY_META[product.itemCategory!].labelEn;
+                const cleaningPrefChoices = isFishItem
+                  ? ["Include Head & Tail", "Skinless"]
+                  : ["Skinless"];
 
                 return (
                   <div
                     key={product.id}
-                    className="rounded-3xl bg-white p-4 sm:p-5 ring-1 ring-[#DCE3DD] shadow-xs hover:shadow-md transition-shadow flex justify-between gap-4"
+                    className="rounded-3xl bg-white p-4 sm:p-5 ring-1 ring-[#DCE3DD] shadow-xs hover:shadow-md transition-shadow flex flex-col gap-3"
                   >
+                    <div className="flex justify-between gap-4">
                     {/* Left Info Column */}
                     <div className="flex-1 min-w-0 space-y-2">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span
                           className={`rounded-md px-2 py-0.5 text-xs font-extrabold uppercase tracking-wider ${
-                            product.waterType === "DAM FISH"
+                            isFishItem && product.waterType === "DAM FISH"
                               ? "bg-[#E7EFE9] text-[#205651] ring-1 ring-[#DCE3DD]"
                               : "bg-[#102B2E] text-white"
                           }`}
                         >
-                          {product.waterType}
+                          {categoryBadgeText}
                         </span>
                         {product.isSample && (
                           <span className="rounded-md bg-[#E7EFE9]/70 px-2 py-0.5 text-xs font-bold text-[#2E4649] ring-1 ring-[#DCE3DD]">
@@ -2058,122 +2072,6 @@ export function MarketplaceApp({
                     )}
 
                     <p className="text-xs text-[#2E4649] line-clamp-2">{product.description}</p>
-
-                    {/* Cut Type & Cleaning Preference Pills */}
-                    <div className="flex flex-wrap gap-1.5 pt-1">
-                      {product.cutOptions.map((cut) => (
-                        <button
-                          key={cut}
-                          type="button"
-                          onClick={() =>
-                            setSelectedCuts((prev) => ({ ...prev, [product.id]: cut }))
-                          }
-                          className={`min-h-[44px] rounded-xl px-3.5 py-2 text-xs font-bold transition-colors cursor-pointer ${
-                            cutStyle === cut
-                              ? "bg-[#102B2E] text-white"
-                              : "bg-[#E7EFE9]/70 text-slate-700 hover:bg-[#DCE6DF]"
-                          }`}
-                        >
-                          {cut}
-                        </button>
-                      ))}
-                    </div>
-
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#205651] font-semibold">
-                      <span>
-                        500g gross → ~
-                        {product.cleanedYieldPct && product.cleanedYieldPct > 0
-                          ? Math.round((500 * product.cleanedYieldPct) / 100)
-                          : estimateNetYield(cutStyle, 500).netGrams}
-                        g net • {t.estimatedWeightNote}
-                      </span>
-                      <div className="flex flex-wrap gap-1.5">
-                        {["Include Head & Tail", "Skinless"].map((pref) => {
-                          const activePref = cleaningNotes[product.id] === pref;
-                          return (
-                            <button
-                              key={pref}
-                              type="button"
-                              onClick={() =>
-                                setCleaningNotes((prev) => ({
-                                  ...prev,
-                                  [product.id]: activePref ? "" : pref,
-                                }))
-                              }
-                              className={`min-h-[44px] rounded-xl px-3 py-2 text-xs font-bold cursor-pointer ${
-                                activePref
-                                  ? "bg-[#205651] text-white"
-                                  : "bg-[#E7EFE9]/70 text-slate-700 hover:bg-[#DCE6DF]"
-                              }`}
-                            >
-                              {pref}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-
-                      {/* Quick Subscription Trigger */}
-                      {product.inStock && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            addOrSetCartItem(product, 1000);
-                            setCartOpen(true);
-                            toast.info("Choose 'Every Sunday' or 'Twice a Week' inside Cart for 5% OFF!");
-                          }}
-                          className="inline-flex min-h-[44px] items-center gap-1 rounded-lg bg-[#E7EFE9] px-3 py-1.5 text-xs font-bold text-[#205651] ring-1 ring-[#DCE3DD] hover:bg-teal-100 cursor-pointer"
-                        >
-                          Subscribe (Every Sunday • 5% OFF)
-                        </button>
-                      )}
-
-                    {/* Quick Weight Selector Popover */}
-                    {showWeightPicker && (
-                      <div className="mt-2 rounded-2xl bg-[#F8F7F2] p-3 ring-1 ring-[#205651]/40 space-y-2">
-                        <p className="text-xs font-bold text-[#102B2E]">
-                          Choose Pack Weight:
-                        </p>
-                        <div className="flex flex-wrap gap-1.5">
-                          {getProductEnabledPacks(product).map((pk) => (
-                            <button
-                              key={pk.grams}
-                              type="button"
-                              onClick={() => addOrSetCartItem(product, pk.grams)}
-                              className="min-h-[44px] rounded-xl bg-white px-3 py-2 text-xs font-extrabold text-[#102B2E] ring-1 ring-[#DCE3DD] hover:bg-[#205651] hover:text-white cursor-pointer"
-                            >
-                              {pk.label} (₹{pk.price})
-                            </button>
-                          ))}
-                        </div>
-                        <div className="flex items-center gap-1.5">
-                          <input
-                            type="number"
-                            step={0.25}
-                            min={0.25}
-                            placeholder="Custom kg (e.g. 1.5)"
-                            value={customWeightInput[product.id] ?? ""}
-                            onChange={(e) =>
-                              setCustomWeightInput((prev) => ({
-                                ...prev,
-                                [product.id]: e.target.value,
-                              }))
-                            }
-                            className="w-40 min-h-[44px] rounded-lg bg-white px-3 py-2 text-base sm:text-xs ring-1 ring-[#DCE3DD]"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const kg = Number(customWeightInput[product.id] || 0);
-                              if (kg >= 0.2) addOrSetCartItem(product, Math.round(kg * 1000));
-                            }}
-                            className="min-h-[44px] min-w-[56px] rounded-lg bg-[#205651] px-4 py-2 text-xs font-bold text-white cursor-pointer"
-                          >
-                            Set
-                          </button>
-                        </div>
-                      </div>
-                    )}
                   </div>
 
                   {/* Right Photo Tile + Overlapping ADD + / Stepper */}
@@ -2279,6 +2177,164 @@ export function MarketplaceApp({
                       </p>
                     )}
                   </div>
+                    </div>
+
+                    {/* Full-Width Compact "How to cut" Toggle & Expandable Options */}
+                    <div className="space-y-2">
+                      <button
+                        type="button"
+                        aria-expanded={showCutOptions}
+                        aria-controls={`cut-options-${product.id}`}
+                        onClick={() =>
+                          setOpenCutProductId(showCutOptions ? null : product.id)
+                        }
+                        className={`inline-flex min-h-[44px] w-full items-center justify-between gap-2 rounded-xl px-3.5 py-2 text-xs font-bold transition-colors cursor-pointer ring-1 ${
+                          showCutOptions
+                            ? "bg-[#102B2E] text-white ring-[#102B2E]"
+                            : "bg-[#E7EFE9]/75 text-[#102B2E] ring-[#DCE3DD] hover:bg-[#DCE6DF]"
+                        }`}
+                      >
+                        <span className="inline-flex items-center gap-1.5 min-w-0">
+                          <Scissors className="h-3.5 w-3.5 shrink-0" />
+                          <span className="truncate">
+                            {lang === "ta" ? "வெட்டும் வகை: " : "How to cut: "}
+                            {cutStyle}
+                          </span>
+                        </span>
+                        {showCutOptions ? (
+                          <ChevronUp className="h-4 w-4 shrink-0" />
+                        ) : (
+                          <ChevronDown className="h-4 w-4 shrink-0" />
+                        )}
+                      </button>
+
+                      {showCutOptions && (
+                        <div
+                          id={`cut-options-${product.id}`}
+                          className="rounded-2xl bg-[#F8F7F2] p-3 ring-1 ring-[#DCE3DD] space-y-2.5"
+                        >
+                          <div className="flex flex-wrap gap-1.5">
+                            {product.cutOptions.map((cut) => (
+                              <button
+                                key={cut}
+                                type="button"
+                                onClick={() =>
+                                  setSelectedCuts((prev) => ({ ...prev, [product.id]: cut }))
+                                }
+                                className={`min-h-[44px] rounded-xl px-3.5 py-2 text-xs font-bold transition-colors cursor-pointer ${
+                                  cutStyle === cut
+                                    ? "bg-[#102B2E] text-white"
+                                    : "bg-white text-slate-700 ring-1 ring-[#DCE3DD] hover:bg-[#E7EFE9]"
+                                }`}
+                              >
+                                {cut}
+                              </button>
+                            ))}
+                          </div>
+
+                          <div className="space-y-2 text-xs text-[#205651] font-semibold">
+                            <p>
+                              500g gross → ~
+                              {product.cleanedYieldPct && product.cleanedYieldPct > 0
+                                ? Math.round((500 * product.cleanedYieldPct) / 100)
+                                : estimateNetYield(cutStyle, 500).netGrams}
+                              g net • {t.estimatedWeightNote}
+                            </p>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {cleaningPrefChoices.map((pref) => {
+                                const activePref = cleaningNotes[product.id] === pref;
+                                return (
+                                  <button
+                                    key={pref}
+                                    type="button"
+                                    onClick={() =>
+                                      setCleaningNotes((prev) => ({
+                                        ...prev,
+                                        [product.id]: activePref ? "" : pref,
+                                      }))
+                                    }
+                                    className={`min-h-[44px] rounded-xl px-3 py-2 text-xs font-bold cursor-pointer ${
+                                      activePref
+                                        ? "bg-[#205651] text-white"
+                                        : "bg-white text-slate-700 ring-1 ring-[#DCE3DD] hover:bg-[#E7EFE9]"
+                                    }`}
+                                  >
+                                    {pref}
+                                  </button>
+                                );
+                              })}
+                              {product.inStock && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    addOrSetCartItem(product, 1000);
+                                    setCartOpen(true);
+                                    toast.info("Choose 'Every Sunday' or 'Twice a Week' inside Cart for 5% OFF!");
+                                  }}
+                                  className="inline-flex min-h-[44px] items-center gap-1 rounded-xl bg-[#E7EFE9] px-3 py-2 text-xs font-bold text-[#205651] ring-1 ring-[#DCE3DD] hover:bg-teal-100 cursor-pointer"
+                                >
+                                  Subscribe (Every Sunday • 5% OFF)
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => setOpenCutProductId(null)}
+                                className="min-h-[44px] rounded-xl bg-[#102B2E] px-4 py-2 text-xs font-bold text-white cursor-pointer ml-auto"
+                              >
+                                {lang === "ta" ? "சரி" : "Done"}
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Quick Weight Selector Popover */}
+                      {showWeightPicker && (
+                        <div className="rounded-2xl bg-[#F8F7F2] p-3 ring-1 ring-[#205651]/40 space-y-2">
+                          <p className="text-xs font-bold text-[#102B2E]">
+                            Choose Pack Weight:
+                          </p>
+                          <div className="flex flex-wrap gap-1.5">
+                            {getProductEnabledPacks(product).map((pk) => (
+                              <button
+                                key={pk.grams}
+                                type="button"
+                                onClick={() => addOrSetCartItem(product, pk.grams)}
+                                className="min-h-[44px] rounded-xl bg-white px-3 py-2 text-xs font-extrabold text-[#102B2E] ring-1 ring-[#DCE3DD] hover:bg-[#205651] hover:text-white cursor-pointer"
+                              >
+                                {pk.label} (₹{pk.price})
+                              </button>
+                            ))}
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            <input
+                              type="number"
+                              step={0.25}
+                              min={0.25}
+                              placeholder="Custom kg (e.g. 1.5)"
+                              value={customWeightInput[product.id] ?? ""}
+                              onChange={(e) =>
+                                setCustomWeightInput((prev) => ({
+                                  ...prev,
+                                  [product.id]: e.target.value,
+                                }))
+                              }
+                              className="w-40 min-h-[44px] rounded-lg bg-white px-3 py-2 text-base sm:text-xs ring-1 ring-[#DCE3DD]"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const kg = Number(customWeightInput[product.id] || 0);
+                                if (kg >= 0.2) addOrSetCartItem(product, Math.round(kg * 1000));
+                              }}
+                              className="min-h-[44px] min-w-[56px] rounded-lg bg-[#205651] px-4 py-2 text-xs font-bold text-white cursor-pointer"
+                            >
+                              Set
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
                 </div>
               );
               })}
