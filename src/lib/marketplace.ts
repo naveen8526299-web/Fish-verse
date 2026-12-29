@@ -1149,13 +1149,9 @@ function normalizeMarketplace(parsed: MarketplaceState): MarketplaceState {
         ...p,
         imageUrl: toWebpImageUrl(p.imageUrl),
         isSample: false,
-        catchOrigin:
-          p.catchOrigin ??
-          (p.waterType === "DAM FISH"
-            ? "Mettur / Aliyar Dam Reservoir"
-            : "Kasimedu / Tuticorin Coastal Catch"),
-        caughtTimeNote:
-          p.caughtTimeNote ?? "Caught Today 5:30 AM • 0–4°C Ice-Packed • Zero Chemicals",
+        // Never fabricate freshness claims or catch origins — show only seller-entered values.
+        catchOrigin: p.catchOrigin?.trim() || undefined,
+        caughtTimeNote: p.caughtTimeNote?.trim() || undefined,
       })),
     offers: (parsed.offers || []).filter(
       (o) => !o.id.startsWith("33333333-") && !o.shopId.startsWith("11111111-")
