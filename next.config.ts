@@ -8,6 +8,20 @@ const nextConfig: NextConfig = {
   },
   images: {
     formats: ["image/avif", "image/webp"],
+    localPatterns: [
+      {
+        pathname: "/api/media/**",
+      },
+      {
+        pathname: "/images/**",
+      },
+      {
+        pathname: "/icons/**",
+      },
+      {
+        pathname: "/favicon.png",
+      },
+    ],
     remotePatterns: [
       {
         protocol: "https",

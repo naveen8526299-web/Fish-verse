@@ -124,10 +124,8 @@ import {
   ParcelGateAndDispatchModal,
   printCuttingStationSlip,
 } from "./OwnerDeliveryAndProfitPanels";
-import {
-  OwnerDailyMonthlyView,
-  OwnerRepeatCustomersTab,
-} from "./OwnerOrdersAnalyticsAndRepeats";
+import { OwnerDailyMonthlyView, OwnerRepeatCustomersTab } from "./OwnerOrdersAnalyticsAndRepeats";
+import { PartnerGrowthPanel } from "./PartnerGrowthPanel";
 import { OwnerMessagingHub } from "./OwnerMessagingHub";
 import { LegalFooterBar } from "@/components/legal/LegalFooterBar";
 import { DeleteAccountCard } from "@/components/legal/DeleteAccountCard";
@@ -2784,7 +2782,9 @@ export function OwnerPortalClient() {
             )}
 
             {ordersSub === "repeats" && (
-              <OwnerRepeatCustomersTab
+              <div className="space-y-5">
+                <PartnerGrowthPanel lang={lang} />
+                <OwnerRepeatCustomersTab
                 orders={myOrders}
                 shop={myShop}
                 onPublishOffer={async (payload) => {
@@ -2806,6 +2806,7 @@ export function OwnerPortalClient() {
                   }
                 }}
               />
+              </div>
             )}
 
             {ordersSub === "verify" && (

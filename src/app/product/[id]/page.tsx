@@ -13,6 +13,7 @@ import {
   isShopPubliclyIndexable,
 } from "@/lib/seo-config";
 import { getProductDisplayPrice, getProductEnabledPacks } from "@/lib/cart-utils";
+import { calculateEarnPoints, getLoyaltyRules } from "@/lib/loyalty-db";
 import { SeoPageViewTracker } from "@/components/seo/SeoPageViewTracker";
 import { ProductActionsClient } from "@/components/seo/ProductActionsClient";
 import { safeJsonLd } from "@/lib/security";
@@ -52,7 +53,10 @@ export default async function ProductSeoPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const state = await readCachedFullPublicMarketplace();
+  const [state, loyaltyRules] = await Promise.all([
+    readCachedFullPublicMarketplace(),
+    getLoyaltyRules(),
+  ]);
   const product = state.products.find((p) => p.id === id);
   const shop = product ? state.shops.find((s) => s.id === product.shopId) : undefined;
   if (!product || !shop || !isShopPubliclyIndexable(shop)) notFound();
@@ -133,6 +137,14 @@ export default async function ProductSeoPage({
               >
                 {product.inStock ? "In Stock" : "Sold Out"}
               </span>
+              {loyaltyRules.enabled && (
+                <Link
+                  href="/rewards"
+                  className="rounded-full bg-[#E7EFE9] px-3 py-1 text-xs font-bold text-[#205651] hover:underline"
+                >
+                  Earn ~{calculateEarnPoints({ orderSubtotal: display.price, rules: loyaltyRules })} Rewards pts
+                </Link>
+              )}
             </div>
 
             <div className="flex flex-wrap gap-2">

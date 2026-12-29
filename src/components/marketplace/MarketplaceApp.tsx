@@ -909,16 +909,15 @@ export function MarketplaceApp({
               <Languages className="h-3.5 w-3.5 text-[#205651]" />
               <span>{lang === "en" ? "தமிழ்" : "EN"}</span>
             </button>
-            <button
-              type="button"
-              onClick={() => setWalletModalOpen(true)}
-              aria-label={`${t.rewards} ₹120`}
-              title={`${t.rewards} ₹120`}
-              className="hidden sm:inline-flex min-h-[44px] items-center gap-1 rounded-full bg-[#E7EFE9] px-2.5 xl:px-3 py-2 text-xs font-bold text-[#102B2E] ring-1 ring-[#DCE3DD] hover:bg-[#d8e5dc] cursor-pointer"
+            <Link
+              href="/rewards"
+              aria-label="FissoFish Rewards Wallet"
+              title="FissoFish Rewards Wallet"
+              className="hidden sm:inline-flex min-h-[44px] items-center gap-1 rounded-full bg-[#E7EFE9] px-2.5 xl:px-3 py-2 text-xs font-bold text-[#102B2E] ring-1 ring-[#DCE3DD] hover:bg-[#d8e5dc]"
             >
               <Gift className="h-3.5 w-3.5 text-[#205651]" />
-              <span className="hidden xl:inline">{t.rewards} ₹120</span>
-            </button>
+              <span className="hidden xl:inline">{t.rewards}</span>
+            </Link>
             <button
               type="button"
               onClick={() => setBulkModalOpen(true)}

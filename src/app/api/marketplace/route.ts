@@ -63,6 +63,15 @@ import {
   type ShopTimeSlot,
 } from "@/lib/time-slots";
 import { raiseSecurityAlert } from "@/lib/admin-auth";
+import {
+  awardOrderRewardsIdempotent,
+  claimReferralIdempotent,
+  ensureCustomerLoyaltyAccount,
+  getLoyaltyRules,
+  redeemOrderPointsIdempotent,
+  reverseOrderRewardsIdempotent,
+  validatePointsRedemption,
+} from "@/lib/loyalty-db";
 import { getLegalComplianceSettings } from "@/lib/legal-db";
 import { computePackLineTotal, sanitizeCustomPacks } from "@/lib/cart-utils";
 import { DEFAULT_PLATFORM_ESCALATION_PHONE, normalizeIndianMobile } from "@/lib/phone";
@@ -564,20 +573,46 @@ export async function POST(request: Request) {
         }
       }
 
-      const referralDiscount =
-        typeof body.referralCode === "string" &&
-        /^FISH-[A-Z0-9]{4,}$/i.test(body.referralCode.trim()) &&
-        subtotal >= 499
-          ? 50
-          : 0;
-      if (referralDiscount > 0) {
-        discountAmount = Math.min(subtotal, discountAmount + referralDiscount);
+      // SECURITY FIX: Never trust client-supplied walletUsed or hardcoded referral regex!
+      // Validate referrals strictly via DB (no self-referral / duplicate / max limits)
+      // and validate reward-point redemption against actual DB balance + rules.
+      const loyaltyRules = await getLoyaltyRules();
+      const orderPhone10 = extractIndian10Digits(customerPhone || "");
+      let referralDiscount = 0;
+      if (typeof body.referralCode === "string" && body.referralCode.trim() && orderPhone10) {
+        const refClaim = await claimReferralIdempotent({
+          referrerCode: body.referralCode.trim(),
+          referredPhone: orderPhone10,
+        }).catch(() => ({ ok: false as const }));
+        if (refClaim.ok && subtotal >= loyaltyRules.referralMinOrderInr) {
+          // Reward is credited idempotently to BOTH sides AFTER delivered status (anti-fraud).
+          referralDiscount = 0;
+        }
       }
 
-      const walletUsed =
-        typeof body.walletUsed === "number" && body.walletUsed > 0
-          ? Math.min(Math.round(body.walletUsed), Math.round(subtotal * 0.25))
-          : 0;
+      let walletUsed = 0;
+      let serverRedeemedPoints = 0;
+      const requestedPoints = Math.floor(Math.max(0, Number(body.redeemPoints || 0)));
+      if (requestedPoints > 0 && orderPhone10) {
+        const custVerified = (customerSession.verifiedPhones || []).some(
+          (p) => extractIndian10Digits(p) === orderPhone10
+        );
+        if (custVerified) {
+          const acct = await ensureCustomerLoyaltyAccount(orderPhone10, customerName);
+          const check = validatePointsRedemption({
+            requestedPoints,
+            accountBalance: acct.pointsBalance,
+            orderSubtotal: subtotal,
+            rules: loyaltyRules,
+            isSuspended: acct.isSuspended,
+            hasCouponApplied: Boolean(appliedOfferCode),
+          });
+          if (check.ok && check.pointsToRedeem > 0) {
+            walletUsed = check.discountInr;
+            serverRedeemedPoints = check.pointsToRedeem;
+          }
+        }
+      }
       const deliveryTip =
         typeof body.deliveryTip === "number" && body.deliveryTip > 0
           ? Math.min(200, Math.round(body.deliveryTip))
@@ -939,6 +974,16 @@ export async function POST(request: Request) {
         await syncNeonOrderAndCustomer(order);
       } catch {
         // Non-blocking customer index sync
+      }
+
+      if (serverRedeemedPoints > 0 && orderPhone10) {
+        await redeemOrderPointsIdempotent({
+          customerPhone: orderPhone10,
+          orderId: order.id,
+          points: serverRedeemedPoints,
+          discountInr: walletUsed,
+          shopId: order.shopId,
+        }).catch(() => {});
       }
 
       const nextSessionPreview = {
@@ -1564,6 +1609,18 @@ export async function PATCH(request: Request) {
           await syncNeonOrderAndCustomer(updatedOrd);
         } catch {
           // Non-blocking sync
+        }
+        // Idempotently award FissoFish Rewards & referral bonus ONLY when Delivered / Picked Up
+        if (nextStatus === "Delivered" || nextStatus === "Picked Up") {
+          await awardOrderRewardsIdempotent(updatedOrd, saved.orders, saved.shops).catch(() => {});
+        } else if (updatedOrd.paymentStatus === "REFUNDED") {
+          await reverseOrderRewardsIdempotent({
+            orderId: updatedOrd.id,
+            customerPhone: updatedOrd.customerPhone,
+            reason: "Order refunded",
+            refundRatio: 1,
+            actorUserId: auth.owner.id,
+          }).catch(() => {});
         }
       }
       return NextResponse.json({

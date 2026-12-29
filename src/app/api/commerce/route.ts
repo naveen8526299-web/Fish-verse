@@ -9,6 +9,7 @@ import { getAdminSql } from "@/lib/admin-db";
 import { getAdminSession } from "@/lib/admin-auth";
 import { readMarketplace, mutateMarketplace } from "@/lib/marketplace";
 import { getAuthenticatedOwner } from "@/lib/owner-auth";
+import { getCustomerSession } from "@/lib/customer-session";
 import { extractIndian10Digits } from "@/lib/marketplace-types";
 import { sanitizeCustomPacks } from "@/lib/cart-utils";
 
@@ -52,9 +53,16 @@ export async function GET(request: Request) {
     }
 
     if (mode === "loyalty_summary") {
-      const phone10 = extractIndian10Digits(url.searchParams.get("phone") || "");
+      const custSession = await getCustomerSession();
+      const requestedPhone = extractIndian10Digits(url.searchParams.get("phone") || "");
+      const verifiedSet = new Set((custSession.verifiedPhones || []).map((p) => extractIndian10Digits(p)));
+      const phone10 = requestedPhone || (custSession.verifiedPhones?.[0] ? extractIndian10Digits(custSession.verifiedPhones[0]) : "");
       if (!phone10) {
         return NextResponse.json({ pointsBalance: 0, lifetimeEarned: 0, referralCode: null, transactions: [] });
+      }
+      // SECURITY: Prevent reading another customer's loyalty balance/transactions (IDOR fix).
+      if (!isAdmin && !verifiedSet.has(phone10)) {
+        return NextResponse.json({ error: "Unauthorized — verify your phone number to view rewards." }, { status: 401 });
       }
       const code = generateReferralCode(phone10);
       await sql`
