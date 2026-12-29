@@ -228,7 +228,7 @@ export function CartAndCheckoutDrawer({
   const [selectedUpsells, setSelectedUpsells] = useState<string[]>([]);
   const [deliveryTip, setDeliveryTip] = useState<number>(0);
   const [referralInput, setReferralInput] = useState<string>("");
-  const [useWalletCoins, setUseWalletCoins] = useState(false);
+  const referralCodeToSend = referralInput.trim().toUpperCase();
   const [preOrderTomorrow, setPreOrderTomorrow] = useState(false);
   const [tomorrowSlot, setTomorrowSlot] = useState("Morning Catch (6:30 – 8:00 AM)");
   const [subFrequency, setSubFrequency] = useState<"" | "weekly_sunday" | "twice_weekly">("");
@@ -375,20 +375,24 @@ export function CartAndCheckoutDrawer({
     : baseEta;
 
   const activeOffer = offers.find(
-    (o) => o.active && o.couponCode.toUpperCase() === selectedCoupon.toUpperCase()
+    (o) =>
+      o.active &&
+      (!o.shopId || o.shopId === shop?.id) &&
+      o.couponCode.toUpperCase() === selectedCoupon.toUpperCase()
   );
   const offerDiscount = computeOfferDiscount(activeOffer, subtotal, etaInfo.deliveryFee);
-  const referralDiscount =
-    /^FISH-[A-Z0-9]{4,}$/i.test(referralInput.trim()) && subtotal >= 499 ? 50 : 0;
-  const discountAmount = Math.min(subtotal, offerDiscount + referralDiscount);
-  const walletUsed = useWalletCoins ? Math.min(35, Math.round(subtotal * 0.25)) : 0;
+  // Referral & reward credits are verified strictly server-side (no unverified client deductions).
+  const discountAmount = Math.min(subtotal, offerDiscount);
+  const walletUsed = 0;
   const effectiveDelivery =
-    activeOffer?.discountType === "free_delivery" && subtotal >= activeOffer.minBillAmount
+    effectiveOrderType === "Pickup" ||
+    (activeOffer?.discountType === "free_delivery" && subtotal >= activeOffer.minBillAmount)
       ? 0
       : etaInfo.deliveryFee;
+  const effectiveTip = effectiveOrderType === "Delivery" && shop?.deliveryEnabled !== false ? deliveryTip : 0;
   const grandTotal = Math.max(
     0,
-    subtotal + upsellTotal - discountAmount - walletUsed + effectiveDelivery + deliveryTip
+    subtotal + upsellTotal - discountAmount + effectiveDelivery + effectiveTip
   );
 
   const validName = customerName.trim().length >= 2;
@@ -566,9 +570,8 @@ export function CartAndCheckoutDrawer({
           slotId: selectedSlotId || undefined,
           paymentPlan: selectedPaymentPlan,
           couponCode: activeOffer ? activeOffer.couponCode : "",
-          referralCode: referralDiscount > 0 ? referralInput.trim().toUpperCase() : undefined,
-          walletUsed,
-          deliveryTip,
+          referralCode: referralCodeToSend || undefined,
+          deliveryTip: effectiveTip,
           upsellAddonIds: selectedUpsells,
           subscriptionFrequency: subFrequency || undefined,
           paymentMethod,
@@ -821,8 +824,8 @@ export function CartAndCheckoutDrawer({
                 </div>
               ) : (
                 <>
-                  {/* Live Free Delivery Progress Bar */}
-                  {shop && orderType === "Delivery" && (
+                  {/* Live Free Delivery Progress Bar (Delivery orders only) */}
+                  {shop && effectiveOrderType === "Delivery" && shop.deliveryEnabled !== false && (
                     <div className="rounded-2xl bg-gradient-to-r from-emerald-50 to-teal-50 p-3.5 ring-1 ring-emerald-200/80 space-y-2">
                       <div className="flex items-center justify-between text-xs font-bold text-emerald-900">
                         <span>
@@ -1115,47 +1118,43 @@ export function CartAndCheckoutDrawer({
                     </div>
                   </div>
 
-                  {/* Rider Tip & Referral / Wallet */}
+                  {/* Rider Tip (Delivery orders only) & Referral Code */}
                   <div className="rounded-2xl bg-white p-4 ring-1 ring-slate-200/80 space-y-3 text-xs">
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-[#0F2942]">Tip Your Delivery Partner</span>
-                      <span className="text-[10px] text-slate-500">100% goes to rider</span>
-                    </div>
-                    <div className="flex gap-1.5">
-                      {[0, 10, 20, 30, 50].map((tip) => (
-                        <button
-                          key={tip}
-                          type="button"
-                          onClick={() => setDeliveryTip(tip)}
-                          className={`flex-1 rounded-xl py-1.5 text-xs font-bold ring-1 cursor-pointer ${
-                            deliveryTip === tip
-                              ? "bg-[#FC8019] text-white ring-[#FC8019]"
-                              : "bg-slate-50 text-slate-700 ring-slate-200"
-                          }`}
-                        >
-                          {tip === 0 ? "None" : `₹${tip}`}
-                        </button>
-                      ))}
-                    </div>
+                    {effectiveOrderType === "Delivery" && shop?.deliveryEnabled !== false && (
+                      <>
+                        <div className="flex items-center justify-between">
+                          <span className="font-bold text-[#0F2942]">Tip Your Delivery Partner</span>
+                          <span className="text-xs text-[#2E4649]">100% goes to rider</span>
+                        </div>
+                        <div className="flex gap-1.5">
+                          {[0, 10, 20, 30, 50].map((tip) => (
+                            <button
+                              key={tip}
+                              type="button"
+                              onClick={() => setDeliveryTip(tip)}
+                              className={`flex-1 rounded-xl py-1.5 text-xs font-bold ring-1 cursor-pointer ${
+                                deliveryTip === tip
+                                  ? "bg-[#FC8019] text-white ring-[#FC8019]"
+                                  : "bg-slate-50 text-slate-700 ring-slate-200"
+                              }`}
+                            >
+                              {tip === 0 ? "None" : `₹${tip}`}
+                            </button>
+                          ))}
+                        </div>
+                      </>
+                    )}
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                    <div className="space-y-1.5 pt-1">
+                      <label className="block text-xs font-bold text-[#0F2942]">
+                        Friend&apos;s Referral Code (optional)
+                      </label>
                       <input
                         value={referralInput}
                         onChange={(e) => setReferralInput(e.target.value)}
-                        placeholder="Referral code (e.g. FISH-9840)"
-                        className="rounded-xl bg-slate-50 px-3 py-2 text-base sm:text-xs font-mono text-[#0F2942] ring-1 ring-slate-200"
+                        placeholder="e.g. FISH-9840 (rewards credited after delivery)"
+                        className="w-full rounded-xl bg-slate-50 px-3 py-2 text-base sm:text-xs font-mono text-[#0F2942] ring-1 ring-slate-200"
                       />
-                      <button
-                        type="button"
-                        onClick={() => setUseWalletCoins((v) => !v)}
-                        className={`rounded-xl px-3 py-2 text-xs font-bold ring-1 cursor-pointer ${
-                          useWalletCoins
-                            ? "bg-emerald-50 text-emerald-800 ring-emerald-400"
-                            : "bg-slate-50 text-slate-700 ring-slate-200"
-                        }`}
-                      >
-                        {useWalletCoins ? "Wallet Applied (-₹35 Max)" : "Use ₹35 Wallet Coins"}
-                      </button>
                     </div>
                   </div>
 
@@ -1630,6 +1629,8 @@ export function CartAndCheckoutDrawer({
                               ? `${etaInfo.distanceKm} km orders route via 3PL bike parcel (${routing.provider}), requiring prepaid UPI or Razorpay.`
                               : codDisabledByLimit
                               ? `Exceeds ₹${shop?.codMaxLimit} COD cap — pay via UPI QR`
+                              : effectiveOrderType === "Pickup"
+                              ? `Pay cash/UPI at shop counter on pickup (₹${grandTotal})`
                               : `Pay cash/UPI to rider upon delivery (₹${grandTotal})`}
                           </p>
                         </button>

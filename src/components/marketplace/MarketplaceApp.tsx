@@ -1696,10 +1696,36 @@ export function MarketplaceApp({
 
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-t border-[#E7EFE9] pt-4">
                 <div>
-                  <h2 className="font-display text-2xl font-extrabold text-[#102B2E]">
-                    {activeShop.name}
-                  </h2>
-                  <p className="text-xs text-[#2E4649] mt-0.5">{activeShop.tagline}</p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="font-display text-2xl font-extrabold text-[#102B2E]">
+                      {activeShop.name}
+                    </h2>
+                    <span
+                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-extrabold ${
+                        activeAvail.isOpen
+                          ? "bg-[#E7EFE9] text-[#14532D] ring-1 ring-[#15803D]/30"
+                          : "bg-rose-100 text-rose-900 ring-1 ring-rose-300"
+                      }`}
+                    >
+                      {activeAvail.isOpen
+                        ? lang === "ta"
+                          ? "திறந்துள்ளது"
+                          : "OPEN NOW"
+                        : lang === "ta"
+                        ? "மூடப்பட்டுள்ளது"
+                        : "CLOSED"}
+                    </span>
+                  </div>
+                  <p className="text-xs text-[#2E4649] mt-0.5">
+                    {activeShop.deliveryEnabled === false
+                      ? lang === "ta"
+                        ? "நேரடி சேகரிப்பு (Pickup) மட்டும்"
+                        : "Self Pickup Only"
+                      : lang === "ta"
+                      ? "டெலிவரி & நேரடி சேகரிப்பு கிடைக்கும்"
+                      : "Home Delivery & Self Pickup available"}
+                    {activeShop.fssaiNumber ? ` • FSSAI: ${activeShop.fssaiNumber}` : ""}
+                  </p>
                   <p className="text-xs font-medium text-[#2E4649] mt-1">
                     {activeShop.address} • {activeShop.hours}
                   </p>
@@ -2118,9 +2144,17 @@ export function MarketplaceApp({
                           onClick={() =>
                             setWeightPickerProductId(showWeightPicker ? null : product.id)
                           }
-                          className="min-h-[44px] rounded-xl bg-white px-5 py-2 text-xs font-extrabold text-[#205651] shadow-lg ring-1 ring-[#DCE3DD] hover:bg-[#205651] hover:text-white transition-colors cursor-pointer"
+                          className={`min-h-[44px] rounded-xl px-4 py-2 text-xs font-extrabold shadow-lg ring-1 transition-colors cursor-pointer ${
+                            isProdShopClosed
+                              ? "bg-[#F2EAE0] text-[#4E3D28] ring-[#DFD3C3] hover:bg-[#102B2E] hover:text-white"
+                              : "bg-white text-[#205651] ring-[#DCE3DD] hover:bg-[#205651] hover:text-white"
+                          }`}
                         >
-                          {t.addBtn}
+                          {isProdShopClosed
+                            ? lang === "ta"
+                              ? "முன்பதிவு"
+                              : "Pre-Order"
+                            : t.addBtn}
                         </button>
                       )}
                     </div>
