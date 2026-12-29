@@ -1145,14 +1145,28 @@ function normalizeMarketplace(parsed: MarketplaceState): MarketplaceState {
     shops: realShops,
     products: (parsed.products || [])
       .filter((p) => !p.id.startsWith("22222222-") && !p.isSample && (realShopIds.size === 0 || realShopIds.has(p.shopId)))
-      .map((p) => ({
-        ...p,
-        imageUrl: toWebpImageUrl(p.imageUrl),
-        isSample: false,
-        // Never fabricate freshness claims or catch origins — show only seller-entered values.
-        catchOrigin: p.catchOrigin?.trim() || undefined,
-        caughtTimeNote: p.caughtTimeNote?.trim() || undefined,
-      })),
+      .map((p) => {
+        const legacyNotes = new Set([
+          "Caught Today 5:30 AM • 0–4°C Ice-Packed • Zero Chemicals",
+          "Caught Today 5:15 AM • 0–4°C Ice-Packed • Zero Chemicals",
+        ]);
+        const legacyOrigins = new Set([
+          "Mettur / Aliyar Dam Reservoir",
+          "Kasimedu / Tuticorin Coastal Catch",
+        ]);
+        const rawNote = p.caughtTimeNote?.trim();
+        const rawOrigin = p.catchOrigin?.trim();
+        const cleanNote = rawNote && !legacyNotes.has(rawNote) ? rawNote : undefined;
+        const cleanOrigin = rawOrigin && !legacyOrigins.has(rawOrigin) ? rawOrigin : undefined;
+        return {
+          ...p,
+          imageUrl: toWebpImageUrl(p.imageUrl),
+          isSample: false,
+          // Never surface legacy auto-filled freshness claims or catch origins — show only seller-entered values.
+          catchOrigin: cleanOrigin,
+          caughtTimeNote: cleanNote,
+        };
+      }),
     offers: (parsed.offers || []).filter(
       (o) => !o.id.startsWith("33333333-") && !o.shopId.startsWith("11111111-")
     ),
