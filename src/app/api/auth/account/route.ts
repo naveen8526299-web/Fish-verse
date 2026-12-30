@@ -317,7 +317,14 @@ export async function POST(request: Request) {
                 extractIndian10Digits(shop.whatsapp) === normalized);
             if (matchEmail || matchPhone) {
               matched = true;
-              return { ...o, passwordHash: nextHash };
+              return {
+                ...o,
+                passwordHash: nextHash,
+                passwordUpdatedAt: new Date().toISOString(),
+                ...(matchEmail
+                  ? { emailVerified: true, emailVerifiedAt: new Date().toISOString() }
+                  : {}),
+              };
             }
             return o;
           });
@@ -362,7 +369,11 @@ export async function POST(request: Request) {
 
       return NextResponse.json({
         ok: true,
-        message: "Password updated! You can now sign in with your new password.",
+        emailVerified: channel === "email",
+        message:
+          channel === "email"
+            ? "Email verified and password updated! You can now sign in with your new password."
+            : "Password updated! You can now sign in with your new password.",
       });
     }
 

@@ -158,6 +158,15 @@ export async function GET() {
   const owner = await getAuthenticatedOwner(state);
   const providers = getOtpProviderStatus();
 
+  const activeEmail = customerSession.customerEmail || customerSession.verifiedEmails?.[0] || null;
+  const emailVerified = Boolean(
+    activeEmail
+      ? (customerSession.verifiedEmails || []).some(
+          (e) => e.toLowerCase() === activeEmail.toLowerCase()
+        )
+      : (customerSession.verifiedEmails || []).length > 0
+  );
+
   return NextResponse.json(
     {
       providers,
@@ -167,10 +176,10 @@ export async function GET() {
           customerSession.verifiedPhones.length > 0 ||
           (customerSession.verifiedEmails || []).length > 0,
         name: customerSession.customerName || null,
-        email: customerSession.customerEmail || customerSession.verifiedEmails?.[0] || null,
+        email: activeEmail,
         phone: customerSession.verifiedPhones[0] || customerSession.customerPhone || null,
         phoneVerified: customerSession.verifiedPhones.length > 0,
-        emailVerified: (customerSession.verifiedEmails || []).length > 0,
+        emailVerified,
       },
       owner: owner
         ? {
@@ -303,11 +312,12 @@ export async function POST(request: Request) {
         });
         attachCustomerSessionCookie(res, customerSession, {
           accountKey:
-            savedCustomer.phoneVerified && savedCustomer.phone10
+            customerSession.accountKey ||
+            (savedCustomer.phoneVerified && savedCustomer.phone10
               ? savedCustomer.phone10
               : savedCustomer.email
               ? `email:${savedCustomer.email}`
-              : undefined,
+              : undefined),
           phone: savedCustomer.phoneVerified ? savedCustomer.phone10 || undefined : undefined,
           email: savedCustomer.emailVerified ? savedCustomer.email || undefined : undefined,
           customerName: savedCustomer.fullName,
@@ -453,6 +463,8 @@ export async function POST(request: Request) {
                   passwordInput.length >= 6 ? passwordInput : crypto.randomUUID()
                 ),
                 role: "OWNER",
+                emailVerified: channel === "email",
+                ...(channel === "email" ? { emailVerifiedAt: new Date().toISOString() } : {}),
               },
             ],
           };
@@ -474,6 +486,7 @@ export async function POST(request: Request) {
             name: ownerName,
             email: emailInput,
             role: "OWNER" as StaffRole,
+            emailVerified: channel === "email",
           },
           shop: newShop,
         });

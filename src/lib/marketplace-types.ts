@@ -706,6 +706,8 @@ export interface OwnerAccount {
   email: string;
   passwordHash: string;
   role?: StaffRole;
+  emailVerified?: boolean;
+  emailVerifiedAt?: string;
   passwordUpdatedAt?: string;
 }
 

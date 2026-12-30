@@ -15,6 +15,7 @@ import {
   type ItemCategory,
 } from "@/lib/marketplace-types";
 import { createShopCategoryApprovalRequest } from "@/lib/categories-db";
+import { verifyOtpChallenge } from "@/lib/otp-service";
 import {
   attachOwnerSessionCookie,
   getAuthenticatedOwner,
@@ -52,6 +53,7 @@ export async function GET() {
       name: account.name,
       email: account.email,
       role: account.role,
+      emailVerified: Boolean(account.emailVerified),
     },
   });
 }
@@ -257,6 +259,33 @@ export async function POST(request: Request) {
         );
       }
 
+      const emailOtpCode = String(body.emailOtpCode || "").trim();
+      const rlVerify = await checkSharedRateLimit({
+        scope: "owner_signup_otp_verify",
+        identifier: `${getClientIp(request)}:${email}`,
+        maxHits: 10,
+        windowSeconds: 900,
+      });
+      if (!rlVerify.allowed) return rateLimitExceededResponse(rlVerify.retryAfterSec);
+
+      if (!/^\d{6}$/.test(emailOtpCode)) {
+        return NextResponse.json(
+          { error: "Please verify your shop email with the 6-digit OTP code before registering." },
+          { status: 400 }
+        );
+      }
+      const otpCheck = await verifyOtpChallenge({
+        destination: email,
+        purpose: "owner_signup",
+        code: emailOtpCode,
+      });
+      if (!otpCheck.ok) {
+        return NextResponse.json(
+          { error: otpCheck.error || "Invalid or expired email verification OTP." },
+          { status: 400 }
+        );
+      }
+
       const shopId = crypto.randomUUID();
       const slug =
         shopName
@@ -418,6 +447,8 @@ export async function POST(request: Request) {
               email,
               passwordHash: hashPassword(password),
               role: "OWNER",
+              emailVerified: true,
+              emailVerifiedAt: new Date().toISOString(),
             },
           ],
         };
@@ -446,6 +477,7 @@ export async function POST(request: Request) {
           name: ownerName,
           email,
           role: "OWNER",
+          emailVerified: true,
         },
       });
       attachOwnerSessionCookie(res, ownerId);

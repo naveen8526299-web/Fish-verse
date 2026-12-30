@@ -8,13 +8,16 @@ import {
   Clock,
   ExternalLink,
   LogOut,
+  Mail,
   MessageCircle,
   Package,
   Phone,
   RefreshCw,
   ShieldAlert,
+  ShieldCheck,
   Store,
 } from "lucide-react";
+import { toast } from "sonner";
 import {
   CustomerAuthPanel,
   type AuthenticatedCustomerInfo,
@@ -45,6 +48,97 @@ export default function CustomerOrdersPage() {
   const [loading, setLoading] = useState(true);
   const [invoiceSearch, setInvoiceSearch] = useState("");
   const [filterTab, setFilterTab] = useState<"all" | "active" | "past">("all");
+  const [verifyEmailInput, setVerifyEmailInput] = useState("");
+  const [verifyOtpCode, setVerifyOtpCode] = useState("");
+  const [verifyOtpSent, setVerifyOtpSent] = useState(false);
+  const [verifyOtpSending, setVerifyOtpSending] = useState(false);
+  const [verifyOtpChecking, setVerifyOtpChecking] = useState(false);
+  const [verifyCooldown, setVerifyCooldown] = useState(0);
+  const [verifyError, setVerifyError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (verifyCooldown <= 0) return;
+    const t = setTimeout(() => setVerifyCooldown((c) => Math.max(0, c - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [verifyCooldown]);
+
+  useEffect(() => {
+    if (customer?.email && !verifyEmailInput) {
+      setVerifyEmailInput(customer.email);
+    }
+  }, [customer?.email, verifyEmailInput]);
+
+  const sendCustomerEmailOtp = async () => {
+    const email = verifyEmailInput.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setVerifyError("Enter a valid email address first.");
+      return;
+    }
+    setVerifyError(null);
+    setVerifyOtpSending(true);
+    try {
+      const res = await fetch("/api/auth/otp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "send",
+          channel: "email",
+          destination: email,
+          purpose: "customer_login",
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setVerifyError(data.error || "Could not send verification code.");
+        return;
+      }
+      setVerifyOtpSent(true);
+      setVerifyCooldown(25);
+      toast.success(`Verification OTP sent to ${data.maskedDestination || email}`);
+    } catch {
+      setVerifyError("Network error sending OTP. Please retry.");
+    } finally {
+      setVerifyOtpSending(false);
+    }
+  };
+
+  const confirmCustomerEmailOtp = async () => {
+    const email = verifyEmailInput.trim().toLowerCase();
+    const code = verifyOtpCode.replace(/\D/g, "").slice(0, 6);
+    if (code.length !== 6) {
+      setVerifyError("Enter the 6-digit OTP code from your email.");
+      return;
+    }
+    setVerifyError(null);
+    setVerifyOtpChecking(true);
+    try {
+      const res = await fetch("/api/auth/otp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "verify",
+          channel: "email",
+          destination: email,
+          purpose: "customer_login",
+          code,
+          name: customer?.name || undefined,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setVerifyError(data.error || "Invalid or expired OTP code.");
+        return;
+      }
+      toast.success("Email verified successfully!");
+      setVerifyOtpSent(false);
+      setVerifyOtpCode("");
+      await loadOrders();
+    } catch {
+      setVerifyError("Network error verifying OTP. Please retry.");
+    } finally {
+      setVerifyOtpChecking(false);
+    }
+  };
 
   const loadOrders = useCallback(async () => {
     setLoading(true);
@@ -156,32 +250,112 @@ export default function CustomerOrdersPage() {
             </div>
           </div>
         ) : (
-          <div className="rounded-3xl bg-[#E7EFE9] p-4 sm:p-5 ring-1 ring-[#DCE3DD] flex flex-wrap items-center justify-between gap-3">
-            <div className="space-y-0.5">
-              <p className="text-base font-extrabold text-[#102B2E]">
-                {customer.name || "FissoFish Customer"}
-              </p>
-              <p className="text-xs text-[#2E4649] font-mono">
-                {[customer.email, customer.phone ? formatIndianPhone(customer.phone) : null]
-                  .filter(Boolean)
-                  .join(" • ")}
-              </p>
+          <div className="space-y-3">
+            <div className="rounded-3xl bg-[#E7EFE9] p-4 sm:p-5 ring-1 ring-[#DCE3DD] flex flex-wrap items-center justify-between gap-3">
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="text-base font-extrabold text-[#102B2E]">
+                    {customer.name || "FissoFish Customer"}
+                  </p>
+                  {customer.emailVerified && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-700 px-2.5 py-0.5 text-[11px] font-bold text-white">
+                      <ShieldCheck className="h-3 w-3" /> Email Verified
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs text-[#2E4649] font-mono">
+                  {[customer.email, customer.phone ? formatIndianPhone(customer.phone) : null]
+                    .filter(Boolean)
+                    .join(" • ")}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={async () => {
+                  await fetch("/api/auth/otp", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ action: "logout_customer" }),
+                  });
+                  setCustomer(null);
+                  setOrders([]);
+                }}
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-white px-4 text-xs font-bold text-rose-700 ring-1 ring-rose-200 cursor-pointer"
+              >
+                <LogOut className="h-3.5 w-3.5" /> Sign Out
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={async () => {
-                await fetch("/api/auth/otp", {
-                  method: "POST",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({ action: "logout_customer" }),
-                });
-                setCustomer(null);
-                setOrders([]);
-              }}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-white px-4 text-xs font-bold text-rose-700 ring-1 ring-rose-200 cursor-pointer"
-            >
-              <LogOut className="h-3.5 w-3.5" /> Sign Out
-            </button>
+
+            {!customer.emailVerified && (
+              <div className="rounded-2xl bg-white p-4 ring-1 ring-[#205651]/25 space-y-3">
+                <div className="flex items-start gap-2.5">
+                  <Mail className="h-4 w-4 text-[#205651] shrink-0 mt-0.5" />
+                  <div className="space-y-0.5">
+                    <p className="text-sm font-extrabold text-[#102B2E]">
+                      Verify your email with OTP
+                    </p>
+                    <p className="text-xs text-[#2E4649]">
+                      Confirm your email address once to earn a verified badge and unlock past guest orders placed with that email.
+                    </p>
+                  </div>
+                </div>
+                {verifyError && (
+                  <p role="alert" className="rounded-xl bg-rose-50 px-3 py-2 text-xs font-bold text-rose-800 ring-1 ring-rose-200">
+                    {verifyError}
+                  </p>
+                )}
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="email"
+                    value={verifyEmailInput}
+                    onChange={(e) => {
+                      setVerifyEmailInput(e.target.value);
+                      if (verifyOtpSent) {
+                        setVerifyOtpSent(false);
+                        setVerifyOtpCode("");
+                      }
+                    }}
+                    placeholder="you@example.com"
+                    className="flex-1 min-h-[44px] rounded-xl bg-[#F8F7F2] px-3.5 text-sm text-[#102B2E] ring-1 ring-[#DCE3DD]"
+                  />
+                  <button
+                    type="button"
+                    disabled={verifyOtpSending || verifyCooldown > 0}
+                    onClick={() => void sendCustomerEmailOtp()}
+                    className="min-h-[44px] rounded-xl bg-[#205651] px-4 text-xs font-extrabold text-white hover:bg-[#102B2E] disabled:opacity-50 cursor-pointer whitespace-nowrap"
+                  >
+                    {verifyOtpSending
+                      ? "Sending..."
+                      : verifyCooldown > 0
+                      ? `Resend in ${verifyCooldown}s`
+                      : verifyOtpSent
+                      ? "Resend Email OTP"
+                      : "Send Email OTP"}
+                  </button>
+                </div>
+                {verifyOtpSent && (
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <input
+                      inputMode="numeric"
+                      maxLength={6}
+                      value={verifyOtpCode}
+                      onChange={(e) => setVerifyOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                      placeholder="6-digit OTP code"
+                      className="flex-1 min-h-[44px] rounded-xl bg-[#F8F7F2] px-3.5 text-base font-mono font-extrabold tracking-[0.25em] text-[#102B2E] ring-1 ring-[#DCE3DD]"
+                    />
+                    <button
+                      type="button"
+                      disabled={verifyOtpChecking || verifyOtpCode.length !== 6}
+                      onClick={() => void confirmCustomerEmailOtp()}
+                      className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#047857] px-5 text-xs font-extrabold text-white hover:bg-emerald-800 disabled:opacity-50 cursor-pointer"
+                    >
+                      <ShieldCheck className="h-4 w-4" />
+                      {verifyOtpChecking ? "Verifying..." : "Verify Email"}
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
 

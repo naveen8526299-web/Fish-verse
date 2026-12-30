@@ -153,10 +153,14 @@ export function ForgotPasswordWidget({
       <div className={`rounded-2xl p-5 space-y-3 text-center ${isDark ? "bg-emerald-500/15 ring-1 ring-emerald-400/35" : "bg-emerald-50 ring-1 ring-emerald-200"}`}>
         <CheckCircle2 className={`h-8 w-8 mx-auto ${isDark ? "text-emerald-300" : "text-emerald-700"}`} />
         <h3 className={`font-display text-lg font-extrabold ${isDark ? "text-white" : "text-[#031628]"}`}>
-          Password Reset Complete
+          {channel === "email"
+            ? "Email Verified & Password Reset Complete"
+            : "Password Reset Complete"}
         </h3>
         <p className={`text-xs ${isDark ? "text-emerald-100" : "text-emerald-900"}`}>
-          You can now sign in with your new password.
+          {channel === "email"
+            ? "Your email address is now verified. You can sign in with your new password."
+            : "You can now sign in with your new password."}
         </p>
         <button
           type="button"

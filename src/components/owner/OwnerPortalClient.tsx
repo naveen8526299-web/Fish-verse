@@ -52,6 +52,10 @@ import {
   Menu,
   X,
   BarChart3,
+  Eye,
+  EyeOff,
+  Mail,
+  RefreshCw,
   Settings,
 } from "lucide-react";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
@@ -237,6 +241,57 @@ export function OwnerPortalClient() {
   });
   const [authLocationError, setAuthLocationError] = useState<string | null>(null);
   const [authBusy, setAuthBusy] = useState(false);
+  const [showAuthPassword, setShowAuthPassword] = useState(false);
+  const [signupOtpCode, setSignupOtpCode] = useState("");
+  const [signupOtpSent, setSignupOtpSent] = useState(false);
+  const [signupOtpSending, setSignupOtpSending] = useState(false);
+  const [signupOtpCooldown, setSignupOtpCooldown] = useState(0);
+  const [signupOtpError, setSignupOtpError] = useState<string | null>(null);
+  const [signupOtpMasked, setSignupOtpMasked] = useState("");
+
+  useEffect(() => {
+    if (signupOtpCooldown <= 0) return;
+    const t = setTimeout(() => setSignupOtpCooldown((c) => Math.max(0, c - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [signupOtpCooldown]);
+
+  const sendShopSignupEmailOtp = async () => {
+    const emailClean = authEmail.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailClean)) {
+      const msg = "Enter a valid shop email address first.";
+      setSignupOtpError(msg);
+      toast.error(msg);
+      return;
+    }
+    setSignupOtpError(null);
+    setSignupOtpSending(true);
+    try {
+      const res = await fetch("/api/auth/otp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "send",
+          channel: "email",
+          destination: emailClean,
+          purpose: "owner_signup",
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setSignupOtpError(data.error || "Could not send email verification OTP.");
+        toast.error(data.error || "Could not send OTP.");
+        return;
+      }
+      setSignupOtpSent(true);
+      setSignupOtpMasked(data.maskedDestination || emailClean);
+      setSignupOtpCooldown(25);
+      toast.success(`Email verification OTP sent to ${data.maskedDestination || emailClean}`);
+    } catch {
+      setSignupOtpError("Network error sending OTP. Please retry.");
+    } finally {
+      setSignupOtpSending(false);
+    }
+  };
 
   const { theme: dashTheme } = useDashboardTheme();
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -596,6 +651,13 @@ export function OwnerPortalClient() {
         return;
       }
       setAuthLocationError(null);
+      if (signupOtpCode.replace(/\D/g, "").length !== 6) {
+        const msg = "Please verify your shop email with the 6-digit OTP code before registering.";
+        setSignupOtpError(msg);
+        toast.error(msg);
+        return;
+      }
+      setSignupOtpError(null);
     }
     setAuthBusy(true);
     try {
@@ -629,6 +691,7 @@ export function OwnerPortalClient() {
                 deliveryEnabled: authDeliveryEnabled,
                 allowPickup: authAllowPickup,
                 fssaiNumber: authFssai.trim(),
+                emailOtpCode: signupOtpCode.replace(/\D/g, "").slice(0, 6),
               }
         ),
       });
@@ -638,6 +701,9 @@ export function OwnerPortalClient() {
         return;
       }
       setOwner(data.owner);
+      setSignupOtpCode("");
+      setSignupOtpSent(false);
+      setSignupOtpMasked("");
       await loadMarketplace(data.owner.shopId);
       toast.success("Welcome to Shop Owner Portal!");
     } finally {
@@ -905,18 +971,96 @@ export function OwnerPortalClient() {
                 required
                 type="email"
                 value={authEmail}
-                onChange={(e) => setAuthEmail(e.target.value)}
+                onChange={(e) => {
+                  setAuthEmail(e.target.value);
+                  if (authMode === "signup" && signupOtpSent) {
+                    setSignupOtpSent(false);
+                    setSignupOtpCode("");
+                    setSignupOtpError(null);
+                  }
+                }}
                 placeholder={lang === "ta" ? "உரிமையாளர் அல்லது ஊழியர் மின்னஞ்சல்" : "Owner or Staff Email"}
                 className="w-full min-h-[48px] rounded-xl bg-slate-50 px-3.5 py-2.5 text-base text-[#0F2942] ring-1 ring-slate-200"
               />
-              <input
-                required
-                type="password"
-                value={authPassword}
-                onChange={(e) => setAuthPassword(e.target.value)}
-                placeholder={lang === "ta" ? "கடவுச்சொல் (குறைந்தது 6 எழுத்துகள்)" : "Password (min 6 chars)"}
-                className="w-full min-h-[48px] rounded-xl bg-slate-50 px-3.5 py-2.5 text-base text-[#0F2942] ring-1 ring-slate-200"
-              />
+              {authMode === "signup" && (
+                <div className="rounded-xl bg-sky-50/80 p-3 ring-1 ring-sky-200 space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-1.5 text-xs font-extrabold text-[#0F2942]">
+                      <Mail className="h-4 w-4 text-[#0369A1] shrink-0" />
+                      <span>
+                        {lang === "ta"
+                          ? "மின்னஞ்சல் OTP சரிபார்ப்பு (கட்டாயம்)"
+                          : "Verify Shop Email with OTP (Required)"}
+                      </span>
+                    </div>
+                  </div>
+                  {signupOtpError && (
+                    <p role="alert" className="rounded-lg bg-rose-50 px-2.5 py-2 text-xs font-bold text-rose-800 ring-1 ring-rose-200">
+                      {signupOtpError}
+                    </p>
+                  )}
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <button
+                      type="button"
+                      disabled={signupOtpSending || signupOtpCooldown > 0}
+                      onClick={() => void sendShopSignupEmailOtp()}
+                      className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#0369A1] px-4 text-xs font-extrabold text-white hover:bg-[#075985] disabled:opacity-55 cursor-pointer"
+                    >
+                      <RefreshCw className={`h-3.5 w-3.5 ${signupOtpSending ? "animate-spin" : ""}`} />
+                      {signupOtpSending
+                        ? "Sending OTP..."
+                        : signupOtpCooldown > 0
+                        ? `Resend OTP in ${signupOtpCooldown}s`
+                        : signupOtpSent
+                        ? "Resend Email OTP"
+                        : "Send Email OTP"}
+                    </button>
+                  </div>
+                  {signupOtpSent && (
+                    <div className="space-y-1.5">
+                      <p className="text-[11px] font-semibold text-emerald-800">
+                        6-digit code sent to <strong>{signupOtpMasked}</strong>. Enter it below to verify your email &amp; register.
+                      </p>
+                      <input
+                        required
+                        inputMode="numeric"
+                        maxLength={6}
+                        value={signupOtpCode}
+                        onChange={(e) => setSignupOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                        placeholder="Enter 6-digit email OTP"
+                        className="w-full min-h-[46px] rounded-xl bg-white px-3.5 text-center text-lg font-mono font-extrabold tracking-[0.3em] text-[#0F2942] ring-1 ring-sky-300"
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
+              <div className="relative">
+                <input
+                  required
+                  minLength={authMode === "signup" ? 8 : 1}
+                  type={showAuthPassword ? "text" : "password"}
+                  value={authPassword}
+                  onChange={(e) => setAuthPassword(e.target.value)}
+                  placeholder={
+                    authMode === "signup"
+                      ? lang === "ta"
+                        ? "கடவுச்சொல் (8+ எழுத்து & எண்கள்)"
+                        : "Password (min 8 chars, letters + numbers)"
+                      : lang === "ta"
+                      ? "கடவுச்சொல்"
+                      : "Password"
+                  }
+                  className="w-full min-h-[48px] rounded-xl bg-slate-50 pl-3.5 pr-12 py-2.5 text-base text-[#0F2942] ring-1 ring-slate-200"
+                />
+                <button
+                  type="button"
+                  aria-label={showAuthPassword ? "Hide password" : "Show password"}
+                  onClick={() => setShowAuthPassword((v) => !v)}
+                  className="absolute right-0.5 top-0.5 min-h-[44px] min-w-[44px] rounded-lg flex items-center justify-center text-slate-600 hover:bg-slate-200/60 cursor-pointer"
+                >
+                  {showAuthPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
               {authMode === "login" && (
                 <div className="flex justify-end">
                   <button
@@ -976,7 +1120,11 @@ export function OwnerPortalClient() {
               />
               <button
                 type="submit"
-                disabled={authBusy || (authMode === "signup" && !agreedTerms)}
+                disabled={
+                  authBusy ||
+                  (authMode === "signup" &&
+                    (!agreedTerms || signupOtpCode.replace(/\D/g, "").length !== 6))
+                }
                 className="w-full min-h-[50px] rounded-2xl bg-[#0F2942] py-3 text-base font-extrabold text-white hover:bg-[#173a5c] disabled:opacity-50 cursor-pointer"
               >
                 {authMode === "login"
@@ -984,8 +1132,8 @@ export function OwnerPortalClient() {
                     ? "உள்நுழையவும்"
                     : "Sign In"
                   : lang === "ta"
-                  ? "கடை உருவாக்கி உள்நுழையவும்"
-                  : "Create Shop & Sign In"}
+                  ? "மின்னஞ்சல் சரிபார்த்து கடை உருவாக்கவும்"
+                  : "Verify Email & Create Shop"}
               </button>
             </form>
           )}
