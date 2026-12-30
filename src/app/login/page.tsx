@@ -4,7 +4,7 @@ import { FormEvent, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { ArrowRight, KeyRound, Lock, ShieldCheck, Store, UserCheck, Users } from "lucide-react";
+import { ArrowRight, Eye, EyeOff, KeyRound, Lock, ShieldCheck, Store, UserCheck, Users } from "lucide-react";
 import { FishverseLogo } from "@/components/FishverseLogo";
 import { BackButton } from "@/components/BackButton";
 import { DoubleBezelCard } from "@/components/MotionPrimitives";
@@ -17,7 +17,8 @@ type AuthMethod = "otp" | "password" | "signup" | "reset";
 export default function LoginPage() {
   const router = useRouter();
   const [role, setRole] = useState<RoleMode>("customer");
-  const [method, setMethod] = useState<AuthMethod>("otp");
+  const [method, setMethod] = useState<AuthMethod>("password");
+  const [showPassword, setShowPassword] = useState(false);
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
@@ -51,7 +52,7 @@ export default function LoginPage() {
             ? `Account created! Welcome, ${data.customer.fullName}`
             : `Signed in as ${data.customer.fullName}`
         );
-        router.push("/");
+        router.push("/orders");
         return;
       }
 
@@ -206,7 +207,7 @@ export default function LoginPage() {
                     role === "customer" ? "Verify & Open Storefront" : "Verify & Enter Shop Portal"
                   }
                   onSuccess={() => {
-                    router.push(role === "customer" ? "/" : "/partner");
+                    router.push(role === "customer" ? "/orders" : "/partner");
                   }}
                 />
               ) : (
@@ -271,7 +272,7 @@ export default function LoginPage() {
                   <div>
                     <div className="flex items-center justify-between mb-1.5">
                       <label className="block text-xs font-bold uppercase tracking-wider text-[#AAB8C5]">
-                        Password {method === "signup" ? "(min 6 chars)" : ""}
+                        Password {method === "signup" ? "(min 8 chars, letters + numbers)" : ""}
                       </label>
                       {method === "password" && (
                         <button
@@ -286,15 +287,30 @@ export default function LoginPage() {
                         </button>
                       )}
                     </div>
-                    <input
-                      required
-                      minLength={6}
-                      type="password"
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder="••••••"
-                      className="w-full min-h-[46px] rounded-xl bg-[#0A2238] px-4 py-3 text-base sm:text-sm text-white ring-1 ring-white/15"
-                    />
+                    <div className="relative">
+                      <input
+                        required
+                        minLength={method === "signup" ? 8 : 1}
+                        type={showPassword ? "text" : "password"}
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        placeholder={method === "signup" ? "e.g. Fish2026" : "••••••••"}
+                        className="w-full min-h-[46px] rounded-xl bg-[#0A2238] pl-4 pr-12 py-3 text-base sm:text-sm text-white ring-1 ring-white/15"
+                      />
+                      <button
+                        type="button"
+                        aria-label={showPassword ? "Hide password" : "Show password"}
+                        onClick={() => setShowPassword((v) => !v)}
+                        className="absolute right-1.5 top-1.5 min-h-[36px] min-w-[36px] rounded-lg flex items-center justify-center text-[#AAB8C5] hover:bg-white/10 cursor-pointer"
+                      >
+                        {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                      </button>
+                    </div>
+                    {method === "signup" && (
+                      <p className="mt-1 text-[11px] text-[#AAB8C5]">
+                        Use at least 8 characters with both letters and numbers. Use Email or Mobile number — no SMS needed to create your account.
+                      </p>
+                    )}
                   </div>
                   <button
                     type="submit"

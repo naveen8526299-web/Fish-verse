@@ -163,11 +163,14 @@ export async function GET() {
       providers,
       customer: {
         signedIn:
+          Boolean(customerSession.accountKey) ||
           customerSession.verifiedPhones.length > 0 ||
           (customerSession.verifiedEmails || []).length > 0,
         name: customerSession.customerName || null,
         email: customerSession.customerEmail || customerSession.verifiedEmails?.[0] || null,
-        phone: customerSession.verifiedPhones[0] || null,
+        phone: customerSession.verifiedPhones[0] || customerSession.customerPhone || null,
+        phoneVerified: customerSession.verifiedPhones.length > 0,
+        emailVerified: (customerSession.verifiedEmails || []).length > 0,
       },
       owner: owner
         ? {
@@ -299,6 +302,12 @@ export async function POST(request: Request) {
           },
         });
         attachCustomerSessionCookie(res, customerSession, {
+          accountKey:
+            savedCustomer.phoneVerified && savedCustomer.phone10
+              ? savedCustomer.phone10
+              : savedCustomer.email
+              ? `email:${savedCustomer.email}`
+              : undefined,
           phone: savedCustomer.phoneVerified ? savedCustomer.phone10 || undefined : undefined,
           email: savedCustomer.emailVerified ? savedCustomer.email || undefined : undefined,
           customerName: savedCustomer.fullName,

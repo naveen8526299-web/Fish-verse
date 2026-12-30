@@ -101,8 +101,12 @@ export async function POST(request: Request) {
         note: "Verify your phone or email via OTP to view historical guest orders.",
       });
       // SECURITY: Do NOT bind unverified phone/email into verifiedPhones/verifiedEmails on signup!
+      // Instead store authenticated accountKey so orders placed while signed in stay synced anytime.
       attachCustomerSessionCookie(res, currentSession, {
+        accountKey: saved.phoneKey,
         customerName: saved.fullName,
+        displayEmail: saved.email || undefined,
+        displayPhone: saved.phone10 || undefined,
       });
       return res;
     }
@@ -161,11 +165,15 @@ export async function POST(request: Request) {
           phone10: acct.phone10,
         },
       });
-      // SECURITY: Only put verified email/phone into session verified arrays
+      // SECURITY: Only put verified email/phone into session verified arrays.
+      // Authenticated accountKey links all orders created under this account across devices.
       attachCustomerSessionCookie(res, currentSession, {
+        accountKey: acct.phoneKey,
         customerName: acct.fullName,
         email: acct.emailVerified ? acct.email : undefined,
         phone: acct.phoneVerified ? acct.phone10 || undefined : undefined,
+        displayEmail: acct.email || undefined,
+        displayPhone: acct.phone10 || undefined,
       });
       return res;
     }

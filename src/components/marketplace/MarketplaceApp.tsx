@@ -50,8 +50,8 @@ import {
   useNavigationHistory,
 } from "@/components/navigation/NavigationHistoryProvider";
 import { AppBackBar } from "@/components/navigation/AppBackBar";
-const OtpAuthWidget = dynamic(
-  () => import("@/components/auth/OtpAuthWidget").then((m) => m.OtpAuthWidget),
+const CustomerAuthPanel = dynamic(
+  () => import("@/components/auth/CustomerAuthPanel").then((m) => m.CustomerAuthPanel),
   { ssr: false }
 );
 import { LegalFooterBar } from "@/components/legal/LegalFooterBar";
@@ -3040,10 +3040,10 @@ export function MarketplaceApp({
             </div>
 
             {verifiedCustomer?.signedIn ? (
-              <div className="space-y-4">
+              <div className="space-y-3">
                 <div className="rounded-2xl bg-[#E7EFE9] p-4 ring-1 ring-[#DCE3DD] space-y-1">
                   <p className="text-base font-extrabold text-emerald-950">
-                    {verifiedCustomer.name || "Verified Customer"}
+                    {verifiedCustomer.name || "Customer"}
                   </p>
                   {verifiedCustomer.email && (
                     <p className="text-sm font-mono text-[#102B2E]">{verifiedCustomer.email}</p>
@@ -3052,6 +3052,13 @@ export function MarketplaceApp({
                     <p className="text-sm font-mono text-[#102B2E]">+91 {verifiedCustomer.phone}</p>
                   )}
                 </div>
+                <Link
+                  href="/orders"
+                  onClick={() => setCustomerAccountModalOpen(false)}
+                  className="w-full min-h-[48px] inline-flex items-center justify-center gap-2 rounded-2xl bg-[#102B2E] text-sm font-extrabold text-white"
+                >
+                  <FileText className="h-4 w-4" /> View My Orders &amp; Live Status →
+                </Link>
                 <button
                   type="button"
                   onClick={async () => {
@@ -3070,19 +3077,10 @@ export function MarketplaceApp({
                 </button>
               </div>
             ) : (
-              <OtpAuthWidget
-                purpose="customer_login"
-                showNameField
-                submitLabel="Verify & Sign In"
-                onSuccess={(payload) => {
-                  if (payload.customer) {
-                    setVerifiedCustomer({
-                      signedIn: true,
-                      name: payload.customer.name,
-                      email: payload.customer.email,
-                      phone: payload.customer.phone,
-                    });
-                  }
+              <CustomerAuthPanel
+                defaultTab="signup"
+                onSuccess={(next) => {
+                  setVerifiedCustomer(next);
                   setCustomerAccountModalOpen(false);
                   void loadData();
                 }}

@@ -535,6 +535,12 @@ export function InvoiceModal({
                   {order.verifiedBy || "Owner"})
                 </p>
               )}
+              {(order.orderStatus === "Cancelled" || order.orderStatus === "Rejected") && (
+                <p className="mt-1 rounded-lg bg-rose-50 px-2.5 py-1.5 text-[11px] font-bold text-rose-800 ring-1 ring-rose-200">
+                  Cancelled by {order.cancelledByRole === "ADMIN" ? "Admin" : "Shop Owner"}:{" "}
+                  {order.cancellationReason || order.rejectionReason || "Contact shop for details."}
+                </p>
+              )}
             </div>
           </div>
 

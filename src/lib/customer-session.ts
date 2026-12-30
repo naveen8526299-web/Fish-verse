@@ -12,6 +12,7 @@ export const CUSTOMER_COOKIE_NAME = "fv_customer";
 
 export interface CustomerSessionPayload {
   customerId: string;
+  accountKey?: string;
   orderIds: string[];
   addressIds: string[];
   subscriptionIds: string[];
@@ -19,6 +20,7 @@ export interface CustomerSessionPayload {
   verifiedEmails?: string[];
   customerName?: string;
   customerEmail?: string;
+  customerPhone?: string;
   lang?: "en" | "ta";
   locationPrompted?: boolean;
   areaLabel?: string;
@@ -76,6 +78,7 @@ export function decodeCustomerSession(token: string | undefined): CustomerSessio
     const parsed = JSON.parse(Buffer.from(b64, "base64url").toString("utf8")) as Partial<CustomerSessionPayload>;
     return {
       customerId: typeof parsed.customerId === "string" ? parsed.customerId : crypto.randomUUID(),
+      accountKey: typeof parsed.accountKey === "string" && parsed.accountKey.trim() ? parsed.accountKey.trim() : undefined,
       orderIds: Array.isArray(parsed.orderIds) ? parsed.orderIds.slice(0, 40) : [],
       addressIds: Array.isArray(parsed.addressIds) ? parsed.addressIds.slice(0, 20) : [],
       subscriptionIds: Array.isArray(parsed.subscriptionIds) ? parsed.subscriptionIds.slice(0, 20) : [],
@@ -83,6 +86,7 @@ export function decodeCustomerSession(token: string | undefined): CustomerSessio
       verifiedEmails: Array.isArray(parsed.verifiedEmails) ? parsed.verifiedEmails.slice(0, 10) : [],
       customerName: typeof parsed.customerName === "string" ? parsed.customerName : undefined,
       customerEmail: typeof parsed.customerEmail === "string" ? parsed.customerEmail : undefined,
+      customerPhone: typeof parsed.customerPhone === "string" ? parsed.customerPhone : undefined,
       lang: parsed.lang === "ta" ? "ta" : "en",
       locationPrompted: Boolean(parsed.locationPrompted),
       areaLabel: typeof parsed.areaLabel === "string" ? parsed.areaLabel : undefined,
@@ -109,11 +113,14 @@ export function attachCustomerSessionCookie(
   response: NextResponse,
   current: CustomerSessionPayload,
   additions: {
+    accountKey?: string;
     orderId?: string;
     addressId?: string;
     subscriptionId?: string;
     phone?: string;
     email?: string;
+    displayPhone?: string;
+    displayEmail?: string;
     customerName?: string;
     lang?: "en" | "ta";
     locationPrompted?: boolean;
@@ -129,9 +136,12 @@ export function attachCustomerSessionCookie(
   };
 
   const phoneDigits = additions.phone ? digits10(additions.phone) : "";
+  const displayPhoneDigits = additions.displayPhone ? digits10(additions.displayPhone) : "";
   const cleanEmail = additions.email ? additions.email.trim().toLowerCase() : "";
+  const cleanDisplayEmail = additions.displayEmail ? additions.displayEmail.trim().toLowerCase() : "";
   const updated: CustomerSessionPayload = {
     customerId: current.customerId || crypto.randomUUID(),
+    accountKey: additions.accountKey ?? current.accountKey,
     orderIds: uniq(current.orderIds, additions.orderId, 40),
     addressIds: uniq(current.addressIds, additions.addressId, 20),
     subscriptionIds: uniq(current.subscriptionIds, additions.subscriptionId, 20),
@@ -146,7 +156,11 @@ export function attachCustomerSessionCookie(
       10
     ),
     customerName: additions.customerName ?? current.customerName,
-    customerEmail: cleanEmail || current.customerEmail,
+    customerEmail: cleanEmail || cleanDisplayEmail || current.customerEmail,
+    customerPhone:
+      (phoneDigits.length === 10 ? phoneDigits : "") ||
+      (displayPhoneDigits.length === 10 ? displayPhoneDigits : "") ||
+      current.customerPhone,
     lang: additions.lang ?? current.lang ?? "en",
     locationPrompted: additions.locationPrompted ?? current.locationPrompted ?? false,
     areaLabel: additions.areaLabel ?? current.areaLabel,
@@ -174,6 +188,9 @@ export function doesOrderBelongToCustomer(
   session: CustomerSessionPayload
 ): boolean {
   if (session.orderIds.includes(order.id)) return true;
+  if (session.accountKey && order.customerAccountKey && order.customerAccountKey === session.accountKey) {
+    return true;
+  }
   const d = digits10(order.customerPhone);
   return d.length === 10 && session.verifiedPhones.includes(d);
 }

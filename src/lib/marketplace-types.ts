@@ -586,6 +586,7 @@ export interface MarketplaceOrder {
   orderType: "Delivery" | "Walk-In" | "Pickup";
   shopId: string;
   shopName: string;
+  customerAccountKey?: string;
   customerName: string;
   customerPhone: string;
   customerAltWhatsapp?: string;
@@ -631,6 +632,10 @@ export interface MarketplaceOrder {
   verifiedBy?: string;
   verifiedAt?: string;
   rejectionReason?: string;
+  cancellationReason?: string;
+  cancelledByRole?: "OWNER" | "ADMIN";
+  cancelledByName?: string;
+  cancelledAt?: string;
   orderStatus: OrderStatus;
   parcelChecklist?: ParcelChecklist;
   sealedParcelPhotoUrl?: string;

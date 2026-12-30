@@ -322,6 +322,13 @@ export function OwnerPortalClient() {
     order: MarketplaceOrder;
     method: "cash" | "upi_qr" | "razorpay";
   } | null>(null);
+  const [cancelModalState, setCancelModalState] = useState<{
+    order: MarketplaceOrder;
+    status: "Cancelled" | "Rejected";
+    preset: string;
+    details: string;
+    busy: boolean;
+  } | null>(null);
 
   // Sync every Partner modal & drawer with phone/browser Back (LIFO stack)
   useHistoryOverlay(addModalOpen, () => setAddModalOpen(false), "partner-add-item-modal");
@@ -331,6 +338,7 @@ export function OwnerPortalClient() {
   useHistoryOverlay(broadcastOpen, () => setBroadcastOpen(false), "partner-broadcast-modal");
   useHistoryOverlay(Boolean(otpPromptState), () => setOtpPromptState(null), "partner-otp-modal");
   useHistoryOverlay(Boolean(collectBalanceState), () => setCollectBalanceState(null), "partner-balance-modal");
+  useHistoryOverlay(Boolean(cancelModalState), () => setCancelModalState(null), "partner-cancel-modal");
 
   // Walk-in POS Quick Bill
   const [posProductId, setPosProductId] = useState("");
@@ -1164,7 +1172,7 @@ export function OwnerPortalClient() {
   const updateOrderStatus = async (
     orderId: string,
     orderStatus: OrderStatus,
-    proof?: { handoverOtp?: string; deliveryProofNote?: string }
+    proof?: { handoverOtp?: string; deliveryProofNote?: string; cancellationReason?: string }
   ) => {
     const res = await fetch("/api/marketplace", {
       method: "PATCH",
@@ -1175,6 +1183,7 @@ export function OwnerPortalClient() {
         orderStatus,
         ...(proof?.handoverOtp ? { handoverOtp: proof.handoverOtp } : {}),
         ...(proof?.deliveryProofNote ? { deliveryProofNote: proof.deliveryProofNote } : {}),
+        ...(proof?.cancellationReason ? { cancellationReason: proof.cancellationReason } : {}),
       }),
     });
     const data = await res.json();
@@ -2676,7 +2685,37 @@ export function OwnerPortalClient() {
                                 : st}
                             </button>
                           ))}
+                          {(!owner?.role || owner.role === "OWNER" || owner.role === "MANAGER") &&
+                            ord.orderStatus !== "Delivered" &&
+                            ord.orderStatus !== "Picked Up" &&
+                            ord.orderStatus !== "Cancelled" &&
+                            ord.orderStatus !== "Rejected" && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setCancelModalState({
+                                    order: ord,
+                                    status:
+                                      ord.orderStatus === "Order Received"
+                                        ? "Rejected"
+                                        : "Cancelled",
+                                    preset: "Out of stock / Catch sold out",
+                                    details: "",
+                                    busy: false,
+                                  })
+                                }
+                                className="min-h-[48px] rounded-2xl bg-rose-50 px-4 py-2 text-base font-extrabold text-rose-700 ring-1 ring-rose-300 hover:bg-rose-100 cursor-pointer"
+                              >
+                                Cancel Order
+                              </button>
+                            )}
                         </div>
+                        {(ord.orderStatus === "Cancelled" || ord.orderStatus === "Rejected") &&
+                          ord.cancellationReason && (
+                            <div className="rounded-xl bg-rose-50 p-3 text-xs font-semibold text-rose-800 ring-1 ring-rose-200">
+                              <strong>Cancelled Reason:</strong> {ord.cancellationReason}
+                            </div>
+                          )}
 
                         {/* Action Buttons */}
                         <div className="flex flex-wrap gap-2.5">
@@ -3553,6 +3592,97 @@ export function OwnerPortalClient() {
                 className="w-full min-h-[48px] rounded-xl bg-[#047857] px-4 text-base font-extrabold text-white disabled:opacity-50 cursor-pointer"
               >
                 Verify &amp; Mark Delivered
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {cancelModalState && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Cancel order with valid reason"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/70 p-4 backdrop-blur-sm"
+        >
+          <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl space-y-4 text-[#0F2942]">
+            <div>
+              <h3 className="font-display text-xl font-extrabold text-rose-700">
+                Cancel / Reject Order
+              </h3>
+              <p className="text-xs text-slate-600 mt-1">
+                {cancelModalState.order.invoiceNumber} • {cancelModalState.order.customerName}. Only the Shop Owner/Manager can cancel, and valid details are mandatory (shown to the customer).
+              </p>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-extrabold text-[#0F2942]">
+                Select Reason Category
+              </label>
+              <select
+                value={cancelModalState.preset}
+                onChange={(e) =>
+                  setCancelModalState({ ...cancelModalState, preset: e.target.value })
+                }
+                className="w-full min-h-[46px] rounded-xl bg-slate-50 px-3 text-sm font-semibold ring-1 ring-slate-300"
+              >
+                <option value="Out of stock / Catch sold out">Out of stock / Catch sold out</option>
+                <option value="Freshness quality issue">Freshness quality issue</option>
+                <option value="Customer requested cancel by phone">Customer requested cancel by phone</option>
+                <option value="Duplicate / Wrong order">Duplicate / Wrong order</option>
+                <option value="Delivery unavailable / Emergency">Delivery unavailable / Emergency</option>
+                <option value="Other">Other (explain below)</option>
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-extrabold text-[#0F2942]">
+                Valid Details (required, min 8 chars)
+              </label>
+              <textarea
+                rows={3}
+                value={cancelModalState.details}
+                onChange={(e) =>
+                  setCancelModalState({ ...cancelModalState, details: e.target.value })
+                }
+                placeholder="Write clear reason shown to customer (e.g. Seer fish morning stock finished, called customer at 9:15 AM)"
+                className="w-full rounded-xl bg-slate-50 p-3 text-sm ring-1 ring-slate-300"
+              />
+              <p className="text-[11px] text-slate-500">
+                Characters: {cancelModalState.details.trim().length} / 8 minimum (or leave category details)
+              </p>
+            </div>
+
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setCancelModalState(null)}
+                className="min-h-[46px] rounded-xl bg-slate-100 px-4 text-sm font-bold text-slate-700 cursor-pointer"
+              >
+                Back
+              </button>
+              <button
+                type="button"
+                disabled={
+                  cancelModalState.busy ||
+                  `${cancelModalState.preset}: ${cancelModalState.details.trim()}`.trim().length < 8 ||
+                  (cancelModalState.preset === "Other" && cancelModalState.details.trim().length < 8)
+                }
+                onClick={async () => {
+                  const fullReason = cancelModalState.details.trim()
+                    ? `${cancelModalState.preset} — ${cancelModalState.details.trim()}`
+                    : cancelModalState.preset;
+                  setCancelModalState({ ...cancelModalState, busy: true });
+                  await updateOrderStatus(
+                    cancelModalState.order.id,
+                    cancelModalState.status,
+                    { cancellationReason: fullReason }
+                  );
+                  setCancelModalState(null);
+                }}
+                className="flex-1 min-h-[48px] rounded-xl bg-rose-600 px-4 text-sm font-extrabold text-white hover:bg-rose-700 disabled:opacity-45 cursor-pointer"
+              >
+                {cancelModalState.busy ? "Cancelling..." : "Confirm Cancel Order"}
               </button>
             </div>
           </div>

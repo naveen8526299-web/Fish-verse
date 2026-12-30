@@ -32,10 +32,20 @@ export async function GET() {
 
   let secret: string;
   if (rows[0].totp_secret_enc) {
-    const dec = decryptSecretDetailed(String(rows[0].totp_secret_enc));
-    secret = dec.plain;
-    if (dec.usedLegacyKey) {
-      await sql`UPDATE admin_users SET totp_secret_enc = ${encryptSecret(secret)}, updated_at = NOW() WHERE id = ${sess.user.id}`;
+    try {
+      const dec = decryptSecretDetailed(String(rows[0].totp_secret_enc));
+      secret = dec.plain;
+      if (dec.usedLegacyKey) {
+        await sql`UPDATE admin_users SET totp_secret_enc = ${encryptSecret(secret)}, updated_at = NOW() WHERE id = ${sess.user.id}`;
+      }
+    } catch {
+      return NextResponse.json(
+        {
+          error: "Authenticator key could not be decrypted after the encryption key rotation. Please contact the system owner to re-enroll MFA safely.",
+          code: "MFA_KEY_MISMATCH",
+        },
+        { status: 409 }
+      );
     }
   } else {
     secret = generateTotpSecret();
@@ -81,7 +91,18 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Run MFA setup first." }, { status: 400 });
   }
 
-  const dec = decryptSecretDetailed(String(enc));
+  let dec: { plain: string; usedLegacyKey: boolean };
+  try {
+    dec = decryptSecretDetailed(String(enc));
+  } catch {
+    return NextResponse.json(
+      {
+        error: "Authenticator key could not be decrypted after the encryption key rotation. Please contact the system owner to re-enroll MFA safely.",
+        code: "MFA_KEY_MISMATCH",
+      },
+      { status: 409 }
+    );
+  }
   const ok = verifyTotpCode(dec.plain, code);
   if (!ok) {
     await raiseSecurityAlert(

@@ -23,11 +23,38 @@ function getEncryptionKey(): Buffer {
   return crypto.createHash("sha256").update(material).digest();
 }
 
-function getLegacyDatabaseEncryptionKey(): Buffer | null {
-  if (!process.env.DATABASE_URL) return null;
-  if (!process.env.ADMIN_TOTP_KEY && !process.env.ADMIN_SESSION_SECRET) return null;
-  const material = resolveServerSecret("admin-encryption", [process.env.DATABASE_URL]);
-  return crypto.createHash("sha256").update(material).digest();
+function getLegacyDecryptionKeys(): Buffer[] {
+  const keys: Buffer[] = [];
+  const seen = new Set<string>();
+  const push = (buf: Buffer) => {
+    const hex = buf.toString("hex");
+    if (!seen.has(hex)) {
+      seen.add(hex);
+      keys.push(buf);
+    }
+  };
+  // 1) Pre-Phase-6 formula (5ac2389): single SHA-256 directly of raw env secret without prefix
+  for (const raw of [
+    process.env.DATABASE_URL,
+    process.env.ADMIN_SESSION_SECRET,
+    process.env.ADMIN_TOTP_KEY,
+  ]) {
+    const trimmed = (raw || "").trim();
+    if (trimmed) {
+      push(crypto.createHash("sha256").update(trimmed).digest());
+    }
+  }
+  // 2) Early Phase-6 formula: resolveServerSecret("admin-encryption", [DATABASE_URL])
+  if ((process.env.DATABASE_URL || "").trim()) {
+    const mat = resolveServerSecret("admin-encryption", [process.env.DATABASE_URL]);
+    push(crypto.createHash("sha256").update(mat).digest());
+  }
+  // 3) Phase-6 formula when ADMIN_SESSION_SECRET preceded ADMIN_TOTP_KEY
+  if ((process.env.ADMIN_SESSION_SECRET || "").trim()) {
+    const mat = resolveServerSecret("admin-encryption", [process.env.ADMIN_SESSION_SECRET]);
+    push(crypto.createHash("sha256").update(mat).digest());
+  }
+  return keys;
 }
 
 export function hashAdminPassword(password: string): string {
@@ -72,13 +99,23 @@ export function decryptSecretDetailed(payload: string): {
   plain: string;
   usedLegacyKey: boolean;
 } {
+  const primary = getEncryptionKey();
+  let lastErr: unknown;
   try {
-    return { plain: decryptWithKey(payload, getEncryptionKey()), usedLegacyKey: false };
+    return { plain: decryptWithKey(payload, primary), usedLegacyKey: false };
   } catch (primaryErr) {
-    const legacyKey = getLegacyDatabaseEncryptionKey();
-    if (!legacyKey) throw primaryErr;
-    return { plain: decryptWithKey(payload, legacyKey), usedLegacyKey: true };
+    lastErr = primaryErr;
   }
+  const primaryHex = primary.toString("hex");
+  for (const legacyKey of getLegacyDecryptionKeys()) {
+    if (legacyKey.toString("hex") === primaryHex) continue;
+    try {
+      return { plain: decryptWithKey(payload, legacyKey), usedLegacyKey: true };
+    } catch {
+      // Try next historical derivation
+    }
+  }
+  throw lastErr instanceof Error ? lastErr : new Error("Unable to decrypt secret.");
 }
 
 export function decryptSecret(payload: string): string {

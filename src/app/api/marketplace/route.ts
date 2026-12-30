@@ -898,6 +898,7 @@ export async function POST(request: Request) {
         orderType,
         shopId: shop.id,
         shopName: shop.name,
+        customerAccountKey: customerSession.accountKey || undefined,
         customerName,
         customerPhone,
         customerAltWhatsapp,
@@ -1817,6 +1818,34 @@ export async function PATCH(request: Request) {
         targetOrder.orderStatus !== "Delivered" &&
         targetOrder.orderStatus !== "Picked Up";
 
+      let cancellationReason: string | undefined;
+      if (isCancelling) {
+        // STRICT POLICY: Only Shop Owner or Manager (never customers or desk staff) can cancel/reject,
+        // and valid details (>= 8 chars) MUST be provided.
+        if (auth.owner.role !== "OWNER" && auth.owner.role !== "MANAGER") {
+          return NextResponse.json(
+            {
+              error: "Only the Shop Owner or Manager can cancel or reject an order.",
+              code: "OWNER_ONLY_CANCEL",
+            },
+            { status: 403 }
+          );
+        }
+        cancellationReason = String(
+          body.cancellationReason ?? body.reason ?? ""
+        ).trim().slice(0, 300);
+        if (cancellationReason.length < 8) {
+          return NextResponse.json(
+            {
+              error:
+                "Please enter valid cancellation details (at least 8 characters explaining why the order is being cancelled).",
+              code: "CANCEL_REASON_REQUIRED",
+            },
+            { status: 400 }
+          );
+        }
+      }
+
       const restoreGramsByProduct = new Map<string, number>();
       if (isCancelling) {
         for (const it of targetOrder.items || []) {
@@ -1827,6 +1856,7 @@ export async function PATCH(request: Request) {
         }
       }
 
+      const cancelTimestamp = isCancelling ? new Date().toISOString() : undefined;
       const saved = await mutateMarketplace((latest) => ({
         ...latest,
         orders: latest.orders.map((o) => {
@@ -1834,6 +1864,14 @@ export async function PATCH(request: Request) {
           return {
             ...o,
             orderStatus: nextStatus,
+            ...(isCancelling && cancellationReason
+              ? {
+                  cancellationReason,
+                  cancelledByRole: "OWNER" as const,
+                  cancelledByName: auth.owner.name,
+                  cancelledAt: cancelTimestamp,
+                }
+              : {}),
           };
         }),
         products: isCancelling
@@ -1869,7 +1907,7 @@ export async function PATCH(request: Request) {
           await reverseOrderRewardsIdempotent({
             orderId: updatedOrd.id,
             customerPhone: updatedOrd.customerPhone,
-            reason: `Order ${nextStatus.toLowerCase()}`,
+            reason: cancellationReason || `Order ${nextStatus.toLowerCase()}`,
             refundRatio: 1,
             actorUserId: auth.owner.id,
           }).catch(() => {});
