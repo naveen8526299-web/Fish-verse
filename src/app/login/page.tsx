@@ -23,6 +23,7 @@ export default function LoginPage() {
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [marketingConsent, setMarketingConsent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -38,7 +39,7 @@ export default function LoginPage() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(
             method === "signup"
-              ? { action: endpointAction, fullName, email, phone, password }
+              ? { action: endpointAction, fullName, email, phone, password, marketingConsent }
               : { action: endpointAction, identifier: email, password }
           ),
         });
@@ -312,6 +313,19 @@ export default function LoginPage() {
                       </p>
                     )}
                   </div>
+                  {method === "signup" && role === "customer" && (
+                    <label className="flex items-start gap-2 rounded-xl bg-white/[0.04] p-3 text-xs text-[#AAB8C5] ring-1 ring-white/10 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={marketingConsent}
+                        onChange={(e) => setMarketingConsent(e.target.checked)}
+                        className="mt-0.5 h-4 w-4 accent-[#29D9F2]"
+                      />
+                      <span>
+                        Send me daily fresh catch offers &amp; discounts by email (optional — unsubscribe in 1 click anytime).
+                      </span>
+                    </label>
+                  )}
                   <button
                     type="submit"
                     disabled={busy}

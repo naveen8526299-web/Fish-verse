@@ -88,6 +88,8 @@ export async function POST(request: Request) {
         email: email || undefined,
         phone10: phone10.length === 10 ? phone10 : undefined,
         passwordHash: hashPassword(password),
+        marketingConsent: Boolean(body.marketingConsent),
+        consentSource: "customer_signup",
       });
 
       const currentSession = await getCustomerSession();

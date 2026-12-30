@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { DemoTag } from "@/components/admin/AdminBadges";
 import { hasPerm } from "@/lib/admin-types";
-import { Plus, Sparkles, Trash2 } from "lucide-react";
+import { Mail, Plus, Send, Sparkles, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 interface CouponRow {
@@ -64,11 +64,25 @@ export default function AdminOffersPage() {
   const [bScope, setBScope] = useState<"all" | "expired_only" | "trial_only" | "no_items_only">("all");
   const [bDays, setBDays] = useState("7");
   const [bCta, setBCta] = useState("Claim Offer");
+  const [autoPreview, setAutoPreview] = useState<{
+    eligibleCount: number;
+    alreadySentCount: number;
+    activeOffersCount: number;
+    activeCouponsCount: number;
+  } | null>(null);
+  const [adHeadline, setAdHeadline] = useState("");
+  const [adMessage, setAdMessage] = useState("");
+  const [adSending, setAdSending] = useState(false);
 
   const load = useCallback(async () => {
-    const [cRes, pRes] = await Promise.all([
+    const [cRes, pRes, aRes] = await Promise.all([
       fetch("/api/admin/offers", { cache: "no-store" }),
       fetch("/api/admin/partner-offers", { cache: "no-store" }),
+      fetch("/api/cron/daily-offers", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ dryRun: true }),
+      }),
     ]);
     if (cRes.ok) {
       const d = await cRes.json();
@@ -77,6 +91,15 @@ export default function AdminOffersPage() {
     if (pRes.ok) {
       const d = await pRes.json();
       setPartnerOffers(d.offers || []);
+    }
+    if (aRes.ok) {
+      const d = await aRes.json();
+      setAutoPreview({
+        eligibleCount: Number(d.eligibleCount || 0),
+        alreadySentCount: Number(d.alreadySentCount || 0),
+        activeOffersCount: Number(d.activeOffersCount || 0),
+        activeCouponsCount: Number(d.activeCouponsCount || 0),
+      });
     }
   }, []);
 
@@ -146,6 +169,89 @@ export default function AdminOffersPage() {
 
         return (
           <div className="space-y-6">
+            {/* Automated Daily Offer & Ad Email Sender (DPDP Consent-Safe) */}
+            <div className="rounded-2xl bg-[#0A1929] p-4 sm:p-5 ring-1 ring-emerald-400/25 space-y-3">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="space-y-0.5">
+                  <h2 className="font-display text-base font-extrabold text-white flex items-center gap-2">
+                    <Mail className="h-4 w-4 text-emerald-300" />
+                    Automated Customer Offer &amp; Ad Emails
+                  </h2>
+                  <p className="text-xs text-slate-300">
+                    Runs automatically every morning at <strong>08:30 AM IST</strong> (Vercel Cron) for opted-in customers only, with 1-click unsubscribe &amp; duplicate protection.
+                  </p>
+                </div>
+                <span className="rounded-full bg-emerald-500/20 px-3 py-1 text-[11px] font-extrabold text-emerald-200 ring-1 ring-emerald-400/30">
+                  Daily Cron Active • 08:30 IST
+                </span>
+              </div>
+
+              {autoPreview && (
+                <div className="flex flex-wrap gap-2 text-xs">
+                  <span className="rounded-lg bg-white/5 px-2.5 py-1 text-cyan-200 font-bold">
+                    Opted-in Queue: {autoPreview.eligibleCount}
+                  </span>
+                  <span className="rounded-lg bg-white/5 px-2.5 py-1 text-emerald-200 font-bold">
+                    Sent Today: {autoPreview.alreadySentCount}
+                  </span>
+                  <span className="rounded-lg bg-white/5 px-2.5 py-1 text-amber-200 font-bold">
+                    Live Offers: {autoPreview.activeOffersCount} • Coupons: {autoPreview.activeCouponsCount}
+                  </span>
+                </div>
+              )}
+
+              {canCreate && (
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <input
+                    value={adHeadline}
+                    onChange={(e) => setAdHeadline(e.target.value)}
+                    placeholder="Custom subject (optional, e.g. Sunday Fresh Vanjaram Offer!)"
+                    className="min-h-[42px] rounded-xl bg-[#031628] px-3 text-xs text-white ring-1 ring-white/15"
+                  />
+                  <input
+                    value={adMessage}
+                    onChange={(e) => setAdMessage(e.target.value)}
+                    placeholder="Short ad message (optional)"
+                    className="min-h-[42px] rounded-xl bg-[#031628] px-3 text-xs text-white ring-1 ring-white/15"
+                  />
+                </div>
+              )}
+
+              {canCreate && (
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    disabled={adSending}
+                    onClick={async () => {
+                      setAdSending(true);
+                      try {
+                        const r = await fetch("/api/cron/daily-offers", {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({
+                            dryRun: false,
+                            customHeadline: adHeadline || undefined,
+                            customMessage: adMessage || undefined,
+                          }),
+                        });
+                        const d = await r.json();
+                        if (d.domainWarning) toast.warning(d.domainWarning);
+                        else if (d.error) toast.error(d.error);
+                        else toast.success(`Sent ${d.sentCount} offer email(s)! (${d.failedCount} failed)`);
+                        await load();
+                      } finally {
+                        setAdSending(false);
+                      }
+                    }}
+                    className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-emerald-500 px-4 text-xs font-extrabold text-[#031628] hover:bg-emerald-400 disabled:opacity-50 cursor-pointer"
+                  >
+                    <Send className="h-3.5 w-3.5" />
+                    {adSending ? "Sending..." : "Send Offer Ad Emails Now"}
+                  </button>
+                </div>
+              )}
+            </div>
+
             <div className="flex gap-2">
               <button type="button" onClick={() => setSection("banners")} className={`min-h-[40px] rounded-xl px-4 text-xs font-bold uppercase cursor-pointer ${section === "banners" ? "bg-cyan-500 text-[#061526]" : "bg-white/5 text-slate-300"}`}>
                 Shop Owner Offer Banners ({partnerOffers.length})

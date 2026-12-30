@@ -23,7 +23,7 @@ export function isNeonConfigured(): boolean {
   return Boolean(getDatabaseUrl());
 }
 
-function getSql() {
+export function getSql() {
   const url = getDatabaseUrl();
   if (!url) {
     throw new Error("DATABASE_URL is not configured.");
@@ -68,7 +68,21 @@ export async function ensureNeonSchema(): Promise<void> {
     await sql`ALTER TABLE fv_customers ADD COLUMN IF NOT EXISTS email_verified BOOLEAN NOT NULL DEFAULT FALSE`;
     await sql`ALTER TABLE fv_customers ADD COLUMN IF NOT EXISTS phone_verified BOOLEAN NOT NULL DEFAULT FALSE`;
     await sql`ALTER TABLE fv_customers ADD COLUMN IF NOT EXISTS password_hash TEXT`;
+    await sql`ALTER TABLE fv_customers ADD COLUMN IF NOT EXISTS marketing_consent BOOLEAN NOT NULL DEFAULT FALSE`;
+    await sql`ALTER TABLE fv_customers ADD COLUMN IF NOT EXISTS consent_timestamp TIMESTAMPTZ`;
+    await sql`ALTER TABLE fv_customers ADD COLUMN IF NOT EXISTS consent_source TEXT`;
+    await sql`ALTER TABLE fv_customers ADD COLUMN IF NOT EXISTS email_unsubscribed BOOLEAN NOT NULL DEFAULT FALSE`;
     await sql`CREATE INDEX IF NOT EXISTS idx_fv_customers_email ON fv_customers (email)`;
+    await sql`
+      CREATE TABLE IF NOT EXISTS fv_offer_email_logs (
+        id TEXT PRIMARY KEY,
+        campaign_key TEXT NOT NULL,
+        recipient_email TEXT NOT NULL,
+        status TEXT NOT NULL,
+        sent_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        UNIQUE (campaign_key, recipient_email)
+      )
+    `;
     await sql`
       CREATE TABLE IF NOT EXISTS fv_otp_verifications (
         id TEXT PRIMARY KEY,
@@ -848,16 +862,21 @@ export async function upsertNeonCustomerWithPassword(params: {
   email?: string;
   fullName: string;
   passwordHash: string;
+  marketingConsent?: boolean;
+  consentSource?: string;
 }): Promise<NeonCustomerAccountRow> {
   await ensureNeonSchema();
   const sql = getSql();
   const cleanPhone = params.phone10 ? params.phone10.replace(/\D/g, "").slice(-10) : "";
   const cleanEmail = params.email ? params.email.trim().toLowerCase() : "";
   const key = cleanPhone.length === 10 ? cleanPhone : `email:${cleanEmail}`;
+  const consent = Boolean(params.marketingConsent);
+  const consentSource = consent ? params.consentSource || "customer_signup" : null;
 
   await sql`
     INSERT INTO fv_customers (
-      phone_10, full_name, email, password_hash, total_orders, updated_at
+      phone_10, full_name, email, password_hash, total_orders,
+      marketing_consent, consent_timestamp, consent_source, email_unsubscribed, updated_at
     )
     VALUES (
       ${key},
@@ -865,12 +884,20 @@ export async function upsertNeonCustomerWithPassword(params: {
       ${cleanEmail || null},
       ${params.passwordHash},
       0,
+      ${consent},
+      ${consent ? new Date().toISOString() : null},
+      ${consentSource},
+      FALSE,
       NOW()
     )
     ON CONFLICT (phone_10) DO UPDATE SET
       full_name = EXCLUDED.full_name,
       email = COALESCE(EXCLUDED.email, fv_customers.email),
       password_hash = EXCLUDED.password_hash,
+      marketing_consent = CASE WHEN EXCLUDED.marketing_consent THEN TRUE ELSE fv_customers.marketing_consent END,
+      consent_timestamp = CASE WHEN EXCLUDED.marketing_consent THEN NOW() ELSE fv_customers.consent_timestamp END,
+      consent_source = CASE WHEN EXCLUDED.marketing_consent THEN EXCLUDED.consent_source ELSE fv_customers.consent_source END,
+      email_unsubscribed = CASE WHEN EXCLUDED.marketing_consent THEN FALSE ELSE fv_customers.email_unsubscribed END,
       updated_at = NOW()
   `;
 

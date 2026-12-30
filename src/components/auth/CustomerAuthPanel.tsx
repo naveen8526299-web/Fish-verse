@@ -29,6 +29,7 @@ export function CustomerAuthPanel({
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
+  const [marketingConsent, setMarketingConsent] = useState(false);
   const [showPw, setShowPw] = useState(false);
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -64,6 +65,7 @@ export function CustomerAuthPanel({
                 email: email.trim(),
                 phone: phone.trim(),
                 password,
+                marketingConsent,
               }
             : {
                 action: "customer_login",
@@ -263,6 +265,19 @@ export function CustomerAuthPanel({
               </button>
             </div>
           </div>
+          {tab === "signup" && (
+            <label className="flex items-start gap-2 rounded-xl bg-[#F8F7F2] p-2.5 text-xs text-[#2E4649] ring-1 ring-[#DCE3DD] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={marketingConsent}
+                onChange={(e) => setMarketingConsent(e.target.checked)}
+                className="mt-0.5 h-4 w-4 accent-[#205651]"
+              />
+              <span>
+                Send me daily fresh catch offers &amp; discounts by email (optional — unsubscribe in 1 click anytime).
+              </span>
+            </label>
+          )}
           <button
             type="submit"
             disabled={busy}
