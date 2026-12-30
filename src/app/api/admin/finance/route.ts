@@ -96,6 +96,7 @@ export async function POST(request: Request) {
     subscriptionId?: string;
     status?: "active" | "trialing" | "past_due" | "cancelled" | "scheduled" | "approved" | "paid" | "hold";
     durationDays?: number;
+    renewalDate?: string;
     customAmountInr?: number;
     paymentRef?: string;
     notes?: string;
@@ -234,7 +235,13 @@ export async function POST(request: Request) {
         ? 90
         : 30;
     const durationDays = Math.max(1, Math.round(Number(body.durationDays || defaultDays)));
-    const renewalDate = new Date(Date.now() + durationDays * 86_400_000).toISOString();
+    const parsedExplicitDate = body.renewalDate
+      ? new Date(body.renewalDate.length === 10 ? `${body.renewalDate}T23:59:59+05:30` : body.renewalDate)
+      : null;
+    const renewalDate =
+      parsedExplicitDate && Number.isFinite(parsedExplicitDate.getTime())
+        ? parsedExplicitDate.toISOString()
+        : new Date(Date.now() + durationDays * 86_400_000).toISOString();
     const amountInr =
       body.customAmountInr !== undefined
         ? Math.max(0, Number(body.customAmountInr))
@@ -272,7 +279,7 @@ export async function POST(request: Request) {
         : subStatus === "past_due"
         ? "grace_period"
         : subStatus === "cancelled"
-        ? "expired"
+        ? "cancelled"
         : "active";
     await sql`
       UPDATE admin_ops_shops
@@ -335,12 +342,13 @@ export async function POST(request: Request) {
       prev.renewal_date && new Date(String(prev.renewal_date)).getTime() > Date.now()
         ? new Date(String(prev.renewal_date)).getTime()
         : Date.now();
-    const nextRenewal =
-      extendDays > 0
-        ? new Date(baseTime + extendDays * 86_400_000).toISOString()
-        : prev.renewal_date
-        ? String(prev.renewal_date)
-        : new Date(Date.now() + 30 * 86_400_000).toISOString();
+    const nextRenewal = body.renewalDate
+      ? new Date(body.renewalDate.length === 10 ? `${body.renewalDate}T23:59:59+05:30` : body.renewalDate).toISOString()
+      : extendDays > 0
+      ? new Date(baseTime + extendDays * 86_400_000).toISOString()
+      : prev.renewal_date
+      ? String(prev.renewal_date)
+      : new Date(Date.now() + 30 * 86_400_000).toISOString();
 
     await sql`
       UPDATE admin_subscriptions
@@ -358,7 +366,7 @@ export async function POST(request: Request) {
         : nextStatus === "past_due"
         ? "grace_period"
         : nextStatus === "cancelled"
-        ? "expired"
+        ? "cancelled"
         : "active";
     await sql`
       UPDATE admin_ops_shops

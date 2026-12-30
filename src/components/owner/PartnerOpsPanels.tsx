@@ -20,7 +20,7 @@ interface PartnerOpsData {
     name: string;
     plan_type: string;
     sub_status: string;
-    effective_status: "lifetime" | "paused" | "trial" | "active" | "expiring_soon" | "grace_period" | "expired";
+    effective_status: "lifetime" | "paused" | "cancelled" | "trial" | "active" | "expiring_soon" | "grace_period" | "expired";
     days_remaining: number | null;
     current_period_start: string | null;
     current_period_end: string | null;
@@ -182,7 +182,8 @@ export function PartnerSubscriptionAndOfferBanners({
   const sub = ops?.subscription;
   const visibleOffers = (ops?.offers || []).filter((o) => !dismissedIds.includes(o.id));
   const status = sub?.effective_status;
-  const expiredOrGrace = status === "expired" || status === "grace_period";
+  const expiredOrGrace =
+    status === "expired" || status === "grace_period" || status === "cancelled";
   const expiringSoon = status === "expiring_soon";
   const topOffer = visibleOffers[0];
 
@@ -245,10 +246,16 @@ export function PartnerSubscriptionAndOfferBanners({
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <span className="inline-block rounded-full bg-white px-2.5 py-0.5 text-[10px] font-extrabold uppercase text-rose-700">
-                    {status === "grace_period" ? "GRACE PERIOD" : "SUBSCRIPTION EXPIRED"}
+                    {status === "cancelled"
+                      ? "SUBSCRIPTION CANCELLED"
+                      : status === "grace_period"
+                      ? "GRACE PERIOD — PAY NOW TO AVOID SUSPENSION"
+                      : "TRIAL / PLAN OVER — SUSPENDED IF UNPAID"}
                   </span>
                   <h3 className="mt-1 font-display text-lg sm:text-xl font-extrabold">
-                    Your Subscription / Free Trial Has Ended
+                    {status === "cancelled"
+                      ? "Your Subscription Was Cancelled — Pay Premium to Continue"
+                      : "Your Trial / Subscription Is Over — Pay Premium to Continue"}
                   </h3>
                   <p className="text-xs sm:text-sm text-white/95">
                     {sub.current_period_end && `Ended: ${new Date(sub.current_period_end).toLocaleDateString("en-IN")} • `}

@@ -55,10 +55,13 @@ export default function AdminShopDetailPage({
   const [savingLocation, setSavingLocation] = useState(false);
   const [plans, setPlans] = useState<ComposerPlanOption[]>([]);
   const [subDaysInput, setSubDaysInput] = useState("30");
+  const [subEndDateInput, setSubEndDateInput] = useState("");
   const [subAmountInput, setSubAmountInput] = useState("499");
   const [subPlanInput, setSubPlanInput] = useState("monthly");
   const [subGraceInput, setSubGraceInput] = useState("2");
   const [subBusy, setSubBusy] = useState(false);
+  const [cancelSubOpen, setCancelSubOpen] = useState(false);
+  const [suspendUnpaidOpen, setSuspendUnpaidOpen] = useState(false);
   const [locationDraft, setLocationDraft] = useState<ShopLocationValue>({
     lat: null,
     lng: null,
@@ -113,11 +116,12 @@ export default function AdminShopDetailPage({
           setSubAmountInput(String(s.next_payment_amount ?? 499));
           setSubGraceInput(String(s.grace_days ?? 2));
           if (s.current_period_end) {
-            const left = Math.max(
-              0,
-              Math.ceil((new Date(s.current_period_end).getTime() - Date.now()) / 86_400_000)
-            );
+            const endDt = new Date(s.current_period_end);
+            const left = Math.max(0, Math.ceil((endDt.getTime() - Date.now()) / 86_400_000));
             setSubDaysInput(String(left));
+            if (Number.isFinite(endDt.getTime())) {
+              setSubEndDateInput(endDt.toISOString().slice(0, 10));
+            }
           }
           const valid = hasValidCoords(s.lat, s.lng);
           setLocationDraft({
@@ -365,7 +369,26 @@ export default function AdminShopDetailPage({
                           Set Lifetime
                         </button>
                       </div>
-                      <div className="grid gap-2.5 sm:grid-cols-5 items-end">
+                      <div className="grid gap-2.5 sm:grid-cols-6 items-end">
+                        <div>
+                          <label className="block text-[10px] font-bold text-slate-400 mb-1">Exact End Date</label>
+                          <input
+                            type="date"
+                            value={subEndDateInput}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setSubEndDateInput(val);
+                              if (val) {
+                                const left = Math.max(
+                                  0,
+                                  Math.ceil((new Date(`${val}T23:59:59+05:30`).getTime() - Date.now()) / 86_400_000)
+                                );
+                                setSubDaysInput(String(left));
+                              }
+                            }}
+                            className="w-full min-h-[40px] rounded-xl bg-[#061526] px-2.5 font-mono text-xs text-white ring-1 ring-white/15"
+                          />
+                        </div>
                         <div>
                           <label className="block text-[10px] font-bold text-slate-400 mb-1">Exact Days Left</label>
                           <input type="number" min={0} value={subDaysInput} onChange={(e) => setSubDaysInput(e.target.value)} className="w-full min-h-[40px] rounded-xl bg-[#061526] px-3 font-mono text-xs text-white ring-1 ring-white/15" />
@@ -391,18 +414,32 @@ export default function AdminShopDetailPage({
                               const r = await fetch("/api/admin/shop-ops", {
                                 method: "POST",
                                 headers: { "Content-Type": "application/json" },
-                                body: JSON.stringify({
-                                  action: "set_exact_days",
-                                  shopId: shop.id,
-                                  days: Number(subDaysInput || 0),
-                                  planType: subPlanInput.trim() || undefined,
-                                  nextPaymentAmount: Number(subAmountInput || 0),
-                                  graceDays: Number(subGraceInput || 2),
-                                }),
+                                body: JSON.stringify(
+                                  subEndDateInput
+                                    ? {
+                                        action: "set_end_date",
+                                        shopId: shop.id,
+                                        endDate: subEndDateInput,
+                                        planType: subPlanInput.trim() || undefined,
+                                        nextPaymentAmount: Number(subAmountInput || 0),
+                                        graceDays: Number(subGraceInput || 2),
+                                      }
+                                    : {
+                                        action: "set_exact_days",
+                                        shopId: shop.id,
+                                        days: Number(subDaysInput || 0),
+                                        planType: subPlanInput.trim() || undefined,
+                                        nextPaymentAmount: Number(subAmountInput || 0),
+                                        graceDays: Number(subGraceInput || 2),
+                                      }
+                                ),
                               });
                               if (r.ok) {
-                                toast.success("Exact days & subscription updated + owner alerted!");
+                                toast.success("Subscription date & plan updated + owner alerted!");
                                 await load();
+                              } else {
+                                const err = (await r.json()) as { error?: string };
+                                toast.error(err.error || "Could not update date.");
                               }
                             } finally {
                               setSubBusy(false);
@@ -410,7 +447,54 @@ export default function AdminShopDetailPage({
                           }}
                           className="min-h-[40px] rounded-xl bg-cyan-500 px-4 text-xs font-extrabold text-[#061526] cursor-pointer"
                         >
-                          Save &amp; Alert
+                          Save Date &amp; Alert
+                        </button>
+                      </div>
+
+                      <div className="flex flex-wrap gap-2 pt-2 border-t border-white/10">
+                        <button
+                          type="button"
+                          disabled={subBusy}
+                          onClick={async () => {
+                            setSubBusy(true);
+                            try {
+                              const r = await fetch("/api/admin/shop-ops", {
+                                method: "POST",
+                                headers: { "Content-Type": "application/json" },
+                                body: JSON.stringify({
+                                  action: "send_trial_over_alert",
+                                  shopId: shop.id,
+                                }),
+                              });
+                              if (r.ok) {
+                                toast.success("Trial Over — Pay Premium banner & alert sent to owner!");
+                                await load();
+                              } else {
+                                toast.error("Could not send trial-over alert.");
+                              }
+                            } finally {
+                              setSubBusy(false);
+                            }
+                          }}
+                          className="min-h-[40px] rounded-xl bg-amber-400 px-4 text-xs font-extrabold text-[#031628] hover:bg-amber-300 cursor-pointer"
+                        >
+                          🚨 Trial Over → Send Pay Premium Alert
+                        </button>
+                        <button
+                          type="button"
+                          disabled={subBusy}
+                          onClick={() => setCancelSubOpen(true)}
+                          className="min-h-[40px] rounded-xl bg-rose-600/25 px-4 text-xs font-extrabold text-rose-200 ring-1 ring-rose-400/40 hover:bg-rose-600/40 cursor-pointer"
+                        >
+                          Cancel Subscription
+                        </button>
+                        <button
+                          type="button"
+                          disabled={subBusy}
+                          onClick={() => setSuspendUnpaidOpen(true)}
+                          className="min-h-[40px] rounded-xl bg-rose-600 px-4 text-xs font-extrabold text-white hover:bg-rose-500 cursor-pointer"
+                        >
+                          Suspend Shop (Unpaid)
                         </button>
                       </div>
                     </div>
@@ -532,6 +616,50 @@ export default function AdminShopDetailPage({
                   </div>
                 </div>
 
+                <ReasonConfirmModal
+                  open={cancelSubOpen}
+                  title="Cancel Shop Subscription"
+                  description={`Cancels "${shop.name}" subscription and notifies the owner to pay Premium to continue.`}
+                  confirmLabel="Cancel Subscription"
+                  danger
+                  onCancel={() => setCancelSubOpen(false)}
+                  onConfirm={async (reason) => {
+                    const r = await fetch("/api/admin/shop-ops", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ action: "cancel_sub", shopId: shop.id, reason }),
+                    });
+                    setCancelSubOpen(false);
+                    if (r.ok) {
+                      toast.success("Subscription cancelled & owner notified!");
+                      await load();
+                    } else {
+                      toast.error("Could not cancel subscription.");
+                    }
+                  }}
+                />
+                <ReasonConfirmModal
+                  open={suspendUnpaidOpen}
+                  title="Suspend Shop for Non-Payment"
+                  description={`Immediately hides "${shop.name}" from customers, sets it Closed, and displays a Pay Premium to Reactivate banner to the owner.`}
+                  confirmLabel="Suspend Shop (Unpaid)"
+                  danger
+                  onCancel={() => setSuspendUnpaidOpen(false)}
+                  onConfirm={async (reason) => {
+                    const r = await fetch("/api/admin/shop-ops", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ action: "suspend_unpaid", shopId: shop.id, reason }),
+                    });
+                    setSuspendUnpaidOpen(false);
+                    if (r.ok) {
+                      toast.success("Shop suspended for non-payment & owner notified!");
+                      await load();
+                    } else {
+                      toast.error("Could not suspend shop.");
+                    }
+                  }}
+                />
                 <ReasonConfirmModal
                   open={Boolean(pendingAction)}
                   title={pendingAction?.title || ""}

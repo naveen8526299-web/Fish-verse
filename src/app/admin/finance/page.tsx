@@ -90,6 +90,7 @@ export default function AdminFinancePage() {
     planId: "",
     status: "active" as "active" | "trialing" | "past_due" | "cancelled",
     durationDays: "30",
+    renewalDate: "",
     paymentRef: "",
     notes: "",
   });
@@ -485,18 +486,37 @@ export default function AdminFinancePage() {
                           planId: assignForm.planId,
                           status: assignForm.status,
                           durationDays: Number(assignForm.durationDays || 30),
+                          renewalDate: assignForm.renewalDate || undefined,
                           paymentRef: assignForm.paymentRef,
                           notes: assignForm.notes,
                         },
                         "Shop subscription activated & synced!"
                       );
-                      setAssignForm((prev) => ({ ...prev, paymentRef: "", notes: "" }));
+                      setAssignForm((prev) => ({ ...prev, renewalDate: "", paymentRef: "", notes: "" }));
                     }}
                     className="rounded-2xl bg-[#0A1929] p-5 ring-1 ring-emerald-500/30 space-y-3"
                   >
-                    <h3 className="text-sm font-extrabold text-white">
-                      Activate / Assign Subscription Plan for a Shop
-                    </h3>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="text-sm font-extrabold text-white">
+                        Activate / Assign Subscription Plan for a Shop
+                      </h3>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const r = await fetch("/api/admin/cron-expiry", { method: "POST" });
+                          const d = (await r.json()) as { checked?: number; alertsCreated?: number; autoSuspended?: number; error?: string };
+                          if (r.ok) {
+                            toast.success(`Checked ${d.checked ?? 0} shops • ${d.alertsCreated ?? 0} alert(s) • ${d.autoSuspended ?? 0} auto-suspended!`);
+                            await load();
+                          } else {
+                            toast.error(d.error || "Could not run expiry check.");
+                          }
+                        }}
+                        className="min-h-[38px] rounded-xl bg-rose-600/25 px-3 text-xs font-extrabold text-rose-200 ring-1 ring-rose-400/35 hover:bg-rose-600/40 cursor-pointer"
+                      >
+                        Run Expiry &amp; Auto-Suspend Check Now
+                      </button>
+                    </div>
                     <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-6">
                       <select
                         required
@@ -545,7 +565,8 @@ export default function AdminFinancePage() {
                         Activate Plan
                       </button>
                     </div>
-                    <div className="grid gap-2.5 sm:grid-cols-2">
+                    <div className="grid gap-2.5 sm:grid-cols-3">
+                      <input type="date" aria-label="Exact renewal date" value={assignForm.renewalDate} onChange={(e) => setAssignForm({ ...assignForm, renewalDate: e.target.value })} className="min-h-[40px] rounded-xl bg-[#061526] px-3 font-mono text-xs text-white ring-1 ring-white/15" />
                       <input value={assignForm.paymentRef} onChange={(e) => setAssignForm({ ...assignForm, paymentRef: e.target.value })} placeholder="UPI / Razorpay UTR Ref (optional)" className="min-h-[40px] rounded-xl bg-[#061526] px-3 font-mono text-xs text-white ring-1 ring-white/15" />
                       <input value={assignForm.notes} onChange={(e) => setAssignForm({ ...assignForm, notes: e.target.value })} placeholder="Internal note (optional)" className="min-h-[40px] rounded-xl bg-[#061526] px-3 text-xs text-white ring-1 ring-white/15" />
                     </div>

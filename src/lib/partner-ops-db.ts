@@ -277,9 +277,10 @@ export function deriveSubStatus(row: {
   sub_status?: string;
   current_period_end?: string | Date | null;
   grace_days?: number;
-}): "lifetime" | "paused" | "trial" | "active" | "expiring_soon" | "grace_period" | "expired" {
+}): "lifetime" | "paused" | "cancelled" | "trial" | "active" | "expiring_soon" | "grace_period" | "expired" {
   if (row.is_lifetime_access || row.sub_status === "lifetime") return "lifetime";
   if (row.sub_status === "paused") return "paused";
+  if (row.sub_status === "cancelled") return "cancelled";
   const days = computeDaysRemaining(row.current_period_end, false);
   const grace = Number(row.grace_days ?? 2);
   if (days === null) return "lifetime";
@@ -291,23 +292,125 @@ export function deriveSubStatus(row: {
 }
 
 /**
- * Deduplicated daily check: marks expiring/expired shops and creates at most
- * 1 alert per shop per day for subscription reminders and 0-item reminders.
+ * Suspends a shop in both Neon admin_ops_shops AND live fv_marketplace_state
+ * when a trial/subscription remains unpaid past the grace period (or by admin action).
+ */
+export async function suspendShopForUnpaidSubscription(params: {
+  shopId: string;
+  reason: string;
+  actorEmail?: string;
+  eventKey?: string;
+}): Promise<{ suspended: boolean }> {
+  await ensurePartnerOpsSchema();
+  const sql = getAdminSql();
+  const cleanReason = params.reason.trim() || "Subscription expired and unpaid — pay Premium to reactivate.";
+
+  const rows = await sql`
+    SELECT id, name, status, next_payment_amount
+    FROM admin_ops_shops
+    WHERE id = ${params.shopId}
+    LIMIT 1
+  `;
+  const shopRow = rows[0];
+  if (!shopRow || shopRow.status === "rejected") {
+    return { suspended: false };
+  }
+
+  await sql`
+    UPDATE admin_ops_shops
+    SET status = 'suspended',
+        subscription_status = 'past_due',
+        is_online = FALSE,
+        updated_at = NOW()
+    WHERE id = ${params.shopId}
+  `;
+
+  try {
+    const { mutateMarketplace } = await import("@/lib/marketplace");
+    await mutateMarketplace((latest) => ({
+      ...latest,
+      shops: latest.shops.map((s) =>
+        s.id === params.shopId
+          ? {
+              ...s,
+              status: "suspended" as const,
+              isOpen: false,
+              openMode: "force_closed" as const,
+              closedReason: cleanReason,
+              lastStatusChangedAt: new Date().toISOString(),
+              lastStatusChangedBy: params.actorEmail || "system:expiry-cron",
+            }
+          : s
+      ),
+    }));
+  } catch {
+    // Marketplace state sync best-effort if running outside full env
+  }
+
+  const offerId = `pofr_susp_${params.shopId.slice(0, 12)}_${new Date().toISOString().slice(0, 10)}`;
+  const amt = Number(shopRow.next_payment_amount || 499);
+  await sql`
+    INSERT INTO partner_offers (
+      id, title, message, badge_text, offer_price, cta_label, cta_url,
+      banner_theme, target_scope, target_shop_ids, valid_from, valid_until,
+      is_active, is_dismissible, reminder_type, days_remaining_override
+    ) VALUES (
+      ${offerId},
+      'Shop Suspended — Pay Premium to Reactivate',
+      ${cleanReason},
+      'SUSPENDED • UNPAID',
+      ${amt},
+      'Pay Premium & Reactivate',
+      '/partner',
+      'urgent',
+      'selected_shops',
+      ${JSON.stringify([params.shopId])}::jsonb,
+      NOW(),
+      NOW() + INTERVAL '14 days',
+      TRUE,
+      FALSE,
+      'expired_reactivate',
+      0
+    )
+    ON CONFLICT (id) DO NOTHING
+  `;
+
+  await pushAppNotification({
+    recipientRole: "shop_owner",
+    shopId: params.shopId,
+    title: "Shop Suspended — Pay Premium to Continue",
+    body: `${cleanReason} Next payable: ₹${amt}. Open Partner Portal to choose a plan & submit payment proof.`,
+    type: "subscription",
+    priority: "urgent",
+    actionUrl: "/partner",
+    eventKey: params.eventKey || null,
+  });
+
+  return { suspended: true };
+}
+
+/**
+ * Deduplicated daily check: sends trial/expiry reminders and auto-suspends
+ * shops whose subscription/trial remained unpaid beyond grace_days.
  */
 export async function checkExpiringSubscriptionsAndNudges(): Promise<{
   checked: number;
   alertsCreated: number;
+  autoSuspended: number;
 }> {
   await ensurePartnerOpsSchema();
   const sql = getAdminSql();
   const shops = await sql`
-    SELECT id, name, current_period_end, next_payment_amount, sub_status,
+    SELECT id, name, status, current_period_end, next_payment_amount, sub_status,
            grace_days, is_lifetime_access, total_orders
     FROM admin_ops_shops
     WHERE is_demo = FALSE
   `;
 
   let alertsCreated = 0;
+  let autoSuspended = 0;
+  const todayIso = new Date().toISOString().slice(0, 10);
+
   for (const s of shops) {
     if (s.is_lifetime_access) continue;
     const derived = deriveSubStatus({
@@ -318,8 +421,22 @@ export async function checkExpiringSubscriptionsAndNudges(): Promise<{
     });
     const days = computeDaysRemaining(s.current_period_end ? String(s.current_period_end) : null, false) ?? 0;
 
-    if (derived !== s.sub_status && s.sub_status !== "paused") {
+    if (derived !== s.sub_status && s.sub_status !== "paused" && s.sub_status !== "cancelled") {
       await sql`UPDATE admin_ops_shops SET sub_status = ${derived}, updated_at = NOW() WHERE id = ${String(s.id)}`;
+    }
+
+    if (derived === "expired" && s.status !== "suspended" && s.status !== "rejected") {
+      const res = await suspendShopForUnpaidSubscription({
+        shopId: String(s.id),
+        reason: `Your free trial / subscription ended on ${s.current_period_end ? new Date(String(s.current_period_end)).toLocaleDateString("en-IN") : "today"} and passed the grace period without payment. Pay Premium to reactivate your shop immediately.`,
+        actorEmail: "system:auto-suspend",
+        eventKey: `autosusp_${String(s.id)}_${todayIso}`,
+      });
+      if (res.suspended) {
+        autoSuspended += 1;
+        alertsCreated += 1;
+      }
+      continue;
     }
 
     if (derived === "expired" || derived === "grace_period" || derived === "expiring_soon") {
@@ -332,11 +449,11 @@ export async function checkExpiringSubscriptionsAndNudges(): Promise<{
       if (existing.length === 0) {
         const title =
           derived === "expired"
-            ? "Subscription Expired — Renew Now"
+            ? "Trial / Plan Over — Pay Premium to Continue"
             : derived === "grace_period"
-            ? "Grace Period Ending Soon!"
-            : `Plan Expiring in ${Math.max(0, days)} day(s)`;
-        const body = `Next payment: ₹${Number(s.next_payment_amount || 499)}. Open Partner Portal to renew or claim active offers.`;
+            ? "Grace Period Ending! Pay Now to Avoid Shop Suspension"
+            : `Plan Expiring in ${Math.max(0, days)} day(s) — Pay Premium to Continue`;
+        const body = `Next payment: ₹${Number(s.next_payment_amount || 499)}. Open Partner Portal to renew, choose a Premium discount plan & avoid shop suspension.`;
         await pushAppNotification({
           recipientRole: "shop_owner",
           shopId: String(s.id),
@@ -345,12 +462,12 @@ export async function checkExpiringSubscriptionsAndNudges(): Promise<{
           type: "subscription",
           priority: "urgent",
           actionUrl: "/partner",
-          eventKey: `sub_${String(s.id)}_${derived}_${new Date().toISOString().slice(0, 10)}`,
+          eventKey: `sub_${String(s.id)}_${derived}_${todayIso}`,
         });
         alertsCreated += 1;
       }
     }
   }
 
-  return { checked: shops.length, alertsCreated };
+  return { checked: shops.length, alertsCreated, autoSuspended };
 }

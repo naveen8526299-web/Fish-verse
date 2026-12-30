@@ -5,6 +5,7 @@ import {
   deriveSubStatus,
   ensurePartnerOpsSchema,
   pushAppNotification,
+  suspendShopForUnpaidSubscription,
 } from "@/lib/partner-ops-db";
 import { getAdminSql } from "@/lib/admin-db";
 import { requireAdmin, writeAuditLog } from "@/lib/admin-auth";
@@ -127,6 +128,10 @@ export async function POST(request: Request) {
     action?:
       | "extend_sub"
       | "set_exact_days"
+      | "set_end_date"
+      | "cancel_sub"
+      | "send_trial_over_alert"
+      | "suspend_unpaid"
       | "set_lifetime"
       | "update_sub"
       | "record_offline_payment"
@@ -138,6 +143,9 @@ export async function POST(request: Request) {
       | "reply_review";
     shopId?: string;
     days?: number;
+    endDate?: string;
+    reason?: string;
+    suspendImmediately?: boolean;
     planType?: string;
     subStatus?: string;
     nextPaymentAmount?: number;
@@ -234,6 +242,218 @@ export async function POST(request: Request) {
       userAgent: auth.userAgent,
     });
     return NextResponse.json({ ok: true, nextEnd, nextStatus, days });
+  }
+
+  if (body.action === "set_end_date") {
+    const rawDate = String(body.endDate || "").trim();
+    const parsed = new Date(rawDate.length === 10 ? `${rawDate}T23:59:59+05:30` : rawDate);
+    if (!Number.isFinite(parsed.getTime())) {
+      return NextResponse.json({ error: "Enter a valid subscription end date." }, { status: 400 });
+    }
+    const nextEnd = parsed.toISOString();
+    const daysLeft = Math.ceil((parsed.getTime() - Date.now()) / 86_400_000);
+    const nextStatus =
+      daysLeft < 0 ? "expired" : daysLeft <= 3 ? "expiring_soon" : body.subStatus === "trial" ? "trial" : "active";
+    await sql`
+      UPDATE admin_ops_shops
+      SET current_period_end = ${nextEnd}::timestamptz,
+          sub_status = ${nextStatus},
+          plan_type = COALESCE(${body.planType || null}, plan_type),
+          next_payment_amount = COALESCE(${body.nextPaymentAmount ?? null}, next_payment_amount),
+          grace_days = COALESCE(${body.graceDays ?? null}, grace_days),
+          is_lifetime_access = FALSE,
+          updated_at = NOW()
+      WHERE id = ${shopId}
+    `;
+    await sql`
+      UPDATE admin_subscriptions
+      SET renewal_date = ${nextEnd}::timestamptz, updated_at = NOW()
+      WHERE shop_id = ${shopId}
+    `.catch(() => {});
+    await pushAppNotification({
+      recipientRole: "shop_owner",
+      shopId,
+      title: `Subscription End Date Updated`,
+      body: `Your plan validity date is now ${parsed.toLocaleDateString("en-IN")} (${Math.max(0, daysLeft)} day(s) left).`,
+      type: "subscription",
+      priority: daysLeft <= 3 ? "urgent" : "normal",
+      actionUrl: "/partner",
+    });
+    await writeAuditLog({
+      actorUserId: auth.user.id,
+      actorEmail: auth.user.email,
+      actorRole: auth.user.role,
+      action: "sub_set_end_date",
+      resource: "shops",
+      entityId: shopId,
+      newValue: { endDate: nextEnd, daysLeft, nextStatus, planType: body.planType, nextPaymentAmount: body.nextPaymentAmount },
+      ipAddress: auth.ip,
+      userAgent: auth.userAgent,
+    });
+    return NextResponse.json({ ok: true, nextEnd, daysLeft, nextStatus });
+  }
+
+  if (body.action === "cancel_sub") {
+    const reason = String(body.reason || "").trim() || "Cancelled by Super Admin";
+    await sql`
+      UPDATE admin_ops_shops
+      SET sub_status = 'cancelled',
+          subscription_status = 'cancelled',
+          is_lifetime_access = FALSE,
+          updated_at = NOW()
+      WHERE id = ${shopId}
+    `;
+    await sql`
+      UPDATE admin_subscriptions
+      SET status = 'cancelled',
+          notes = COALESCE(${reason}, notes),
+          updated_at = NOW()
+      WHERE shop_id = ${shopId}
+    `.catch(() => {});
+    if (body.suspendImmediately) {
+      await suspendShopForUnpaidSubscription({
+        shopId,
+        reason: `Subscription cancelled: ${reason}. Pay Premium to reactivate your shop.`,
+        actorEmail: auth.user.email,
+      });
+    } else {
+      await pushAppNotification({
+        recipientRole: "shop_owner",
+        shopId,
+        title: "Subscription Cancelled",
+        body: `Your subscription was cancelled (${reason}). Choose a Premium plan to continue taking orders.`,
+        type: "subscription",
+        priority: "urgent",
+        actionUrl: "/partner",
+      });
+    }
+    await writeAuditLog({
+      actorUserId: auth.user.id,
+      actorEmail: auth.user.email,
+      actorRole: auth.user.role,
+      action: "sub_cancel",
+      resource: "shops",
+      entityId: shopId,
+      reason,
+      newValue: { status: "cancelled", suspendImmediately: Boolean(body.suspendImmediately) },
+      ipAddress: auth.ip,
+      userAgent: auth.userAgent,
+    });
+    return NextResponse.json({ ok: true });
+  }
+
+  if (body.action === "send_trial_over_alert") {
+    const [shopRows, premRows] = await Promise.all([
+      sql`SELECT id, name, next_payment_amount, current_period_end FROM admin_ops_shops WHERE id = ${shopId} LIMIT 1`,
+      sql`SELECT * FROM admin_plans WHERE active = TRUE ORDER BY is_premium DESC, price_inr DESC LIMIT 1`,
+    ]);
+    const sr = shopRows[0];
+    const prem = premRows[0];
+    const origAmt = prem ? Number(prem.original_price_inr || prem.price_inr || 999) : Number(sr?.next_payment_amount || 999);
+    const offerAmt =
+      body.amount !== undefined && body.amount !== null
+        ? Math.max(0, Number(body.amount))
+        : prem
+        ? Number(prem.price_inr || origAmt)
+        : Number(sr?.next_payment_amount || 499);
+    const planName = prem ? String(prem.name) : "Premium Plan";
+    const durDays = prem ? Number(prem.duration_days || 30) : 30;
+    const discPct = origAmt > offerAmt ? Math.round(((origAmt - offerAmt) / origAmt) * 100) : 0;
+    const feats = prem && Array.isArray(prem.features) ? prem.features : [];
+    const offerId = `pofr_trial_${crypto.randomUUID()}`;
+    const msg =
+      String(body.comment || "").trim() ||
+      `Your free trial is over! Pay for ${planName} today to keep your shop live, keep accepting customer orders, and avoid automatic suspension.`;
+
+    await sql`
+      INSERT INTO partner_offers (
+        id, title, message, badge_text, original_price, offer_price, discount_percent,
+        discount_label, cta_label, cta_url, banner_theme, target_scope, target_shop_ids,
+        valid_from, valid_until, is_active, is_dismissible, reminder_type,
+        plan_id, plan_name, plan_duration_days, plan_features, days_remaining_override
+      ) VALUES (
+        ${offerId},
+        'Trial Over — Pay Premium to Continue',
+        ${msg},
+        'TRIAL ENDED • ACTION REQUIRED',
+        ${origAmt}, ${offerAmt}, ${discPct},
+        ${discPct > 0 ? `${discPct}% OFF • Save ₹${Math.round(origAmt - offerAmt)}` : null},
+        'Pay Premium & Continue',
+        '/partner',
+        'gold',
+        'selected_shops',
+        ${JSON.stringify([shopId])}::jsonb,
+        NOW(),
+        NOW() + INTERVAL '7 days',
+        TRUE,
+        FALSE,
+        'last_reminder',
+        ${prem?.id ? String(prem.id) : null},
+        ${planName},
+        ${durDays},
+        ${JSON.stringify(feats)}::jsonb,
+        0
+      )
+    `;
+
+    await pushAppNotification({
+      recipientRole: "shop_owner",
+      shopId,
+      title: "🚨 Trial Over — Pay Premium to Continue!",
+      body: `${msg} Special offer: ₹${offerAmt} (${durDays} days). Unpaid shops will be suspended automatically.`,
+      type: "subscription",
+      priority: "urgent",
+      actionUrl: "/partner",
+    });
+
+    await sql`
+      INSERT INTO admin_messages (
+        id, sender_id, sender_email, target_scope, target_shop_ids, title, body,
+        category, priority, cta_url, sent_count
+      ) VALUES (
+        ${`msg_${crypto.randomUUID()}`}, ${auth.user.id}, ${auth.user.email},
+        'selected_shops', ${JSON.stringify([shopId])}::jsonb,
+        'Trial Over — Pay Premium to Continue',
+        ${`${msg}\n\nPlan: ${planName} (${durDays}d) — ₹${offerAmt}`},
+        'subscription', 'urgent', '/partner', 1
+      )
+    `;
+
+    await writeAuditLog({
+      actorUserId: auth.user.id,
+      actorEmail: auth.user.email,
+      actorRole: auth.user.role,
+      action: "sub_trial_over_alert",
+      resource: "shops",
+      entityId: shopId,
+      newValue: { planName, offerAmt, durDays },
+      ipAddress: auth.ip,
+      userAgent: auth.userAgent,
+    });
+    return NextResponse.json({ ok: true, offerId, planName, offerAmt });
+  }
+
+  if (body.action === "suspend_unpaid") {
+    const reason =
+      String(body.reason || "").trim() ||
+      "Unpaid after free trial / subscription expiry. Pay Premium to reactivate your shop.";
+    await suspendShopForUnpaidSubscription({
+      shopId,
+      reason,
+      actorEmail: auth.user.email,
+    });
+    await writeAuditLog({
+      actorUserId: auth.user.id,
+      actorEmail: auth.user.email,
+      actorRole: auth.user.role,
+      action: "shop_suspend_unpaid",
+      resource: "shops",
+      entityId: shopId,
+      reason,
+      ipAddress: auth.ip,
+      userAgent: auth.userAgent,
+    });
+    return NextResponse.json({ ok: true });
   }
 
   if (body.action === "set_lifetime") {
