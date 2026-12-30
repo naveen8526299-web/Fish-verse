@@ -152,7 +152,15 @@ export async function issueOtpChallenge(params: {
   if (params.channel === "email") {
     const resendKey = process.env.RESEND_API_KEY?.trim();
     if (resendKey) {
-      const from = process.env.RESEND_FROM_EMAIL?.trim() || "Fisso <onboarding@resend.dev>";
+      const from = process.env.RESEND_FROM_EMAIL?.trim() || "FissoFish <onboarding@resend.dev>";
+      const purposeLabel =
+        params.purpose === "password_reset"
+          ? "reset your password"
+          : params.purpose === "owner_signup"
+          ? "register your FissoFish Partner shop"
+          : params.purpose === "owner_login"
+          ? "sign in to FissoFish Partner"
+          : "sign in to FissoFish";
       try {
         const res = await fetch("https://api.resend.com/emails", {
           method: "POST",
@@ -160,21 +168,29 @@ export async function issueOtpChallenge(params: {
             Authorization: `Bearer ${resendKey}`,
             "Content-Type": "application/json",
           },
-          signal: AbortSignal.timeout(8000),
+          signal: AbortSignal.timeout(10000),
           body: JSON.stringify({
             from,
             to: [params.destination],
-            subject: `${code} is your Fisso verification code`,
+            reply_to: "vabnex.innovation@gmail.com",
+            subject: `${code} is your FissoFish verification code`,
+            text: `Your FissoFish 6-digit verification code to ${purposeLabel} is: ${code}\n\nValid for 10 minutes. Never share this code with anyone.\nIf you did not request this code, ignore this email.\n\n— FissoFish (https://fissofish.in)`,
             html: `
               <div style="font-family:Arial,sans-serif;max-width:520px;margin:0 auto;padding:24px;border:1px solid #e2e8f0;border-radius:16px;background:#ffffff;">
-                <h2 style="color:#031628;margin:0 0 12px;">Fisso Verification Code</h2>
-                <p style="color:#334155;font-size:15px;line-height:1.5;">
-                  Use this 6-digit code to verify your account and sign in:
+                <h2 style="color:#102B2E;margin:0 0 10px;">FissoFish Verification Code</h2>
+                <p style="color:#334155;font-size:15px;line-height:1.5;margin:0 0 16px;">
+                  Use this 6-digit code to ${purposeLabel}:
                 </p>
-                <div style="margin:20px 0;padding:16px;background:#F8FAFC;border-radius:12px;text-align:center;font-size:32px;font-weight:800;letter-spacing:8px;color:#0EA5E9;font-family:monospace;">
+                <div style="margin:20px 0;padding:18px;background:#F8F7F2;border:1px solid #DCE3DD;border-radius:12px;text-align:center;font-size:34px;font-weight:800;letter-spacing:8px;color:#205651;font-family:monospace;">
                   ${code}
                 </div>
-                <p style="color:#64748b;font-size:13px;">Valid for 10 minutes. Never share this code with anyone.</p>
+                <p style="color:#64748b;font-size:13px;line-height:1.5;margin:0;">
+                  Valid for 10 minutes. Never share this code with anyone.<br/>
+                  If you did not request this, you can safely ignore this email.
+                </p>
+                <p style="color:#94a3b8;font-size:11px;margin:18px 0 0;border-top:1px solid #f1f5f9;padding-top:12px;">
+                  FissoFish • Fresh Seafood &amp; Local Shops • https://fissofish.in
+                </p>
               </div>
             `,
           }),
@@ -189,22 +205,38 @@ export async function issueOtpChallenge(params: {
           };
         }
         const errBody = await res.text();
-        if (res.status === 403 && /testing emails to your own email/i.test(errBody)) {
+        console.error("[otp-resend] upstream error", res.status, /domain|verify|testing|own email/i.test(errBody) ? "domain_verification" : "other");
+        if (res.status === 403 && /testing emails|own email|verify a domain|not verified/i.test(errBody)) {
           return {
             ok: false,
             status: 403,
             error:
-              "Resend Onboarding Mode only sends to your own Resend account email until you verify a domain at resend.com/domains. Enter your own Resend email to test live inbox delivery, or use SMS/Password meanwhile.",
+              "Email OTP can only reach the admin test inbox until fissofish.in is verified in Resend (resend.com/domains). Please use Create Account / Password sign-in right now.",
           };
         }
-        console.error("[otp-resend] upstream error", res.status);
+        if (res.status === 422) {
+          return {
+            ok: false,
+            status: 422,
+            error:
+              "Sender email address is not verified in Resend yet. Please use Create Account / Password sign-in meanwhile.",
+          };
+        }
+        if (res.status === 401) {
+          return {
+            ok: false,
+            status: 502,
+            error:
+              "Email service key needs to be updated by the admin. Please use Password sign-in meanwhile.",
+          };
+        }
         return {
           ok: false,
           status: 502,
-          error: "Email OTP delivery failed. Please try again shortly.",
+          error: "Email OTP delivery failed. Please check your email or use Password sign-in.",
         };
       } catch {
-        return { ok: false, status: 502, error: "Could not reach Resend email service." };
+        return { ok: false, status: 502, error: "Could not reach email service. Please retry or use Password sign-in." };
       }
     }
 

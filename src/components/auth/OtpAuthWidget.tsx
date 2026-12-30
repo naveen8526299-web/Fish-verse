@@ -82,6 +82,11 @@ export function OtpAuthWidget({
   const [password, setPassword] = useState("");
 
   const [step, setStep] = useState<"enter" | "verify">("enter");
+  const [providers, setProviders] = useState<{
+    emailConfigured: boolean;
+    smsConfigured: boolean;
+    whatsappConfigured: boolean;
+  } | null>(null);
   const [otpCode, setOtpCode] = useState("");
   const [cooldown, setCooldown] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -99,6 +104,35 @@ export function OtpAuthWidget({
     const t = setTimeout(() => setCooldown((c) => Math.max(0, c - 1)), 1000);
     return () => clearTimeout(t);
   }, [cooldown]);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/auth/otp", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!active || !d?.providers) return;
+        const p = d.providers as {
+          emailConfigured?: boolean;
+          smsConfigured?: boolean;
+          whatsappConfigured?: boolean;
+        };
+        const status = {
+          emailConfigured: Boolean(p.emailConfigured),
+          smsConfigured: Boolean(p.smsConfigured),
+          whatsappConfigured: Boolean(p.whatsappConfigured),
+        };
+        setProviders(status);
+        setChannel((prev) => {
+          if (prev === "sms" && !status.smsConfigured && status.emailConfigured) return "email";
+          if (prev === "whatsapp" && !status.whatsappConfigured && status.emailConfigured) return "email";
+          return prev;
+        });
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const sendOtp = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -225,24 +259,46 @@ export function OtpAuthWidget({
       >
         {(
           [
-            { id: "email", label: isTa ? "மின்னஞ்சல்" : "Email", icon: Mail },
-            { id: "sms", label: "SMS", icon: Phone },
-            { id: "whatsapp", label: isTa ? "வாட்ஸ்அப்" : "WhatsApp", icon: MessageSquare },
+            {
+              id: "email",
+              label: isTa ? "மின்னஞ்சல்" : "Email",
+              icon: Mail,
+              live: providers ? providers.emailConfigured : true,
+            },
+            {
+              id: "sms",
+              label: "SMS",
+              icon: Phone,
+              live: providers ? providers.smsConfigured : true,
+            },
+            {
+              id: "whatsapp",
+              label: isTa ? "வாட்ஸ்அப்" : "WhatsApp",
+              icon: MessageSquare,
+              live: providers ? providers.whatsappConfigured : true,
+            },
           ] as const
         ).map((ch) => {
           const Icon = ch.icon;
           const active = channel === ch.id;
+          const disabled = providers !== null && !ch.live;
           return (
             <button
               key={ch.id}
               type="button"
+              disabled={disabled}
+              title={disabled ? `${ch.label} OTP gateway not configured yet — use Email OTP or Password` : undefined}
               onClick={() => {
                 setChannel(ch.id);
                 setStep("enter");
                 setErrorMsg(null);
                 setSentInfo(null);
               }}
-              className={`flex min-h-[44px] items-center justify-center gap-1 rounded-xl px-1.5 sm:px-2 py-2 text-xs sm:text-sm font-extrabold cursor-pointer transition whitespace-nowrap ${
+              className={`flex min-h-[44px] items-center justify-center gap-1 rounded-xl px-1.5 sm:px-2 py-2 text-xs sm:text-sm font-extrabold transition whitespace-nowrap ${
+                disabled
+                  ? "opacity-45 cursor-not-allowed"
+                  : "cursor-pointer"
+              } ${
                 active
                   ? isDark
                     ? "bg-[#29D9F2] text-[#061526]"
@@ -253,7 +309,7 @@ export function OtpAuthWidget({
               }`}
             >
               <Icon className="h-3.5 w-3.5 shrink-0" />
-              <span>{ch.label}</span>
+              <span>{disabled ? `${ch.label} (Soon)` : ch.label}</span>
             </button>
           );
         })}
@@ -298,12 +354,13 @@ export function OtpAuthWidget({
                   />
                 </div>
                 <div className="sm:col-span-2">
-                  <label className={labelCls}>Password (optional with OTP)</label>
+                  <label className={labelCls}>Password (optional, min 8 chars with letters &amp; numbers)</label>
                   <input
                     type="password"
+                    minLength={8}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Min 6 characters"
+                    placeholder="e.g. Shop2026 (optional with OTP)"
                     className={inputCls}
                   />
                 </div>

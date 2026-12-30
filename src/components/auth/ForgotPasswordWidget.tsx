@@ -1,7 +1,7 @@
 "use client";
 
-import { FormEvent, useState } from "react";
-import { KeyRound, Mail, MessageSquare, Phone, CheckCircle2, ArrowLeft } from "lucide-react";
+import { FormEvent, useEffect, useState } from "react";
+import { KeyRound, Mail, MessageSquare, Phone, CheckCircle2, ArrowLeft, Eye, EyeOff, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 
 type ResetChannel = "email" | "sms" | "whatsapp";
@@ -23,7 +23,43 @@ export function ForgotPasswordWidget({
   const [code, setCode] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPw, setShowPw] = useState(false);
+  const [cooldown, setCooldown] = useState(0);
+  const [providers, setProviders] = useState<{
+    emailConfigured: boolean;
+    smsConfigured: boolean;
+    whatsappConfigured: boolean;
+  } | null>(null);
   const [previewCode, setPreviewCode] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const t = setTimeout(() => setCooldown((c) => Math.max(0, c - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [cooldown]);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/auth/otp", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!active || !d?.providers) return;
+        const p = d.providers as {
+          emailConfigured?: boolean;
+          smsConfigured?: boolean;
+          whatsappConfigured?: boolean;
+        };
+        setProviders({
+          emailConfigured: Boolean(p.emailConfigured),
+          smsConfigured: Boolean(p.smsConfigured),
+          whatsappConfigured: Boolean(p.whatsappConfigured),
+        });
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
   const [maskedDest, setMaskedDest] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -33,8 +69,8 @@ export function ForgotPasswordWidget({
     ? "w-full min-h-[46px] rounded-xl bg-[#0A2238] px-3.5 py-2.5 text-base sm:text-sm text-white ring-1 ring-white/15 focus:outline-none focus:ring-2 focus:ring-[#29D9F2]"
     : "w-full min-h-[46px] rounded-xl bg-slate-50 px-3.5 py-2.5 text-base sm:text-sm text-[#0F2942] ring-1 ring-slate-200 focus:outline-none focus:ring-2 focus:ring-[#0F2942]";
 
-  const handleRequestOtp = async (e: FormEvent) => {
-    e.preventDefault();
+  const handleRequestOtp = async (e?: FormEvent) => {
+    if (e) e.preventDefault();
     setError(null);
     setBusy(true);
     try {
@@ -60,6 +96,7 @@ export function ForgotPasswordWidget({
       setMaskedDest(data.destinationMasked || destination);
       setPreviewCode(data.devPreviewCode || null);
       setStep("verify");
+      setCooldown(25);
       toast.success(
         data.deliveryMode === "live"
           ? `Reset OTP sent to ${data.destinationMasked}!`
@@ -75,8 +112,8 @@ export function ForgotPasswordWidget({
   const handleConfirmReset = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
-    if (newPassword.length < 6) {
-      setError("New password must be at least 6 characters.");
+    if (newPassword.length < 8 || !/[A-Za-z]/.test(newPassword) || !/\d/.test(newPassword)) {
+      setError("New password must be at least 8 characters and include both letters and numbers.");
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -163,23 +200,28 @@ export function ForgotPasswordWidget({
           <div className={`grid grid-cols-3 gap-1.5 rounded-xl p-1 ${isDark ? "bg-white/5 ring-1 ring-white/10" : "bg-slate-100"}`}>
             {(
               [
-                { id: "email", label: "Email", icon: Mail },
-                { id: "sms", label: "SMS", icon: Phone },
-                { id: "whatsapp", label: "WhatsApp", icon: MessageSquare },
+                { id: "email", label: "Email", icon: Mail, live: providers ? providers.emailConfigured : true },
+                { id: "sms", label: "SMS", icon: Phone, live: providers ? providers.smsConfigured : true },
+                { id: "whatsapp", label: "WhatsApp", icon: MessageSquare, live: providers ? providers.whatsappConfigured : true },
               ] as const
             ).map((c) => {
               const Icon = c.icon;
               const active = channel === c.id;
+              const disabled = providers !== null && !c.live;
               return (
                 <button
                   key={c.id}
                   type="button"
+                  disabled={disabled}
+                  title={disabled ? `${c.label} OTP gateway not configured yet — use Email` : undefined}
                   onClick={() => {
                     setChannel(c.id);
                     setDestination("");
                     setError(null);
                   }}
-                  className={`flex min-h-[44px] items-center justify-center gap-1 rounded-lg text-xs font-bold cursor-pointer ${
+                  className={`flex min-h-[44px] items-center justify-center gap-1 rounded-lg text-xs font-bold ${
+                    disabled ? "opacity-45 cursor-not-allowed" : "cursor-pointer"
+                  } ${
                     active
                       ? isDark
                         ? "bg-[#29D9F2] text-[#061526]"
@@ -189,7 +231,7 @@ export function ForgotPasswordWidget({
                       : "text-slate-600"
                   }`}
                 >
-                  <Icon className="h-3.5 w-3.5" /> {c.label}
+                  <Icon className="h-3.5 w-3.5" /> {disabled ? `${c.label} (Soon)` : c.label}
                 </button>
               );
             })}
@@ -239,19 +281,29 @@ export function ForgotPasswordWidget({
             placeholder="6-digit OTP code"
             className={`${inputCls} font-mono tracking-[0.3em] text-center font-extrabold`}
           />
+          <div className="relative">
+            <input
+              required
+              type={showPw ? "text" : "password"}
+              minLength={8}
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              placeholder="New password (min 8 chars, letters + numbers)"
+              className={`${inputCls} pr-12`}
+            />
+            <button
+              type="button"
+              aria-label={showPw ? "Hide password" : "Show password"}
+              onClick={() => setShowPw((v) => !v)}
+              className="absolute right-1.5 top-1.5 min-h-[34px] min-w-[34px] rounded-lg flex items-center justify-center opacity-75 hover:opacity-100 cursor-pointer"
+            >
+              {showPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+            </button>
+          </div>
           <input
             required
-            type="password"
-            minLength={6}
-            value={newPassword}
-            onChange={(e) => setNewPassword(e.target.value)}
-            placeholder="New password (min 6 chars)"
-            className={inputCls}
-          />
-          <input
-            required
-            type="password"
-            minLength={6}
+            type={showPw ? "text" : "password"}
+            minLength={8}
             value={confirmPassword}
             onChange={(e) => setConfirmPassword(e.target.value)}
             placeholder="Confirm new password"
@@ -264,6 +316,28 @@ export function ForgotPasswordWidget({
           >
             {busy ? "Updating Password..." : "Verify OTP & Reset Password"}
           </button>
+          <div className="flex items-center justify-between text-xs pt-1">
+            <button
+              type="button"
+              onClick={() => {
+                setStep("request");
+                setCode("");
+                setError(null);
+              }}
+              className="font-bold underline cursor-pointer opacity-80 hover:opacity-100"
+            >
+              Change email / phone
+            </button>
+            <button
+              type="button"
+              disabled={cooldown > 0 || busy}
+              onClick={() => void handleRequestOtp()}
+              className="inline-flex items-center gap-1 font-bold disabled:opacity-50 cursor-pointer"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              {cooldown > 0 ? `Resend in ${cooldown}s` : "Resend OTP"}
+            </button>
+          </div>
         </form>
       )}
     </div>
