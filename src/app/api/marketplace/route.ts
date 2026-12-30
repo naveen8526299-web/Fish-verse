@@ -191,9 +191,21 @@ export async function GET(request: Request) {
       // Gracefully skip if Neon ops table isn't initialized yet
     }
   }
-  const pagedShops = rawPagedShops.map(({ lastStatusChangedBy: _by, ...s }) =>
-    expiredShopIds.has(s.id) ? { ...s, subscriptionExpired: true } : s
-  );
+  const reviewStatsByShop = new Map<string, { sum: number; count: number }>();
+  for (const r of state.reviews) {
+    if (r.isSample || !liveShopIds.has(r.shopId) || !r.rating || r.rating <= 0) continue;
+    const cur = reviewStatsByShop.get(r.shopId) || { sum: 0, count: 0 };
+    cur.sum += Number(r.rating);
+    cur.count += 1;
+    reviewStatsByShop.set(r.shopId, cur);
+  }
+  const pagedShops = rawPagedShops.map(({ lastStatusChangedBy: _by, ...s }) => {
+    const rs = reviewStatsByShop.get(s.id);
+    const genuineRating = rs && rs.count > 0 ? Math.round((rs.sum / rs.count) * 10) / 10 : 0;
+    const genuineCount = rs ? rs.count : 0;
+    const normalized = { ...s, rating: genuineRating, reviewCount: genuineCount };
+    return expiredShopIds.has(s.id) ? { ...normalized, subscriptionExpired: true } : normalized;
+  });
 
   const filterShopId = searchParams.get("shopId")?.trim();
   const liveProducts = state.products.filter((p) => liveShopIds.has(p.shopId));

@@ -14,7 +14,7 @@
   "redirects": [
     {
       "source": "/owner",
-      "destination": "/partner/",
+      "destination": "/partner",
       "permanent": true
     },
     {

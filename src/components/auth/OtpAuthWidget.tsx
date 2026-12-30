@@ -281,7 +281,10 @@ export function OtpAuthWidget({
         ).map((ch) => {
           const Icon = ch.icon;
           const active = channel === ch.id;
-          const disabled = providers !== null && !ch.live;
+          const disabled =
+            ch.id === "email"
+              ? providers !== null && !ch.live
+              : providers === null || !ch.live;
           return (
             <button
               key={ch.id}

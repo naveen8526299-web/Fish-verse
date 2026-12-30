@@ -259,7 +259,7 @@ export function CustomerAuthPanel({
                 type="button"
                 aria-label={showPw ? "Hide password" : "Show password"}
                 onClick={() => setShowPw((v) => !v)}
-                className="absolute right-1.5 top-1.5 min-h-[34px] min-w-[34px] rounded-lg flex items-center justify-center text-[#2E4649] hover:bg-[#E7EFE9] cursor-pointer"
+                className="absolute right-0.5 top-0.5 min-h-[44px] min-w-[44px] rounded-lg flex items-center justify-center text-[#2E4649] hover:bg-[#E7EFE9] cursor-pointer"
               >
                 {showPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>

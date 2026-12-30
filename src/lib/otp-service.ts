@@ -211,7 +211,7 @@ export async function issueOtpChallenge(params: {
             ok: false,
             status: 403,
             error:
-              "Email OTP can only reach the admin test inbox until fissofish.in is verified in Resend (resend.com/domains). Please use Create Account / Password sign-in right now.",
+              "Email OTP can only reach the admin test inbox until your sender domain is verified in Resend (resend.com/domains). Please use Create Account / Password sign-in right now.",
           };
         }
         if (res.status === 422) {

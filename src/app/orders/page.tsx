@@ -220,7 +220,7 @@ export default function CustomerOrdersPage() {
         )}
 
         {/* Orders List */}
-        {loading && orders.length === 0 ? (
+        {!customer?.signedIn ? null : loading && orders.length === 0 ? (
           <div className="rounded-3xl bg-white p-10 text-center text-sm text-[#2E4649] ring-1 ring-[#DCE3DD]">
             Loading your orders...
           </div>

@@ -1314,9 +1314,22 @@ export const readCachedFullPublicMarketplace = unstable_cache(
       // Gracefully skip if Neon ops table isn't initialized yet
     }
 
-    const publicShops = activeShops.map(({ lastStatusChangedBy: _by, ...s }) =>
-      expiredShopIds.has(s.id) ? { ...s, subscriptionExpired: true } : s
-    );
+    const publicReviewStats = new Map<string, { sum: number; count: number }>();
+    for (const r of state.reviews) {
+      if (r.isSample || !liveShopIds.has(r.shopId) || !r.rating || r.rating <= 0) continue;
+      const cur = publicReviewStats.get(r.shopId) || { sum: 0, count: 0 };
+      cur.sum += Number(r.rating);
+      cur.count += 1;
+      publicReviewStats.set(r.shopId, cur);
+    }
+
+    const publicShops = activeShops.map(({ lastStatusChangedBy: _by, ...s }) => {
+      const rs = publicReviewStats.get(s.id);
+      const genuineRating = rs && rs.count > 0 ? Math.round((rs.sum / rs.count) * 10) / 10 : 0;
+      const genuineCount = rs ? rs.count : 0;
+      const normalized = { ...s, rating: genuineRating, reviewCount: genuineCount };
+      return expiredShopIds.has(s.id) ? { ...normalized, subscriptionExpired: true } : normalized;
+    });
 
     return {
       updatedAt: state.updatedAt,

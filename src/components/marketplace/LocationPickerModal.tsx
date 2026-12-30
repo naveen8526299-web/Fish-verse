@@ -140,7 +140,9 @@ export function LocationPickerModal({
   const [houseNo, setHouseNo] = useState(location.houseNo || "");
   const [street, setStreet] = useState(location.street || "");
   const [landmark, setLandmark] = useState(location.landmark || "");
-  const [area, setArea] = useState(location.area || location.label || "");
+  const cleanInitialLabel =
+    location.label && location.label !== "Choose your location" ? location.label : "";
+  const [area, setArea] = useState(location.area || cleanInitialLabel);
   const [pincode, setPincode] = useState(location.pincode || "");
   const [instructions, setInstructions] = useState(location.instructions || "");
   const [addressLabel, setAddressLabel] = useState<"Home" | "Work" | "Other">(
@@ -318,10 +320,15 @@ export function LocationPickerModal({
     }
   };
 
+  const hasDraftPin =
+    Number.isFinite(draft.lat) &&
+    Number.isFinite(draft.lng) &&
+    !(draft.lat === 0 && draft.lng === 0);
   const primaryShop = shops[0];
-  const previewEta = primaryShop
-    ? calculateEtaAndFee(primaryShop, draft.lat, draft.lng)
-    : { distanceKm: 2.1, etaMins: 24, deliveryFee: 34, outOfZone: false, freeDeliveryApplied: false };
+  const previewEta =
+    hasDraftPin && primaryShop
+      ? calculateEtaAndFee(primaryShop, draft.lat, draft.lng)
+      : { distanceKm: 0, etaMins: 0, deliveryFee: 0, outOfZone: false, freeDeliveryApplied: false };
 
   const filteredPresets = PRESET_NEIGHBORHOODS.filter(
     (p) =>
@@ -454,12 +461,13 @@ export function LocationPickerModal({
             <div className="flex items-center justify-between text-xs text-slate-500">
               <span>Drag the orange pin or tap anywhere on the map</span>
               <span className="font-mono text-[#0F2942]">
-                {draft.lat.toFixed(5)}, {draft.lng.toFixed(5)}
+                {hasDraftPin ? `${draft.lat.toFixed(5)}, ${draft.lng.toFixed(5)}` : "No pin selected yet"}
               </span>
             </div>
             <InteractivePinMap
-              lat={draft.lat}
-              lng={draft.lng}
+              lat={hasDraftPin ? draft.lat : primaryShop?.lat ?? 11.0}
+              lng={hasDraftPin ? draft.lng : primaryShop?.lng ?? 76.98}
+              pinSet={hasDraftPin}
               pinLabel="Deliver Here"
               shops={shops}
               onChange={(newLat, newLng) => updateCoords(newLat, newLng)}
@@ -469,25 +477,33 @@ export function LocationPickerModal({
           {/* Live ETA + Radius Banner */}
           <div
             className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl p-4 ring-1 ${
-              previewEta.outOfZone
+              !hasDraftPin
+                ? "bg-slate-50 ring-slate-200"
+                : previewEta.outOfZone
                 ? "bg-rose-50 ring-rose-200"
                 : "bg-emerald-50 ring-emerald-200"
             }`}
           >
             <div className="flex items-center gap-3">
-              {previewEta.outOfZone ? (
+              {!hasDraftPin ? (
+                <MapPin className="h-5 w-5 text-[#205651] shrink-0" />
+              ) : previewEta.outOfZone ? (
                 <AlertTriangle className="h-5 w-5 text-rose-600 shrink-0" />
               ) : (
                 <Navigation className="h-5 w-5 text-[#16A34A] shrink-0" />
               )}
               <div>
                 <p className="text-sm font-bold text-[#0F2942]">
-                  {previewEta.outOfZone
+                  {!hasDraftPin
+                    ? "Choose a zone, tap GPS, or drop a map pin"
+                    : previewEta.outOfZone
                     ? `Outside ${primaryShop?.name ?? "Shop"} delivery zone (${previewEta.distanceKm} km)`
                     : `Detected ETA: ${previewEta.etaMins} mins • ${previewEta.distanceKm} km`}
                 </p>
                 <p className="text-xs text-slate-600">
-                  {primaryShop
+                  {!hasDraftPin
+                    ? "Exact shop distance, ETA, and delivery fee appear after selecting your location."
+                    : primaryShop
                     ? `Radius: ${primaryShop.maxDeliveryRadiusKm} km • Base ₹${primaryShop.deliveryBaseFee} + ₹${primaryShop.deliveryPerKmFee}/km • Free above ₹${primaryShop.freeDeliveryMinBill}`
                     : `Est. delivery ₹${previewEta.deliveryFee}`}
                 </p>

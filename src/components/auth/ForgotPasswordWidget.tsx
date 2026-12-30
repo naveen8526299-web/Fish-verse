@@ -207,7 +207,10 @@ export function ForgotPasswordWidget({
             ).map((c) => {
               const Icon = c.icon;
               const active = channel === c.id;
-              const disabled = providers !== null && !c.live;
+              const disabled =
+                c.id === "email"
+                  ? providers !== null && !c.live
+                  : providers === null || !c.live;
               return (
                 <button
                   key={c.id}
@@ -295,7 +298,7 @@ export function ForgotPasswordWidget({
               type="button"
               aria-label={showPw ? "Hide password" : "Show password"}
               onClick={() => setShowPw((v) => !v)}
-              className="absolute right-1.5 top-1.5 min-h-[34px] min-w-[34px] rounded-lg flex items-center justify-center opacity-75 hover:opacity-100 cursor-pointer"
+              className="absolute right-0.5 top-0.5 min-h-[44px] min-w-[44px] rounded-lg flex items-center justify-center opacity-75 hover:opacity-100 cursor-pointer"
             >
               {showPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
             </button>
