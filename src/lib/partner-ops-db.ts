@@ -26,10 +26,24 @@ export async function ensurePartnerOpsSchema(): Promise<void> {
           EXISTS (
             SELECT 1 FROM information_schema.columns
             WHERE table_schema = 'public' AND table_name = 'admin_ops_shops' AND column_name = 'last_price_update_at'
-          ) AS has_shop_cols
+          ) AS has_shop_cols,
+          EXISTS (
+            SELECT 1 FROM information_schema.columns
+            WHERE table_schema = 'public' AND table_name = 'partner_offers' AND column_name = 'reminder_type'
+          ) AS has_offer_cols,
+          EXISTS (
+            SELECT 1 FROM information_schema.columns
+            WHERE table_schema = 'public' AND table_name = 'admin_plans' AND column_name = 'discount_percent'
+          ) AS has_plan_discount
       `;
-      const r = probe[0] as { has_notifs?: boolean; has_event_key?: boolean; has_shop_cols?: boolean } | undefined;
-      if (r?.has_notifs && r?.has_event_key && r?.has_shop_cols) {
+      const r = probe[0] as {
+        has_notifs?: boolean;
+        has_event_key?: boolean;
+        has_shop_cols?: boolean;
+        has_offer_cols?: boolean;
+        has_plan_discount?: boolean;
+      } | undefined;
+      if (r?.has_notifs && r?.has_event_key && r?.has_shop_cols && r?.has_offer_cols && r?.has_plan_discount) {
         partnerOpsInitialized = true;
         return;
       }
@@ -99,6 +113,18 @@ export async function ensurePartnerOpsSchema(): Promise<void> {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `;
+  await sql`ALTER TABLE partner_offers ADD COLUMN IF NOT EXISTS reminder_type TEXT NOT NULL DEFAULT 'offer'`;
+  await sql`ALTER TABLE partner_offers ADD COLUMN IF NOT EXISTS plan_id TEXT`;
+  await sql`ALTER TABLE partner_offers ADD COLUMN IF NOT EXISTS plan_name TEXT`;
+  await sql`ALTER TABLE partner_offers ADD COLUMN IF NOT EXISTS plan_duration_days INT`;
+  await sql`ALTER TABLE partner_offers ADD COLUMN IF NOT EXISTS plan_features JSONB NOT NULL DEFAULT '[]'::jsonb`;
+  await sql`ALTER TABLE partner_offers ADD COLUMN IF NOT EXISTS discount_percent DOUBLE PRECISION`;
+  await sql`ALTER TABLE partner_offers ADD COLUMN IF NOT EXISTS days_remaining_override INT`;
+
+  await sql`ALTER TABLE admin_plans ADD COLUMN IF NOT EXISTS original_price_inr DOUBLE PRECISION`;
+  await sql`ALTER TABLE admin_plans ADD COLUMN IF NOT EXISTS discount_percent DOUBLE PRECISION NOT NULL DEFAULT 0`;
+  await sql`ALTER TABLE admin_plans ADD COLUMN IF NOT EXISTS duration_days INT NOT NULL DEFAULT 30`;
+  await sql`ALTER TABLE admin_plans ADD COLUMN IF NOT EXISTS is_premium BOOLEAN NOT NULL DEFAULT FALSE`;
 
   // 4. Direct & Broadcast Messages + Read Tracking
   await sql`

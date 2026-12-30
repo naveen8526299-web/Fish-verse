@@ -126,6 +126,7 @@ export async function POST(request: Request) {
   const body = (await request.json()) as {
     action?:
       | "extend_sub"
+      | "set_exact_days"
       | "set_lifetime"
       | "update_sub"
       | "record_offline_payment"
@@ -185,6 +186,54 @@ export async function POST(request: Request) {
       newValue: { days, nextEnd }, ipAddress: auth.ip, userAgent: auth.userAgent,
     });
     return NextResponse.json({ ok: true, nextEnd });
+  }
+
+  if (body.action === "set_exact_days") {
+    const days = Math.max(0, Math.round(Number(body.days ?? 0)));
+    const nextEnd = new Date(Date.now() + days * 86_400_000).toISOString();
+    const nextStatus =
+      days === 0
+        ? "expired"
+        : days <= 3
+        ? "expiring_soon"
+        : body.subStatus === "trial"
+        ? "trial"
+        : "active";
+    await sql`
+      UPDATE admin_ops_shops
+      SET current_period_end = ${nextEnd}::timestamptz,
+          sub_status = ${nextStatus},
+          plan_type = COALESCE(${body.planType || null}, plan_type),
+          next_payment_amount = COALESCE(${body.nextPaymentAmount ?? null}, next_payment_amount),
+          grace_days = COALESCE(${body.graceDays ?? null}, grace_days),
+          is_lifetime_access = FALSE,
+          updated_at = NOW()
+      WHERE id = ${shopId}
+    `;
+    await pushAppNotification({
+      recipientRole: "shop_owner",
+      shopId,
+      title: days === 0 ? "Subscription Expired — Please Renew" : `Subscription Updated (${days} Days Left)`,
+      body:
+        days === 0
+          ? "Your plan period has ended. Open Fisso Partner to renew and keep receiving orders."
+          : `Your plan now has ${days} day(s) remaining (valid until ${new Date(nextEnd).toLocaleDateString("en-IN")}).`,
+      type: "subscription",
+      priority: days <= 3 ? "urgent" : "normal",
+      actionUrl: "/partner",
+    });
+    await writeAuditLog({
+      actorUserId: auth.user.id,
+      actorEmail: auth.user.email,
+      actorRole: auth.user.role,
+      action: "sub_set_exact_days",
+      resource: "shops",
+      entityId: shopId,
+      newValue: { days, nextEnd, nextStatus, nextPaymentAmount: body.nextPaymentAmount, planType: body.planType },
+      ipAddress: auth.ip,
+      userAgent: auth.userAgent,
+    });
+    return NextResponse.json({ ok: true, nextEnd, nextStatus, days });
   }
 
   if (body.action === "set_lifetime") {

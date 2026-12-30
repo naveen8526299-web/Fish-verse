@@ -13,6 +13,10 @@ interface PlanRow {
   id: string;
   name: string;
   price_inr: number;
+  original_price_inr?: number | null;
+  discount_percent?: number;
+  duration_days?: number;
+  is_premium?: boolean;
   billing_cycle: "monthly" | "quarterly" | "yearly";
   trial_days: number;
   commission_pct: number;
@@ -53,6 +57,10 @@ export default function AdminFinancePage() {
     id: string;
     name: string;
     price: string;
+    originalPrice: string;
+    discountPercent: string;
+    durationDays: string;
+    isPremium: boolean;
     billingCycle: "monthly" | "quarterly" | "yearly";
     trialDays: string;
     commissionPct: string;
@@ -65,6 +73,10 @@ export default function AdminFinancePage() {
   const [newPlan, setNewPlan] = useState({
     name: "",
     price: "499",
+    originalPrice: "",
+    discountPercent: "0",
+    durationDays: "30",
+    isPremium: false,
     billingCycle: "monthly" as "monthly" | "quarterly" | "yearly",
     trialDays: "14",
     commissionPct: "8",
@@ -240,6 +252,10 @@ export default function AdminFinancePage() {
                           action: "create_plan",
                           name: newPlan.name,
                           priceInr: Number(newPlan.price),
+                          originalPriceInr: newPlan.originalPrice ? Number(newPlan.originalPrice) : null,
+                          discountPercent: Number(newPlan.discountPercent || 0),
+                          durationDays: Number(newPlan.durationDays || 30),
+                          isPremium: newPlan.isPremium,
                           billingCycle: newPlan.billingCycle,
                           trialDays: Number(newPlan.trialDays),
                           commissionPct: Number(newPlan.commissionPct),
@@ -269,10 +285,17 @@ export default function AdminFinancePage() {
                       <input type="number" min={0} max={50} step="0.5" value={newPlan.commissionPct} onChange={(e) => setNewPlan({ ...newPlan, commissionPct: e.target.value })} placeholder="Comm %" className="min-h-[42px] rounded-xl bg-[#061526] px-3 font-mono text-xs text-white ring-1 ring-white/15" />
                       <input type="number" min={0} value={newPlan.trialDays} onChange={(e) => setNewPlan({ ...newPlan, trialDays: e.target.value })} placeholder="Trial Days" className="min-h-[42px] rounded-xl bg-[#061526] px-3 font-mono text-xs text-white ring-1 ring-white/15" />
                     </div>
-                    <div className="grid gap-3 sm:grid-cols-3">
+                    <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-5">
+                      <input type="number" min={0} value={newPlan.originalPrice} onChange={(e) => setNewPlan({ ...newPlan, originalPrice: e.target.value })} placeholder="Original Price ₹ (optional)" className="min-h-[42px] rounded-xl bg-[#061526] px-3 font-mono text-xs text-white ring-1 ring-white/15" />
+                      <input type="number" min={0} max={99} value={newPlan.discountPercent} onChange={(e) => setNewPlan({ ...newPlan, discountPercent: e.target.value })} placeholder="Discount %" className="min-h-[42px] rounded-xl bg-[#061526] px-3 font-mono text-xs text-white ring-1 ring-white/15" />
+                      <input type="number" min={1} value={newPlan.durationDays} onChange={(e) => setNewPlan({ ...newPlan, durationDays: e.target.value })} placeholder="Validity Days (30/90/365)" className="min-h-[42px] rounded-xl bg-[#061526] px-3 font-mono text-xs text-white ring-1 ring-white/15" />
                       <input type="number" min={1} value={newPlan.maxProducts} onChange={(e) => setNewPlan({ ...newPlan, maxProducts: e.target.value })} placeholder="Max Products" className="min-h-[42px] rounded-xl bg-[#061526] px-3 font-mono text-xs text-white ring-1 ring-white/15" />
-                      <input value={newPlan.badgeLabel} onChange={(e) => setNewPlan({ ...newPlan, badgeLabel: e.target.value })} placeholder="Badge (e.g. Best Value)" className="min-h-[42px] rounded-xl bg-[#061526] px-3 text-xs text-white ring-1 ring-white/15 sm:col-span-2" />
+                      <label className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-amber-500/15 px-3 text-xs font-extrabold text-amber-200 ring-1 ring-amber-400/30 cursor-pointer">
+                        <input type="checkbox" checked={newPlan.isPremium} onChange={(e) => setNewPlan({ ...newPlan, isPremium: e.target.checked })} className="h-4 w-4 accent-amber-400" />
+                        Premium ★
+                      </label>
                     </div>
+                    <input value={newPlan.badgeLabel} onChange={(e) => setNewPlan({ ...newPlan, badgeLabel: e.target.value })} placeholder="Badge (e.g. Best Value, 50% OFF)" className="w-full min-h-[42px] rounded-xl bg-[#061526] px-3 text-xs text-white ring-1 ring-white/15" />
                     <textarea rows={3} value={newPlan.featuresText} onChange={(e) => setNewPlan({ ...newPlan, featuresText: e.target.value })} placeholder="One feature per line..." className="w-full rounded-xl bg-[#061526] p-3 text-xs text-white ring-1 ring-white/15" />
                     <button type="submit" className="min-h-[42px] rounded-xl bg-emerald-600 px-5 text-xs font-extrabold text-white cursor-pointer">
                       Save &amp; Activate Plan
@@ -324,10 +347,21 @@ export default function AdminFinancePage() {
                         </div>
 
                         <p className="font-mono text-2xl font-bold text-cyan-300">
+                          {p.original_price_inr && p.original_price_inr > p.price_inr && (
+                            <span className="mr-2 text-sm line-through text-slate-400">
+                              ₹{Number(p.original_price_inr).toLocaleString("en-IN")}
+                            </span>
+                          )}
                           ₹{Number(p.price_inr).toLocaleString("en-IN")}{" "}
-                          <span className="text-xs text-slate-400">/ {p.billing_cycle}</span>
+                          <span className="text-xs text-slate-400">/ {p.duration_days || 30}d ({p.billing_cycle})</span>
                         </p>
                         <div className="flex flex-wrap gap-2 text-[11px] font-bold text-slate-200">
+                          {p.is_premium && (
+                            <span className="rounded-lg bg-amber-400 px-2 py-1 text-[#031628] font-extrabold">★ PREMIUM</span>
+                          )}
+                          {Boolean(p.discount_percent && p.discount_percent > 0) && (
+                            <span className="rounded-lg bg-emerald-500/20 px-2 py-1 text-emerald-200">{p.discount_percent}% OFF</span>
+                          )}
                           <span className="rounded-lg bg-white/5 px-2 py-1">Comm: {p.commission_pct ?? 8}%</span>
                           <span className="rounded-lg bg-white/5 px-2 py-1">Trial: {p.trial_days}d</span>
                           <span className="rounded-lg bg-white/5 px-2 py-1">
@@ -354,6 +388,10 @@ export default function AdminFinancePage() {
                                 id: p.id,
                                 name: p.name,
                                 price: String(p.price_inr),
+                                originalPrice: p.original_price_inr ? String(p.original_price_inr) : "",
+                                discountPercent: String(p.discount_percent ?? 0),
+                                durationDays: String(p.duration_days ?? 30),
+                                isPremium: Boolean(p.is_premium),
                                 billingCycle: p.billing_cycle || "monthly",
                                 trialDays: String(p.trial_days),
                                 commissionPct: String(p.commission_pct ?? 8),
@@ -374,9 +412,16 @@ export default function AdminFinancePage() {
                             <input value={editingPlan.name} onChange={(e) => setEditingPlan({ ...editingPlan, name: e.target.value })} placeholder="Name" className="w-full min-h-[38px] rounded-lg bg-[#061526] px-2.5 text-xs text-white ring-1 ring-white/15" />
                             <div className="grid grid-cols-2 gap-2">
                               <input type="number" min={0} value={editingPlan.price} onChange={(e) => setEditingPlan({ ...editingPlan, price: e.target.value })} placeholder="Price ₹" className="min-h-[38px] rounded-lg bg-[#061526] px-2.5 font-mono text-xs text-white ring-1 ring-white/15" />
+                              <input type="number" min={0} value={editingPlan.originalPrice} onChange={(e) => setEditingPlan({ ...editingPlan, originalPrice: e.target.value })} placeholder="Orig ₹" className="min-h-[38px] rounded-lg bg-[#061526] px-2.5 font-mono text-xs text-white ring-1 ring-white/15" />
+                              <input type="number" min={0} max={99} value={editingPlan.discountPercent} onChange={(e) => setEditingPlan({ ...editingPlan, discountPercent: e.target.value })} placeholder="Disc %" className="min-h-[38px] rounded-lg bg-[#061526] px-2.5 font-mono text-xs text-white ring-1 ring-white/15" />
+                              <input type="number" min={1} value={editingPlan.durationDays} onChange={(e) => setEditingPlan({ ...editingPlan, durationDays: e.target.value })} placeholder="Days" className="min-h-[38px] rounded-lg bg-[#061526] px-2.5 font-mono text-xs text-white ring-1 ring-white/15" />
                               <input type="number" min={0} max={50} step="0.5" value={editingPlan.commissionPct} onChange={(e) => setEditingPlan({ ...editingPlan, commissionPct: e.target.value })} placeholder="Comm %" className="min-h-[38px] rounded-lg bg-[#061526] px-2.5 font-mono text-xs text-white ring-1 ring-white/15" />
                               <input type="number" min={0} value={editingPlan.trialDays} onChange={(e) => setEditingPlan({ ...editingPlan, trialDays: e.target.value })} placeholder="Trial days" className="min-h-[38px] rounded-lg bg-[#061526] px-2.5 font-mono text-xs text-white ring-1 ring-white/15" />
                               <input type="number" min={1} value={editingPlan.maxProducts} onChange={(e) => setEditingPlan({ ...editingPlan, maxProducts: e.target.value })} placeholder="Max items" className="min-h-[38px] rounded-lg bg-[#061526] px-2.5 font-mono text-xs text-white ring-1 ring-white/15" />
+                              <label className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500/15 px-2 text-xs font-bold text-amber-200 cursor-pointer">
+                                <input type="checkbox" checked={editingPlan.isPremium} onChange={(e) => setEditingPlan({ ...editingPlan, isPremium: e.target.checked })} className="h-3.5 w-3.5 accent-amber-400" />
+                                Premium
+                              </label>
                             </div>
                             <textarea rows={3} value={editingPlan.featuresText} onChange={(e) => setEditingPlan({ ...editingPlan, featuresText: e.target.value })} className="w-full rounded-lg bg-[#061526] p-2 text-xs text-white ring-1 ring-white/15" />
                             <div className="flex gap-2">
@@ -389,6 +434,10 @@ export default function AdminFinancePage() {
                                       planId: p.id,
                                       name: editingPlan.name,
                                       priceInr: Number(editingPlan.price),
+                                      originalPriceInr: editingPlan.originalPrice ? Number(editingPlan.originalPrice) : null,
+                                      discountPercent: Number(editingPlan.discountPercent || 0),
+                                      durationDays: Number(editingPlan.durationDays || 30),
+                                      isPremium: editingPlan.isPremium,
                                       billingCycle: editingPlan.billingCycle,
                                       trialDays: Number(editingPlan.trialDays),
                                       commissionPct: Number(editingPlan.commissionPct),

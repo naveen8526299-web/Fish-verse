@@ -7,8 +7,12 @@ import { DemoTag, ReasonConfirmModal, StatusPill } from "@/components/admin/Admi
 import { hasPerm } from "@/lib/admin-types";
 import { hasValidCoords } from "@/lib/marketplace-types";
 import { ShopLocationPicker, type ShopLocationValue } from "@/components/shared/ShopLocationPicker";
-import { ArrowLeft, FileText, CheckCircle2, MapPin } from "lucide-react";
+import { ArrowLeft, Crown, FileText, CheckCircle2, MapPin } from "lucide-react";
 import { toast } from "sonner";
+import {
+  SubscriptionReminderComposer,
+  type ComposerPlanOption,
+} from "@/components/admin/SubscriptionReminderComposer";
 
 interface ShopDetail {
   id: string;
@@ -27,6 +31,13 @@ interface ShopDetail {
   fssai_number: string;
   status: string;
   subscription_status: string;
+  plan_type?: string;
+  sub_status?: string;
+  current_period_end?: string | null;
+  next_payment_amount?: number;
+  grace_days?: number;
+  is_lifetime_access?: boolean;
+  notification_credits?: number;
   is_demo: boolean;
   kyc_docs: Array<{ type: string; label: string; url: string; verified?: boolean }>;
   notes: Array<{ at: string; by: string; text: string }>;
@@ -42,6 +53,12 @@ export default function AdminShopDetailPage({
   const [loading, setLoading] = useState(true);
   const [noteText, setNoteText] = useState("");
   const [savingLocation, setSavingLocation] = useState(false);
+  const [plans, setPlans] = useState<ComposerPlanOption[]>([]);
+  const [subDaysInput, setSubDaysInput] = useState("30");
+  const [subAmountInput, setSubAmountInput] = useState("499");
+  const [subPlanInput, setSubPlanInput] = useState("monthly");
+  const [subGraceInput, setSubGraceInput] = useState("2");
+  const [subBusy, setSubBusy] = useState(false);
   const [locationDraft, setLocationDraft] = useState<ShopLocationValue>({
     lat: null,
     lng: null,
@@ -63,12 +80,45 @@ export default function AdminShopDetailPage({
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch(`/api/admin/shops?id=${encodeURIComponent(id)}`, { cache: "no-store" });
+      const [res, opsRes, plansRes] = await Promise.all([
+        fetch(`/api/admin/shops?id=${encodeURIComponent(id)}`, { cache: "no-store" }),
+        fetch(`/api/admin/shop-ops?shopId=${encodeURIComponent(id)}`, { cache: "no-store" }),
+        fetch("/api/admin/partner-offers", { cache: "no-store" }),
+      ]);
+      if (plansRes.ok) {
+        const pd = await plansRes.json();
+        setPlans(pd.plans || []);
+      }
       if (res.ok) {
         const d = await res.json();
-        const s: ShopDetail | null = d.shop || null;
+        let s: ShopDetail | null = d.shop || null;
+        if (opsRes.ok) {
+          const od = await opsRes.json();
+          if (s && od.shop) {
+            s = {
+              ...s,
+              plan_type: od.shop.plan_type,
+              sub_status: od.shop.sub_status,
+              current_period_end: od.shop.current_period_end,
+              next_payment_amount: od.shop.next_payment_amount,
+              grace_days: od.shop.grace_days,
+              is_lifetime_access: od.shop.is_lifetime_access,
+              notification_credits: od.shop.notification_credits,
+            };
+          }
+        }
         setShop(s);
         if (s && locationHydratedId !== s.id) {
+          setSubPlanInput(s.plan_type || "monthly");
+          setSubAmountInput(String(s.next_payment_amount ?? 499));
+          setSubGraceInput(String(s.grace_days ?? 2));
+          if (s.current_period_end) {
+            const left = Math.max(
+              0,
+              Math.ceil((new Date(s.current_period_end).getTime() - Date.now()) / 86_400_000)
+            );
+            setSubDaysInput(String(left));
+          }
           const valid = hasValidCoords(s.lat, s.lng);
           setLocationDraft({
             lat: valid ? Number(s.lat) : null,
@@ -243,6 +293,139 @@ export default function AdminShopDetailPage({
                     </div>
                   )}
                 </div>
+
+                {/* Shop Subscription Control & Direct Reminder Composer */}
+                <div className="rounded-2xl bg-[#0A1929] p-5 ring-1 ring-amber-400/30 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-sm font-extrabold text-white flex items-center gap-2">
+                      <Crown className="h-4 w-4 text-amber-400" /> Subscription Validity &amp; Plan Control
+                    </h3>
+                    <div className="flex flex-wrap gap-2 text-xs">
+                      <span className="rounded-full bg-amber-500/20 px-2.5 py-0.5 font-bold uppercase text-amber-200">
+                        {shop.is_lifetime_access ? "LIFETIME" : (shop.sub_status || "trial").toUpperCase()}
+                      </span>
+                      <span className="rounded-full bg-white/10 px-2.5 py-0.5 font-mono text-cyan-200">
+                        Plan: {shop.plan_type || "free_trial"} • ₹{shop.next_payment_amount ?? 499}
+                      </span>
+                      <span className="rounded-full bg-white/10 px-2.5 py-0.5 font-mono text-emerald-200">
+                        Credits: {shop.notification_credits ?? 0}
+                      </span>
+                    </div>
+                  </div>
+                  {canUpdate && (
+                    <div className="space-y-3">
+                      <div className="flex flex-wrap gap-2">
+                        {[7, 30, 90, 365].map((d) => (
+                          <button
+                            key={d}
+                            type="button"
+                            disabled={subBusy}
+                            onClick={async () => {
+                              setSubBusy(true);
+                              try {
+                                const r = await fetch("/api/admin/shop-ops", {
+                                  method: "POST",
+                                  headers: { "Content-Type": "application/json" },
+                                  body: JSON.stringify({ action: "extend_sub", shopId: shop.id, days: d }),
+                                });
+                                if (r.ok) {
+                                  toast.success(`Extended +${d} days & notified shop owner!`);
+                                  await load();
+                                }
+                              } finally {
+                                setSubBusy(false);
+                              }
+                            }}
+                            className="min-h-[38px] rounded-xl bg-emerald-600/25 px-3 text-xs font-extrabold text-emerald-200 ring-1 ring-emerald-400/30 hover:bg-emerald-600/40 cursor-pointer"
+                          >
+                            +{d} Days
+                          </button>
+                        ))}
+                        <button
+                          type="button"
+                          disabled={subBusy}
+                          onClick={async () => {
+                            setSubBusy(true);
+                            try {
+                              const r = await fetch("/api/admin/shop-ops", {
+                                method: "POST",
+                                headers: { "Content-Type": "application/json" },
+                                body: JSON.stringify({ action: "set_lifetime", shopId: shop.id }),
+                              });
+                              if (r.ok) {
+                                toast.success("Lifetime Core Access enabled!");
+                                await load();
+                              }
+                            } finally {
+                              setSubBusy(false);
+                            }
+                          }}
+                          className="min-h-[38px] rounded-xl bg-amber-400 px-3 text-xs font-extrabold text-[#031628] cursor-pointer"
+                        >
+                          Set Lifetime
+                        </button>
+                      </div>
+                      <div className="grid gap-2.5 sm:grid-cols-5 items-end">
+                        <div>
+                          <label className="block text-[10px] font-bold text-slate-400 mb-1">Exact Days Left</label>
+                          <input type="number" min={0} value={subDaysInput} onChange={(e) => setSubDaysInput(e.target.value)} className="w-full min-h-[40px] rounded-xl bg-[#061526] px-3 font-mono text-xs text-white ring-1 ring-white/15" />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-bold text-slate-400 mb-1">Plan Name</label>
+                          <input value={subPlanInput} onChange={(e) => setSubPlanInput(e.target.value)} className="w-full min-h-[40px] rounded-xl bg-[#061526] px-3 text-xs text-white ring-1 ring-white/15" />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-bold text-slate-400 mb-1">Next Pay ₹</label>
+                          <input type="number" min={0} value={subAmountInput} onChange={(e) => setSubAmountInput(e.target.value)} className="w-full min-h-[40px] rounded-xl bg-[#061526] px-3 font-mono text-xs text-white ring-1 ring-white/15" />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-bold text-slate-400 mb-1">Grace Days</label>
+                          <input type="number" min={0} value={subGraceInput} onChange={(e) => setSubGraceInput(e.target.value)} className="w-full min-h-[40px] rounded-xl bg-[#061526] px-3 font-mono text-xs text-white ring-1 ring-white/15" />
+                        </div>
+                        <button
+                          type="button"
+                          disabled={subBusy}
+                          onClick={async () => {
+                            setSubBusy(true);
+                            try {
+                              const r = await fetch("/api/admin/shop-ops", {
+                                method: "POST",
+                                headers: { "Content-Type": "application/json" },
+                                body: JSON.stringify({
+                                  action: "set_exact_days",
+                                  shopId: shop.id,
+                                  days: Number(subDaysInput || 0),
+                                  planType: subPlanInput.trim() || undefined,
+                                  nextPaymentAmount: Number(subAmountInput || 0),
+                                  graceDays: Number(subGraceInput || 2),
+                                }),
+                              });
+                              if (r.ok) {
+                                toast.success("Exact days & subscription updated + owner alerted!");
+                                await load();
+                              }
+                            } finally {
+                              setSubBusy(false);
+                            }
+                          }}
+                          className="min-h-[40px] rounded-xl bg-cyan-500 px-4 text-xs font-extrabold text-[#061526] cursor-pointer"
+                        >
+                          Save &amp; Alert
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {canUpdate && (
+                  <SubscriptionReminderComposer
+                    shops={[]}
+                    plans={plans}
+                    lockedShopId={shop.id}
+                    lockedShopName={shop.name}
+                    onSent={load}
+                  />
+                )}
 
                 {/* Shop Location Editor */}
                 <div className="rounded-2xl bg-[#0A1929] p-5 ring-1 ring-white/10 space-y-4">

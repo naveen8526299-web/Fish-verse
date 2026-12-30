@@ -23,7 +23,7 @@ export async function GET() {
   const shopId = owner.shopId;
   const shopProductCount = (state.products || []).filter((p) => p.shopId === shopId).length;
 
-  const [shopRows, allOffers, allMessages, reads, payments, complaints, reviews, notifications] =
+  const [shopRows, allOffers, allMessages, reads, payments, complaints, reviews, notifications, availablePlans] =
     await Promise.all([
       sql`
         SELECT id, name, plan_type, sub_status, trial_started_at, trial_ends_at,
@@ -64,6 +64,14 @@ export async function GET() {
         WHERE recipient_role = 'shop_owner' AND shop_id = ${shopId}
         ORDER BY created_at DESC
         LIMIT 30
+      `,
+      sql`
+        SELECT id, name, price_inr, original_price_inr, discount_percent, duration_days,
+               is_premium, billing_cycle, trial_days, commission_pct, max_products,
+               badge_label, features
+        FROM admin_plans
+        WHERE active = TRUE
+        ORDER BY is_premium ASC, price_inr ASC
       `,
     ]);
 
@@ -128,6 +136,7 @@ export async function GET() {
       ...o,
       days_valid: computeDaysRemaining(o.valid_until ? String(o.valid_until) : null, false),
     })),
+    availablePlans,
     messages,
     unreadMessages: messages.filter((m) => !m.is_read).length,
     payments,

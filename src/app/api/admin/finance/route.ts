@@ -1,6 +1,12 @@
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
-import { ensureAdminSchema, getAdminSql } from "@/lib/admin-db";
+import {
+  computeDaysRemaining,
+  deriveSubStatus,
+  ensurePartnerOpsSchema,
+  pushAppNotification,
+} from "@/lib/partner-ops-db";
+import { getAdminSql } from "@/lib/admin-db";
 import { requireAdmin, writeAuditLog } from "@/lib/admin-auth";
 import { syncMarketplaceIntoAdminOps } from "@/lib/admin-sync";
 import { mutateMarketplace, readMarketplace } from "@/lib/marketplace";
@@ -10,7 +16,7 @@ import { getRazorpayServerSecrets, makePaymentEvent, razorpayApiRequest } from "
 export async function GET(request: Request) {
   const auth = await requireAdmin(request, "finance", "view");
   if (!auth.ok) return auth.response;
-  await ensureAdminSchema();
+  await ensurePartnerOpsSchema();
   await syncMarketplaceIntoAdminOps().catch(() => {});
   const sql = getAdminSql();
 
@@ -61,7 +67,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const auth = await requireAdmin(request, "finance", "update");
   if (!auth.ok) return auth.response;
-  await ensureAdminSchema();
+  await ensurePartnerOpsSchema();
   const sql = getAdminSql();
 
   const body = (await request.json()) as {
@@ -76,6 +82,9 @@ export async function POST(request: Request) {
     planId?: string;
     name?: string;
     priceInr?: number;
+    originalPriceInr?: number | null;
+    discountPercent?: number;
+    isPremium?: boolean;
     billingCycle?: "monthly" | "quarterly" | "yearly";
     trialDays?: number;
     commissionPct?: number;
@@ -105,10 +114,23 @@ export async function POST(request: Request) {
     }
     const id = `plan_${name.toLowerCase().replace(/[^a-z0-9]+/g, "_")}_${Date.now().toString(36)}`;
     const priceInr = Math.max(0, Number(body.priceInr || 0));
+    const originalPriceInr =
+      body.originalPriceInr !== undefined && body.originalPriceInr !== null && String(body.originalPriceInr) !== ""
+        ? Math.max(0, Number(body.originalPriceInr))
+        : null;
+    const discountPercent =
+      body.discountPercent !== undefined
+        ? Math.min(99, Math.max(0, Number(body.discountPercent)))
+        : originalPriceInr && originalPriceInr > priceInr
+        ? Math.round(((originalPriceInr - priceInr) / originalPriceInr) * 100)
+        : 0;
     const billingCycle =
       body.billingCycle === "yearly" || body.billingCycle === "quarterly"
         ? body.billingCycle
         : "monthly";
+    const defaultDurationDays = billingCycle === "yearly" ? 365 : billingCycle === "quarterly" ? 90 : 30;
+    const durationDays = Math.max(1, Math.round(Number(body.durationDays || defaultDurationDays)));
+    const isPremium = Boolean(body.isPremium);
     const trialDays = Math.max(0, Math.round(Number(body.trialDays || 0)));
     const commissionPct = Math.min(50, Math.max(0, Number(body.commissionPct ?? 8)));
     const maxProducts = Math.max(1, Math.round(Number(body.maxProducts || 50)));
@@ -118,10 +140,12 @@ export async function POST(request: Request) {
 
     await sql`
       INSERT INTO admin_plans (
-        id, name, price_inr, billing_cycle, trial_days, commission_pct,
+        id, name, price_inr, original_price_inr, discount_percent, duration_days, is_premium,
+        billing_cycle, trial_days, commission_pct,
         max_products, badge_label, features, active, updated_at
       ) VALUES (
-        ${id}, ${name}, ${priceInr}, ${billingCycle}, ${trialDays}, ${commissionPct},
+        ${id}, ${name}, ${priceInr}, ${originalPriceInr}, ${discountPercent}, ${durationDays}, ${isPremium},
+        ${billingCycle}, ${trialDays}, ${commissionPct},
         ${maxProducts}, ${body.badgeLabel?.trim() || null}, ${JSON.stringify(features)}::jsonb,
         ${body.active !== false}, NOW()
       )
@@ -154,6 +178,10 @@ export async function POST(request: Request) {
       UPDATE admin_plans
       SET name = COALESCE(${body.name?.trim() || null}, name),
           price_inr = ${body.priceInr !== undefined ? Math.max(0, Number(body.priceInr)) : Number(prev.price_inr)},
+          original_price_inr = ${body.originalPriceInr !== undefined ? (body.originalPriceInr === null ? null : Math.max(0, Number(body.originalPriceInr))) : prev.original_price_inr},
+          discount_percent = ${body.discountPercent !== undefined ? Math.min(99, Math.max(0, Number(body.discountPercent))) : Number(prev.discount_percent ?? 0)},
+          duration_days = ${body.durationDays !== undefined ? Math.max(1, Math.round(Number(body.durationDays))) : Number(prev.duration_days ?? 30)},
+          is_premium = ${body.isPremium !== undefined ? Boolean(body.isPremium) : Boolean(prev.is_premium)},
           billing_cycle = COALESCE(${body.billingCycle || null}, billing_cycle),
           trial_days = ${body.trialDays !== undefined ? Math.max(0, Math.round(Number(body.trialDays))) : Number(prev.trial_days)},
           commission_pct = ${body.commissionPct !== undefined ? Math.min(50, Math.max(0, Number(body.commissionPct))) : Number(prev.commission_pct ?? 8)},
@@ -238,11 +266,35 @@ export async function POST(request: Request) {
         updated_at = NOW()
     `;
 
+    const mappedOpsStatus =
+      subStatus === "trialing"
+        ? "trial"
+        : subStatus === "past_due"
+        ? "grace_period"
+        : subStatus === "cancelled"
+        ? "expired"
+        : "active";
     await sql`
       UPDATE admin_ops_shops
-      SET subscription_status = ${subStatus}, updated_at = NOW()
+      SET subscription_status = ${subStatus},
+          plan_type = ${String(plan.name)},
+          sub_status = ${mappedOpsStatus},
+          current_period_start = NOW(),
+          current_period_end = ${renewalDate}::timestamptz,
+          next_payment_amount = ${amountInr},
+          is_lifetime_access = FALSE,
+          updated_at = NOW()
       WHERE id = ${String(shop.id)}
     `;
+    await pushAppNotification({
+      recipientRole: "shop_owner",
+      shopId: String(shop.id),
+      title: `Plan Updated: ${String(plan.name)}`,
+      body: `Your shop subscription is now ${subStatus.toUpperCase()} for ${durationDays} days (₹${amountInr}).`,
+      type: "subscription",
+      priority: "urgent",
+      actionUrl: "/partner",
+    }).catch(() => {});
 
     await writeAuditLog({
       actorUserId: auth.user.id,
@@ -300,9 +352,20 @@ export async function POST(request: Request) {
       WHERE id = ${body.subscriptionId}
     `;
 
+    const mappedOpsStatus =
+      nextStatus === "trialing"
+        ? "trial"
+        : nextStatus === "past_due"
+        ? "grace_period"
+        : nextStatus === "cancelled"
+        ? "expired"
+        : "active";
     await sql`
       UPDATE admin_ops_shops
-      SET subscription_status = ${nextStatus}, updated_at = NOW()
+      SET subscription_status = ${nextStatus},
+          sub_status = ${mappedOpsStatus},
+          current_period_end = ${nextRenewal}::timestamptz,
+          updated_at = NOW()
       WHERE id = ${String(prev.shop_id)}
     `;
 
