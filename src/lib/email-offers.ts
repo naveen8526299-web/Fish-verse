@@ -5,6 +5,7 @@ import { LIVE_SITE_URL } from "./marketplace-types";
 import { ensureNeonSchema, getSql, isNeonConfigured, saveNeonMessage } from "./neon-db";
 import { resolveServerSecret } from "./server-secrets";
 import { escapeHtml } from "./sanitize";
+import { getResendConfig, sendResendEmail } from "./resend-email";
 
 function getUnsubSecret(): string {
   return resolveServerSecret("email-unsubscribe", [
@@ -177,8 +178,8 @@ export async function runAutomatedOfferEmailCampaign(options?: {
     };
   }
 
-  const resendKey = process.env.RESEND_API_KEY?.trim();
-  if (!resendKey) {
+  const resendCfg = getResendConfig();
+  if (!resendCfg.apiKey) {
     return {
       ok: false,
       dryRun: false,
@@ -194,7 +195,6 @@ export async function runAutomatedOfferEmailCampaign(options?: {
     };
   }
 
-  const from = process.env.RESEND_FROM_EMAIL?.trim() || "FissoFish <onboarding@resend.dev>";
   const headline =
     options?.customHeadline?.trim() || "Today's Fresh Catch & Exclusive Offers on FissoFish";
   const intro =
@@ -266,55 +266,40 @@ export async function runAutomatedOfferEmailCampaign(options?: {
       </div>
     `;
 
-    try {
-      const res = await fetch("https://api.resend.com/emails", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${resendKey}`,
-          "Content-Type": "application/json",
-        },
-        signal: AbortSignal.timeout(10000),
-        body: JSON.stringify({
-          from,
-          to: [email],
-          reply_to: "vabnex.innovation@gmail.com",
-          subject: headline,
-          text: textLines,
-          html,
-          headers: {
-            "List-Unsubscribe": `<${unsubUrl}>`,
-            "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
-          },
-        }),
-      });
-      if (res.ok) {
-        sentCount += 1;
-        await sql`
-          INSERT INTO fv_offer_email_logs (id, campaign_key, recipient_email, status)
-          VALUES (${`oe_${crypto.randomUUID()}`}, ${campaignKey}, ${email}, 'sent')
-          ON CONFLICT (campaign_key, recipient_email) DO NOTHING
-        `;
-        await saveNeonMessage({
-          id: `msg_offer_${crypto.randomUUID()}`,
-          channel: "email",
-          direction: "outbound",
-          recipientEmail: email,
-          recipientName: name,
-          body: `${headline} (${campaignKey})`,
-          status: "sent",
-          provider: "resend",
-        }).catch(() => {});
-      } else {
-        failedCount += 1;
-        const errBody = await res.text();
-        if (res.status === 403 && /testing emails|own email|verify a domain|not verified/i.test(errBody)) {
-          domainWarning =
-            "Resend domain is not verified yet, so emails to other customer addresses were blocked. Verify your domain at resend.com/domains and set RESEND_FROM_EMAIL.";
-          break;
-        }
-      }
-    } catch {
+    const sent = await sendResendEmail({
+      to: email,
+      subject: headline,
+      text: textLines,
+      html,
+      headers: {
+        "List-Unsubscribe": `<${unsubUrl}>`,
+        "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+      },
+      logTag: "email-offers-resend",
+    });
+    if (sent.ok) {
+      sentCount += 1;
+      await sql`
+        INSERT INTO fv_offer_email_logs (id, campaign_key, recipient_email, status)
+        VALUES (${`oe_${crypto.randomUUID()}`}, ${campaignKey}, ${email}, 'sent')
+        ON CONFLICT (campaign_key, recipient_email) DO NOTHING
+      `;
+      await saveNeonMessage({
+        id: `msg_offer_${crypto.randomUUID()}`,
+        channel: "email",
+        direction: "outbound",
+        recipientEmail: email,
+        recipientName: name,
+        body: `${headline} (${campaignKey})`,
+        status: "sent",
+        provider: "resend",
+      }).catch(() => {});
+    } else {
       failedCount += 1;
+      if (sent.reason === "domain_verification" || sent.reason === "invalid_from" || sent.reason === "invalid_api_key") {
+        domainWarning = sent.error;
+        break;
+      }
     }
   }
 

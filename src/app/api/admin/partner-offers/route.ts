@@ -6,6 +6,7 @@ import { requireAdmin, writeAuditLog } from "@/lib/admin-auth";
 import { readMarketplace } from "@/lib/marketplace";
 import { LIVE_SITE_URL } from "@/lib/marketplace-types";
 import { escapeHtml } from "@/lib/sanitize";
+import { getResendConfig, sendResendEmail } from "@/lib/resend-email";
 
 async function sendPartnerReminderEmail(params: {
   to: string;
@@ -19,10 +20,9 @@ async function sendPartnerReminderEmail(params: {
   discountLabel?: string | null;
   daysLeft?: number | null;
   ctaLabel: string;
-}): Promise<{ ok: boolean; domainBlocked?: boolean }> {
-  const resendKey = process.env.RESEND_API_KEY?.trim();
-  if (!resendKey || !params.to.includes("@")) return { ok: false };
-  const from = process.env.RESEND_FROM_EMAIL?.trim() || "FissoFish <onboarding@resend.dev>";
+}): Promise<{ ok: boolean; domainBlocked?: boolean; error?: string }> {
+  const cfg = getResendConfig();
+  if (!cfg.apiKey || !params.to.includes("@")) return { ok: false };
   const priceBlock =
     params.offerPrice !== null && params.offerPrice !== undefined
       ? `<div style="margin:14px 0;padding:14px;border-radius:12px;background:#031628;color:#fff;text-align:center;">
@@ -52,44 +52,30 @@ async function sendPartnerReminderEmail(params: {
     .filter(Boolean)
     .join("\n");
 
-  try {
-    const res = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${resendKey}`,
-        "Content-Type": "application/json",
-      },
-      signal: AbortSignal.timeout(10000),
-      body: JSON.stringify({
-        from,
-        to: [params.to],
-        reply_to: "vabnex.innovation@gmail.com",
-        subject: `${params.badgeText}: ${params.title}`,
-        text,
-        html: `
-          <div style="font-family:Arial,sans-serif;max-width:560px;margin:0 auto;padding:24px;border:1px solid #e2e8f0;border-radius:18px;background:#fff;">
-            <div style="display:inline-block;padding:4px 10px;border-radius:999px;background:#fef3c7;color:#92400e;font-size:11px;font-weight:800;text-transform:uppercase;margin-bottom:10px;">${escapeHtml(params.badgeText)}</div>
-            <h2 style="color:#031628;margin:0 0 8px;">${escapeHtml(params.title)}</h2>
-            <p style="color:#334155;font-size:14px;line-height:1.5;margin:0 0 12px;">Hi <strong>${escapeHtml(params.shopName)}</strong>, ${escapeHtml(params.message)}</p>
-            ${daysNote}
-            ${priceBlock}
-            <div style="text-align:center;margin:20px 0;">
-              <a href="${escapeHtml(LIVE_SITE_URL)}/partner" style="display:inline-block;padding:12px 24px;border-radius:12px;background:#031628;color:#fff;font-size:14px;font-weight:800;text-decoration:none;">${escapeHtml(params.ctaLabel)} →</a>
-            </div>
-            <p style="font-size:11px;color:#64748b;border-top:1px solid #e2e8f0;padding-top:12px;margin:16px 0 0;">FissoFish Partner Team • Support: +91 93632 28912</p>
-          </div>
-        `,
-      }),
-    });
-    if (res.ok) return { ok: true };
-    const err = await res.text();
-    if (res.status === 403 && /testing emails|own email|verify a domain|not verified/i.test(err)) {
-      return { ok: false, domainBlocked: true };
-    }
-    return { ok: false };
-  } catch {
-    return { ok: false };
+  const sent = await sendResendEmail({
+    to: params.to,
+    subject: `${params.badgeText}: ${params.title}`,
+    text,
+    html: `
+      <div style="font-family:Arial,sans-serif;max-width:560px;margin:0 auto;padding:24px;border:1px solid #e2e8f0;border-radius:18px;background:#fff;">
+        <div style="display:inline-block;padding:4px 10px;border-radius:999px;background:#fef3c7;color:#92400e;font-size:11px;font-weight:800;text-transform:uppercase;margin-bottom:10px;">${escapeHtml(params.badgeText)}</div>
+        <h2 style="color:#031628;margin:0 0 8px;">${escapeHtml(params.title)}</h2>
+        <p style="color:#334155;font-size:14px;line-height:1.5;margin:0 0 12px;">Hi <strong>${escapeHtml(params.shopName)}</strong>, ${escapeHtml(params.message)}</p>
+        ${daysNote}
+        ${priceBlock}
+        <div style="text-align:center;margin:20px 0;">
+          <a href="${escapeHtml(LIVE_SITE_URL)}/partner" style="display:inline-block;padding:12px 24px;border-radius:12px;background:#031628;color:#fff;font-size:14px;font-weight:800;text-decoration:none;">${escapeHtml(params.ctaLabel)} →</a>
+        </div>
+        <p style="font-size:11px;color:#64748b;border-top:1px solid #e2e8f0;padding-top:12px;margin:16px 0 0;">FissoFish Partner Team • Support: +91 93632 28912</p>
+      </div>
+    `,
+    logTag: "partner-offers-resend",
+  });
+  if (sent.ok) return { ok: true };
+  if (sent.reason === "domain_verification" || sent.reason === "invalid_from" || sent.reason === "invalid_api_key") {
+    return { ok: false, domainBlocked: true, error: sent.error };
   }
+  return { ok: false, error: sent.error };
 }
 
 export async function GET(request: Request) {

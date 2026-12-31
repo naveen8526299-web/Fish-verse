@@ -640,6 +640,13 @@ export async function createNeonOtpChallenge(params: {
   return { tooSoon: false };
 }
 
+export async function deleteNeonOtpChallenge(id: string): Promise<void> {
+  if (!isNeonConfigured() || !id) return;
+  await ensureNeonSchema();
+  const sql = getSql();
+  await sql`DELETE FROM fv_otp_verifications WHERE id = ${id} AND verified_at IS NULL`;
+}
+
 export async function verifyNeonOtpChallenge(params: {
   destination: string;
   purpose: string;

@@ -8,7 +8,7 @@ import {
   type AdminRole,
   type RolePermission,
 } from "@/lib/admin-types";
-import { UserPlus } from "lucide-react";
+import { Mail, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 
 interface AdminUserRow {
@@ -33,15 +33,28 @@ export default function AdminSettingsPage() {
   const [newRole, setNewRole] = useState<AdminRole>("ops_manager");
   const [editingCommission, setEditingCommission] = useState<string | null>(null);
   const [editingPlatformFee, setEditingPlatformFee] = useState<string | null>(null);
+  const [emailDiag, setEmailDiag] = useState<{
+    resend?: { configured: boolean; fromDomain: string; isSandboxSender: boolean };
+    dns?: { checkedDomain: string; dkimFound: boolean; spfTxtFound: boolean; spfMxFound: boolean; dmarcFound: boolean };
+  } | null>(null);
+  const [testEmailTo, setTestEmailTo] = useState("");
+  const [testEmailBusy, setTestEmailBusy] = useState(false);
+  const [testEmailResult, setTestEmailResult] = useState<{ ok?: boolean; error?: string; status?: number } | null>(null);
 
   const load = useCallback(async () => {
-    const res = await fetch("/api/admin/settings", { cache: "no-store" });
+    const [res, emRes] = await Promise.all([
+      fetch("/api/admin/settings", { cache: "no-store" }),
+      fetch("/api/admin/test-email", { cache: "no-store" }),
+    ]);
     if (res.ok) {
       const d = await res.json();
       setSettings(d.settings || {});
       setPerms(d.permissions || []);
       setAdminUsers(d.adminUsers || []);
       setIsSuperAdmin(Boolean(d.isSuperAdmin));
+    }
+    if (emRes.ok) {
+      setEmailDiag(await emRes.json());
     }
   }, []);
 
@@ -121,6 +134,96 @@ export default function AdminSettingsPage() {
     >
       {({ user }) => (
         <div className="space-y-6">
+          {/* Email / Resend & OTP Diagnostic Card */}
+          <div className="rounded-2xl bg-[#0A1929] p-5 ring-1 ring-amber-400/30 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm font-extrabold text-white flex items-center gap-2">
+                <Mail className="h-4 w-4 text-amber-400" /> Email / Resend &amp; OTP Diagnostics
+              </h2>
+              {emailDiag?.resend && (
+                <span
+                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                    emailDiag.resend.configured && !emailDiag.resend.isSandboxSender
+                      ? "bg-emerald-500/20 text-emerald-200"
+                      : "bg-amber-500/20 text-amber-200"
+                  }`}
+                >
+                  {emailDiag.resend.isSandboxSender
+                    ? "Sandbox Sender (onboarding@resend.dev)"
+                    : `Sender Domain: ${emailDiag.resend.fromDomain}`}
+                </span>
+              )}
+            </div>
+            {emailDiag?.dns && (
+              <div className="flex flex-wrap gap-2 text-[11px] font-mono">
+                {[
+                  { label: `DKIM (resend._domainkey.${emailDiag.dns.checkedDomain})`, ok: emailDiag.dns.dkimFound },
+                  { label: `SPF TXT (send.${emailDiag.dns.checkedDomain})`, ok: emailDiag.dns.spfTxtFound },
+                  { label: `SPF MX (send.${emailDiag.dns.checkedDomain})`, ok: emailDiag.dns.spfMxFound },
+                  { label: `DMARC (_dmarc.${emailDiag.dns.checkedDomain})`, ok: emailDiag.dns.dmarcFound },
+                ].map((c) => (
+                  <span
+                    key={c.label}
+                    className={`rounded-lg px-2.5 py-1 font-bold ${
+                      c.ok ? "bg-emerald-500/20 text-emerald-200" : "bg-rose-500/20 text-rose-200"
+                    }`}
+                  >
+                    {c.ok ? "✓" : "✗"} {c.label}
+                  </span>
+                ))}
+              </div>
+            )}
+            {!user.readOnlySupport && (
+              <div className="flex flex-wrap gap-2">
+                <input
+                  type="email"
+                  value={testEmailTo}
+                  onChange={(e) => setTestEmailTo(e.target.value)}
+                  placeholder="Enter any email to test Resend delivery..."
+                  className="flex-1 min-w-[220px] min-h-[42px] rounded-xl bg-[#061526] px-3 text-xs text-white ring-1 ring-white/15"
+                />
+                <button
+                  type="button"
+                  disabled={testEmailBusy}
+                  onClick={async () => {
+                    setTestEmailBusy(true);
+                    setTestEmailResult(null);
+                    try {
+                      const r = await fetch("/api/admin/test-email", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ to: testEmailTo.trim() || user.email }),
+                      });
+                      const d = await r.json();
+                      setTestEmailResult(d);
+                      if (d.dns || d.resend) setEmailDiag({ dns: d.dns, resend: d.resend });
+                      if (d.ok) toast.success("Test email sent via Resend!");
+                      else toast.error(d.error || "Resend delivery failed.");
+                    } finally {
+                      setTestEmailBusy(false);
+                    }
+                  }}
+                  className="min-h-[42px] rounded-xl bg-amber-400 px-4 text-xs font-extrabold text-[#031628] hover:bg-amber-300 disabled:opacity-55 cursor-pointer"
+                >
+                  {testEmailBusy ? "Testing..." : "Send Test Email"}
+                </button>
+              </div>
+            )}
+            {testEmailResult && (
+              <p
+                className={`rounded-xl px-3 py-2 text-xs font-bold ${
+                  testEmailResult.ok
+                    ? "bg-emerald-500/15 text-emerald-200 ring-1 ring-emerald-400/30"
+                    : "bg-rose-500/15 text-rose-200 ring-1 ring-rose-400/30"
+                }`}
+              >
+                {testEmailResult.ok
+                  ? "Resend test email delivered cleanly!"
+                  : `HTTP ${testEmailResult.status ?? "?"}: ${testEmailResult.error || "Delivery failed."}`}
+              </p>
+            )}
+          </div>
+
           <div className="grid gap-6 lg:grid-cols-2">
             {/* Fees */}
             <div className="rounded-2xl bg-[#0A1929] p-5 ring-1 ring-white/10 space-y-3">

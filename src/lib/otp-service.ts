@@ -2,9 +2,11 @@ import crypto from "node:crypto";
 import { resolveServerSecret } from "./server-secrets";
 import {
   createNeonOtpChallenge,
+  deleteNeonOtpChallenge,
   isNeonConfigured,
   verifyNeonOtpChallenge,
 } from "./neon-db";
+import { getResendConfig, sendResendEmail } from "./resend-email";
 
 export type OtpChannel = "email" | "sms" | "whatsapp";
 export type OtpPurpose = "customer_login" | "owner_login" | "owner_signup" | "password_reset";
@@ -54,7 +56,8 @@ export function maskDestination(channel: OtpChannel, dest: string): string {
 }
 
 export function getOtpProviderStatus() {
-  const hasResend = Boolean(process.env.RESEND_API_KEY?.trim());
+  const resendCfg = getResendConfig();
+  const hasResend = Boolean(resendCfg.apiKey);
   const hasEmailWebhook = Boolean(process.env.EMAIL_WEBHOOK_URL?.trim());
   const hasFast2Sms = Boolean(process.env.FAST2SMS_API_KEY?.trim());
   const hasMsg91 = Boolean(process.env.MSG91_AUTH_KEY?.trim() && process.env.MSG91_TEMPLATE_ID?.trim());
@@ -148,11 +151,19 @@ export async function issueOtpChallenge(params: {
 
   const masked = maskDestination(params.channel, params.destination);
 
+  // Helper to roll back unsent OTP challenge so users aren't falsely locked out for 25s
+  const rollbackOtpChallenge = async () => {
+    if (isNeonConfigured()) {
+      await deleteNeonOtpChallenge(id).catch(() => {});
+    } else {
+      memOtpStore.delete(`${params.destination}:${params.purpose}`);
+    }
+  };
+
   // 1. EMAIL OTP DELIVERY (Resend API / Custom Email Webhook)
   if (params.channel === "email") {
-    const resendKey = process.env.RESEND_API_KEY?.trim();
-    if (resendKey) {
-      const from = process.env.RESEND_FROM_EMAIL?.trim() || "FissoFish <onboarding@resend.dev>";
+    const resendCfg = getResendConfig();
+    if (resendCfg.apiKey) {
       const purposeLabel =
         params.purpose === "password_reset"
           ? "reset your password"
@@ -161,105 +172,91 @@ export async function issueOtpChallenge(params: {
           : params.purpose === "owner_login"
           ? "sign in to FissoFish Partner"
           : "sign in to FissoFish";
-      try {
-        const res = await fetch("https://api.resend.com/emails", {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${resendKey}`,
-            "Content-Type": "application/json",
-          },
-          signal: AbortSignal.timeout(10000),
-          body: JSON.stringify({
-            from,
-            to: [params.destination],
-            reply_to: "vabnex.innovation@gmail.com",
-            subject: `${code} is your FissoFish verification code`,
-            text: `Your FissoFish 6-digit verification code to ${purposeLabel} is: ${code}\n\nValid for 10 minutes. Never share this code with anyone.\nIf you did not request this code, ignore this email.\n\n— FissoFish (https://fissofish.in)`,
-            html: `
-              <div style="font-family:Arial,sans-serif;max-width:520px;margin:0 auto;padding:24px;border:1px solid #e2e8f0;border-radius:16px;background:#ffffff;">
-                <h2 style="color:#102B2E;margin:0 0 10px;">FissoFish Verification Code</h2>
-                <p style="color:#334155;font-size:15px;line-height:1.5;margin:0 0 16px;">
-                  Use this 6-digit code to ${purposeLabel}:
-                </p>
-                <div style="margin:20px 0;padding:18px;background:#F8F7F2;border:1px solid #DCE3DD;border-radius:12px;text-align:center;font-size:34px;font-weight:800;letter-spacing:8px;color:#205651;font-family:monospace;">
-                  ${code}
-                </div>
-                <p style="color:#64748b;font-size:13px;line-height:1.5;margin:0;">
-                  Valid for 10 minutes. Never share this code with anyone.<br/>
-                  If you did not request this, you can safely ignore this email.
-                </p>
-                <p style="color:#94a3b8;font-size:11px;margin:18px 0 0;border-top:1px solid #f1f5f9;padding-top:12px;">
-                  FissoFish • Fresh Seafood &amp; Local Shops • https://fissofish.in
-                </p>
-              </div>
-            `,
-          }),
-        });
-        if (res.ok) {
-          return {
-            ok: true,
-            maskedDestination: masked,
-            deliveryMode: "live",
-            provider: "resend",
-            expiresInSeconds,
-          };
-        }
-        const errBody = await res.text();
-        console.error("[otp-resend] upstream error", res.status, /domain|verify|testing|own email/i.test(errBody) ? "domain_verification" : "other");
-        if (res.status === 403 && /testing emails|own email|verify a domain|not verified/i.test(errBody)) {
-          return {
-            ok: false,
-            status: 403,
-            error:
-              "Email OTP can only reach the admin test inbox until your sender domain is verified in Resend (resend.com/domains). Please use Create Account / Password sign-in right now.",
-          };
-        }
-        if (res.status === 422) {
-          return {
-            ok: false,
-            status: 422,
-            error:
-              "Sender email address is not verified in Resend yet. Please use Create Account / Password sign-in meanwhile.",
-          };
-        }
-        if (res.status === 401) {
-          return {
-            ok: false,
-            status: 502,
-            error:
-              "Email service key needs to be updated by the admin. Please use Password sign-in meanwhile.",
-          };
-        }
-        return {
-          ok: false,
-          status: 502,
-          error: "Email OTP delivery failed. Please check your email or use Password sign-in.",
-        };
-      } catch {
-        return { ok: false, status: 502, error: "Could not reach email service. Please retry or use Password sign-in." };
-      }
-    }
-
-    const emailWebhook = process.env.EMAIL_WEBHOOK_URL?.trim();
-    if (emailWebhook) {
-      const hookRes = await fetch(emailWebhook, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        signal: AbortSignal.timeout(8000),
-        body: JSON.stringify({ to: params.destination, otp: code, purpose: params.purpose }),
+      const sent = await sendResendEmail({
+        to: params.destination,
+        subject: `${code} is your FissoFish verification code`,
+        text: `Your FissoFish 6-digit verification code to ${purposeLabel} is: ${code}\n\nValid for 10 minutes. Never share this code with anyone.\nIf you did not request this code, ignore this email.\n\n— FissoFish (https://fissofish.in)`,
+        html: `
+          <div style="font-family:Arial,sans-serif;max-width:520px;margin:0 auto;padding:24px;border:1px solid #e2e8f0;border-radius:16px;background:#ffffff;">
+            <h2 style="color:#102B2E;margin:0 0 10px;">FissoFish Verification Code</h2>
+            <p style="color:#334155;font-size:15px;line-height:1.5;margin:0 0 16px;">
+              Use this 6-digit code to ${purposeLabel}:
+            </p>
+            <div style="margin:20px 0;padding:18px;background:#F8F7F2;border:1px solid #DCE3DD;border-radius:12px;text-align:center;font-size:34px;font-weight:800;letter-spacing:8px;color:#205651;font-family:monospace;">
+              ${code}
+            </div>
+            <p style="color:#64748b;font-size:13px;line-height:1.5;margin:0;">
+              Valid for 10 minutes. Never share this code with anyone.<br/>
+              If you did not request this, you can safely ignore this email.
+            </p>
+            <p style="color:#94a3b8;font-size:11px;margin:18px 0 0;border-top:1px solid #f1f5f9;padding-top:12px;">
+              FissoFish • Fresh Seafood &amp; Local Shops • https://fissofish.in
+            </p>
+          </div>
+        `,
+        logTag: "otp-resend",
       });
-      if (hookRes.ok) {
+      if (sent.ok) {
         return {
           ok: true,
           maskedDestination: masked,
           deliveryMode: "live",
-          provider: "email-webhook",
+          provider: "resend",
           expiresInSeconds,
+        };
+      }
+      await rollbackOtpChallenge();
+      const httpStatus =
+        sent.reason === "domain_verification"
+          ? 403
+          : sent.reason === "invalid_from"
+          ? 422
+          : sent.reason === "rate_limited"
+          ? 429
+          : 502;
+      return {
+        ok: false,
+        status: httpStatus,
+        error: sent.error || "Email OTP delivery failed. Please use Password sign-in meanwhile.",
+      };
+    }
+
+    const emailWebhook = process.env.EMAIL_WEBHOOK_URL?.trim();
+    if (emailWebhook) {
+      try {
+        const hookRes = await fetch(emailWebhook, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: AbortSignal.timeout(8000),
+          body: JSON.stringify({ to: params.destination, otp: code, purpose: params.purpose }),
+        });
+        if (hookRes.ok) {
+          return {
+            ok: true,
+            maskedDestination: masked,
+            deliveryMode: "live",
+            provider: "email-webhook",
+            expiresInSeconds,
+          };
+        }
+        await rollbackOtpChallenge();
+        return {
+          ok: false,
+          status: 502,
+          error: "Email webhook rejected the OTP request. Please retry or use Password sign-in.",
+        };
+      } catch {
+        await rollbackOtpChallenge();
+        return {
+          ok: false,
+          status: 502,
+          error: "Could not reach email webhook. Please retry or use Password sign-in.",
         };
       }
     }
 
     if (process.env.NODE_ENV === "production") {
+      await rollbackOtpChallenge();
       return {
         ok: false,
         status: 503,
