@@ -35,6 +35,8 @@ import {
 import { executeProviderBooking } from "@/lib/delivery-server";
 import { getRoadDistanceWithFallback } from "@/lib/google-maps-server";
 import { sanitizeCutOptions } from "@/lib/marketplace-types";
+import { recordAdMetric } from "@/lib/categories-db";
+import { computeAdEventKey } from "@/lib/ads-templates";
 import { getAuthenticatedOwner, requireOwnerForShop } from "@/lib/owner-auth";
 import { makePaymentEvent } from "@/lib/razorpay-server";
 import {
@@ -620,23 +622,27 @@ export async function POST(request: Request) {
 
       if (typeof body.couponCode === "string" && body.couponCode.trim()) {
         const code = body.couponCode.trim().toUpperCase();
+        const nowMs = Date.now();
         const offer = state.offers.find(
           (o) =>
             o.active &&
             (!o.shopId || o.shopId === shop.id) &&
             o.couponCode.toUpperCase() === code &&
-            subtotal >= o.minBillAmount
+            subtotal >= o.minBillAmount &&
+            (!o.validUntil || new Date(o.validUntil).getTime() > nowMs)
         );
         if (offer) {
           appliedOfferCode = offer.couponCode;
           if (offer.discountType === "percent") {
-            const calc = Math.round((subtotal * offer.discountValue) / 100);
+            const pct = Math.min(100, Math.max(0, Number(offer.discountValue || 0)));
+            const calc = Math.round((subtotal * pct) / 100);
             discountAmount = offer.maxDiscount ? Math.min(offer.maxDiscount, calc) : calc;
           } else if (offer.discountType === "flat") {
-            discountAmount = Math.min(subtotal, offer.discountValue);
+            discountAmount = Math.min(subtotal, Math.max(0, offer.discountValue));
           } else if (offer.discountType === "free_delivery") {
             deliveryFee = 0;
           }
+          discountAmount = Math.max(0, Math.min(discountAmount, subtotal));
         }
       }
 
@@ -1111,6 +1117,21 @@ export async function POST(request: Request) {
 
       if (stockError) {
         return NextResponse.json(stockError, { status: 409 });
+      }
+
+      // Server-side idempotent ad order attribution (never client-spoofable)
+      if (typeof body.attributedAdId === "string" && /^[a-zA-Z0-9_-]{3,80}$/.test(body.attributedAdId.trim())) {
+        const adIdAttr = body.attributedAdId.trim();
+        void recordAdMetric(adIdAttr, "order_attributed", {
+          eventKey: computeAdEventKey({
+            adId: adIdAttr,
+            metric: "order_attributed",
+            actorId: order.id,
+          }),
+          shopId: shop.id,
+          orderId: order.id,
+          revenueInr: grandTotal,
+        }).catch(() => {});
       }
 
       const finalOrder = duplicateOrder || order;
@@ -2700,6 +2721,14 @@ export async function PATCH(request: Request) {
         minBillAmount: Math.max(0, Math.round(Number(body.minBillAmount || 0))),
         timeWindow: typeof body.timeWindow === "string" ? body.timeWindow : "All Day",
         active: true,
+        // Partners always fund their own offers so FissoFish never absorbs partner promo cost
+        fundingSource: "partner_funded",
+        campaignType: typeof body.campaignType === "string" ? body.campaignType.slice(0, 40) : undefined,
+        categorySlug: typeof body.categorySlug === "string" ? body.categorySlug.slice(0, 40) : undefined,
+        validUntil: typeof body.validUntil === "string" ? body.validUntil : undefined,
+        termsText: typeof body.termsText === "string" ? body.termsText.slice(0, 240) : undefined,
+        firstOrderOnly: Boolean(body.firstOrderOnly),
+        stackable: Boolean(body.stackable),
       };
       const saved = await mutateMarketplace((latest) => ({
         ...latest,

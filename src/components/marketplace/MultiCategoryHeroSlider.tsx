@@ -7,6 +7,7 @@ import { ArrowRight, ChevronLeft, ChevronRight, Pause, Play } from "lucide-react
 import type { AppLang } from "@/lib/i18n";
 import { isApiMediaUrl } from "@/lib/marketplace-types";
 import type { ShopAdRow } from "@/lib/categories-db";
+import { buildAdDestinationUrl, isAdLive } from "@/lib/ads-templates";
 
 interface HeroSlide {
   id: string;
@@ -95,26 +96,25 @@ export function MultiCategoryHeroSlider({
   ads?: ShopAdRow[];
 }) {
   const sponsoredSlides: HeroSlide[] = ads
-    .filter((a) => a.status === "active" && a.banner_image && new Date(a.ends_at).getTime() > Date.now())
+    .filter((a) => a.placement === "homepage_banner" && isAdLive(a) && Boolean(a.banner_image))
     .slice(0, 3)
-    .map((a) => ({
-      id: `ad-${a.id}`,
-      adId: a.id,
-      image: a.banner_image || "/images/hero-seer-editorial.webp",
-      badgeEn: `Sponsored • ${a.shop_name}`,
-      badgeTa: `விளம்பரம் • ${a.shop_name}`,
-      titleEn: a.title,
-      titleTa: a.title,
-      subEn: a.subtitle || `Fresh picks from ${a.shop_name}`,
-      subTa: a.subtitle || `${a.shop_name} கடை சிறப்பு`,
-      ctaEn: a.cta_label || "Shop Now",
-      ctaTa: a.cta_label || "வாங்குக",
-      href: a.target_product_id
-        ? `/product/${encodeURIComponent(a.target_product_id)}`
-        : a.target_category
-        ? `/category/${encodeURIComponent(a.target_category)}`
-        : "#shops",
-    }));
+    .map((a) => {
+      const isPlatform = a.funding_source === "platform_funded";
+      return {
+        id: `ad-${a.id}`,
+        adId: a.id,
+        image: a.banner_image || "/images/hero-seer-editorial.webp",
+        badgeEn: isPlatform ? "Platform Offer • FissoFish" : `Sponsored • ${a.shop_name}`,
+        badgeTa: isPlatform ? "சிறப்பு சலுகை • FissoFish" : `விளம்பரம் • ${a.shop_name}`,
+        titleEn: a.title,
+        titleTa: a.title,
+        subEn: a.subtitle || `Fresh picks from ${a.shop_name}`,
+        subTa: a.subtitle || `${a.shop_name} கடை சிறப்பு`,
+        ctaEn: a.cta_label || "Shop Now",
+        ctaTa: a.cta_label || "வாங்குக",
+        href: buildAdDestinationUrl(a),
+      };
+    });
 
   const slides = [...sponsoredSlides, ...DEFAULT_HERO_SLIDES];
   const [index, setIndex] = useState(0);

@@ -19,7 +19,7 @@ import {
   slugifyText,
 } from "@/lib/seo-config";
 import { safeJsonLd } from "@/lib/security";
-import { getShopStorefrontTheme } from "@/lib/categories-db";
+import { getShopStorefrontTheme, listShopAds } from "@/lib/categories-db";
 import { ShopBrandBannerAndShare } from "@/components/shop/ShopBrandBannerAndShare";
 
 export const revalidate = 30;
@@ -88,7 +88,10 @@ export default async function ShopByIdOrSlugPage({
   };
 
   const realReviews = state.reviews.filter((r) => r.shopId === shop.id);
-  const theme = await getShopStorefrontTheme(shop.id);
+  const [theme, shopAds] = await Promise.all([
+    getShopStorefrontTheme(shop.id),
+    listShopAds({ activeOnly: true, shopId: shop.id }).catch(() => []),
+  ]);
   const shopProducts = state.products.filter((p) => p.shopId === shop.id);
   const avgRating =
     realReviews.length > 0
@@ -122,6 +125,7 @@ export default async function ShopByIdOrSlugPage({
         products={shopProducts}
         reviewCount={realReviews.length}
         avgRating={avgRating}
+        ads={shopAds}
       />
       <MarketplaceApp initialShopSlug={shop.slug} initialData={initialData} />
     </>

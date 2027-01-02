@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { CheckCircle2, Heart, Minus, Plus, ShoppingBag, Zap } from "lucide-react";
 import { toast } from "sonner";
@@ -52,6 +52,21 @@ export function ProductActionsClient({
     summary: string;
     total: number;
   } | null>(null);
+  const attributedAdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const adParam = new URLSearchParams(window.location.search).get("ad");
+    if (adParam && /^[a-zA-Z0-9_-]{3,80}$/.test(adParam)) {
+      attributedAdRef.current = adParam;
+      fetch("/api/ads/track", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ adId: adParam, metric: "product_view" }),
+        keepalive: true,
+      }).catch(() => {});
+    }
+  }, [productId]);
 
   const groups = useMemo(() => {
     if (customisationOptions.length > 0) {
@@ -135,6 +150,14 @@ export function ProductActionsClient({
       weightGrams: totalGrams,
       shopName,
     });
+    if (attributedAdRef.current) {
+      fetch("/api/ads/track", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ adId: attributedAdRef.current, metric: "cart_add" }),
+        keepalive: true,
+      }).catch(() => {});
+    }
     const summary = `${quantity} × ${selectedPack.label}${selectedCut ? ` • ${selectedCut}` : ""}`;
     if (!silentBanner) {
       setAddedBanner({ summary, total: breakdown.itemTotal });

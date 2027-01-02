@@ -9,7 +9,7 @@ export default async function HomePage() {
   const [initialData, initialCategories, initialAds] = await Promise.all([
     readAnonymousPublicCatalog(),
     listMarketplaceCategories({ includeDisabled: false, city: "coimbatore" }).catch(() => []),
-    listShopAds({ activeOnly: true, placement: "homepage_banner" }).catch(() => []),
+    listShopAds({ activeOnly: true }).catch(() => []),
   ]);
   return (
     <>

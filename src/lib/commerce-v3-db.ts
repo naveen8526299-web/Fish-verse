@@ -645,6 +645,12 @@ export async function ensureCommerceV3Schema(): Promise<void> {
           (to_regclass('public.product_variants') IS NOT NULL) AS has_variants,
           (to_regclass('public.product_media') IS NOT NULL) AS has_media,
           (to_regclass('public.product_customisation_options') IS NOT NULL) AS has_cust_opts,
+          EXISTS (
+            SELECT 1 FROM information_schema.columns
+            WHERE table_schema = 'public'
+              AND table_name = 'v3_coupons'
+              AND column_name = 'funding_source'
+          ) AS has_coupon_funding,
           (SELECT COUNT(*)::int FROM app_feature_flags) AS flags_cnt,
           (SELECT COUNT(*)::int FROM fish_catalog_info) AS fish_cnt
       `;
@@ -654,6 +660,7 @@ export async function ensureCommerceV3Schema(): Promise<void> {
             has_variants?: boolean;
             has_media?: boolean;
             has_cust_opts?: boolean;
+            has_coupon_funding?: boolean;
             flags_cnt?: number;
             fish_cnt?: number;
           }
@@ -663,6 +670,7 @@ export async function ensureCommerceV3Schema(): Promise<void> {
         row?.has_variants &&
         row?.has_media &&
         row?.has_cust_opts &&
+        row?.has_coupon_funding &&
         Number(row.flags_cnt || 0) >= DEFAULT_FEATURE_FLAGS.length &&
         Number(row.fish_cnt || 0) >= FISH_CATALOG_INFO_SEED.length
       ) {
@@ -973,6 +981,16 @@ export async function ensureCommerceV3Schema(): Promise<void> {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `;
+
+  // Phase 5 additive columns — strict funding-source separation & offer rules
+  await sql`ALTER TABLE v3_coupons ADD COLUMN IF NOT EXISTS funding_source TEXT NOT NULL DEFAULT 'partner_funded'`;
+  await sql`ALTER TABLE v3_coupons ADD COLUMN IF NOT EXISTS category_slug TEXT`;
+  await sql`ALTER TABLE v3_coupons ADD COLUMN IF NOT EXISTS applies_to_product_ids_json JSONB NOT NULL DEFAULT '[]'::jsonb`;
+  await sql`ALTER TABLE v3_coupons ADD COLUMN IF NOT EXISTS campaign_type TEXT`;
+  await sql`ALTER TABLE v3_coupons ADD COLUMN IF NOT EXISTS first_order_only BOOLEAN NOT NULL DEFAULT FALSE`;
+  await sql`ALTER TABLE v3_coupons ADD COLUMN IF NOT EXISTS free_delivery BOOLEAN NOT NULL DEFAULT FALSE`;
+  await sql`ALTER TABLE v3_coupons ADD COLUMN IF NOT EXISTS stackable BOOLEAN NOT NULL DEFAULT FALSE`;
+  await sql`ALTER TABLE v3_coupons ADD COLUMN IF NOT EXISTS terms_text TEXT`;
 
   await sql`
     CREATE TABLE IF NOT EXISTS v3_coupon_redemptions (

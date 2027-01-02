@@ -8,7 +8,6 @@ import {
   CheckCircle2,
   Clock,
   MapPin,
-  Megaphone,
   Search,
   SlidersHorizontal,
   Star,
@@ -27,6 +26,7 @@ import type { SeoCategoryDef } from "@/lib/seo-config";
 import { StorefrontHeader } from "@/components/layout/StorefrontHeader";
 import type { MarketplaceSubcategoryRow, ShopAdRow } from "@/lib/categories-db";
 import { SubcategoryNavBar } from "@/components/catalog/SubcategoryNavBar";
+import { PromotionalBannerGrid } from "@/components/ads/PromotionalBannerGrid";
 
 // Distinct category-specific visual worlds (NOT identical pages with swapped titles!)
 const CATEGORY_THEMES: Record<
@@ -466,27 +466,13 @@ export function CategoryMarketplaceClient({
           />
         )}
 
-        {/* Clearly Labeled Sponsored Category Banner */}
+        {/* Clearly Labeled Clickable Category Promotional Banners */}
         {ads.length > 0 && (
-          <div className="grid gap-3.5 sm:grid-cols-2">
-            {ads.map((ad) => (
-              <div
-                key={ad.id}
-                className="rounded-3xl bg-white p-4 ring-1 ring-amber-300 shadow-sm flex items-center justify-between gap-3"
-              >
-                <div className="space-y-1">
-                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-extrabold text-amber-950 uppercase">
-                    <Megaphone className="h-3 w-3" /> Sponsored • {ad.shop_name}
-                  </span>
-                  <h2 className="font-display text-base font-extrabold text-[#1C1917]">{ad.title}</h2>
-                  {ad.subtitle && <p className="text-xs text-[#57534E]">{ad.subtitle}</p>}
-                </div>
-                <span className="shrink-0 rounded-full bg-[#D11243] px-4 py-2 text-xs font-extrabold text-white">
-                  {ad.cta_label}
-                </span>
-              </div>
-            ))}
-          </div>
+          <PromotionalBannerGrid
+            ads={ads}
+            variant="category"
+            maxItems={4}
+          />
         )}
 
         {/* Warm Daylight Search & Filter Bar */}

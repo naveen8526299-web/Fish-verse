@@ -7,9 +7,12 @@ import { getProductDisplayPrice } from "@/lib/cart-utils";
 import type { AppLang } from "@/lib/i18n";
 import {
   isApiMediaUrl,
+  type MarketplaceOffer,
   type MarketplaceProduct,
   type MarketplaceShop,
 } from "@/lib/marketplace-types";
+import type { ShopAdRow } from "@/lib/categories-db";
+import { PromotionalBannerGrid } from "@/components/ads/PromotionalBannerGrid";
 
 interface CategoryBandConfig {
   slug: string;
@@ -79,10 +82,14 @@ export function HomepageShowcaseSections({
   lang,
   shops,
   products,
+  ads = [],
+  offers = [],
 }: {
   lang: AppLang;
   shops: MarketplaceShop[];
   products: MarketplaceProduct[];
+  ads?: ShopAdRow[];
+  offers?: MarketplaceOffer[];
 }) {
   const activeShopMap = new Map(
     shops.filter((s) => s.status === "active" && !s.isDemo).map((s) => [s.id, s])
@@ -93,8 +100,33 @@ export function HomepageShowcaseSections({
     .filter((p) => p.inStock)
     .slice(0, 4);
 
+  const popularIds = new Set(popularProducts.map((p) => p.id));
+  const freshlyListed = liveProducts
+    .filter((p) => p.inStock && !popularIds.has(p.id))
+    .sort((a, b) => Number(Boolean(b.caughtToday)) - Number(Boolean(a.caughtToday)))
+    .slice(0, 4);
+
+  const homepageStripAds = ads.filter(
+    (a) => a.placement === "offer_strip" || a.placement === "featured_shop" || a.placement === "sponsored_product"
+  );
+  const activeOfferCount = offers.filter((o) => o.active).length;
+
   return (
     <div className="space-y-10">
+      {/* Live Campaigns & Category Promotions (real DB only, uncluttered) */}
+      {homepageStripAds.length > 0 && (
+        <PromotionalBannerGrid
+          ads={homepageStripAds}
+          title={lang === "ta" ? "சிறப்பு பிரச்சாரங்கள் & சலுகைகள்" : "Featured Campaigns & Weekend Specials"}
+          subtitle={
+            activeOfferCount > 0
+              ? `Approved platform & local shop campaigns • ${activeOfferCount} active bill offer${activeOfferCount === 1 ? "" : "s"}`
+              : "Approved campaigns from FissoFish & local Coimbatore shops."
+          }
+          variant="featured"
+          maxItems={3}
+        />
+      )}
       {/* Category-by-Category Curated Previews (max 4 per band + View All → dedicated page) */}
       {BANDS.map((band) => {
         const items = liveProducts
@@ -251,6 +283,55 @@ export function HomepageShowcaseSections({
               return (
                 <Link
                   key={`pop-${p.id}`}
+                  href={`/product/${encodeURIComponent(p.id)}`}
+                  className="rounded-2xl bg-white p-3 ring-1 ring-[#DCE3DD] flex items-center gap-3 hover:ring-[#205651] transition"
+                >
+                  <div className="relative h-14 w-14 overflow-hidden rounded-xl bg-[#F8F7F2] shrink-0">
+                    <Image
+                      src={p.imageUrl || "/images/seer-fish.webp"}
+                      alt={p.name}
+                      fill
+                      sizes="56px"
+                      unoptimized={isApiMediaUrl(p.imageUrl)}
+                      className="object-cover"
+                    />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="font-display text-sm font-extrabold text-[#102B2E] truncate">
+                      {p.name}
+                    </p>
+                    <p className="text-[11px] text-[#2E4649] truncate">{shop?.name}</p>
+                    <p className="font-mono text-xs font-extrabold text-[#205651]">
+                      ₹{display.price} / {display.unitEn}
+                    </p>
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {/* More Real In-Stock Products (no duplicate cards with Popular) */}
+      {freshlyListed.length > 0 && (
+        <section className="space-y-4">
+          <div>
+            <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#102B2E]">
+              {lang === "ta" ? "மேலும் கையிருப்பில் உள்ளவை" : "More In-Stock Picks"}
+            </h2>
+            <p className="text-xs text-[#2E4649]">
+              {lang === "ta"
+                ? "உள்ளூர் கடைகளில் இருந்து நேரடியாகத் தேர்வு செய்யுங்கள்."
+                : "Additional live in-stock items from verified Coimbatore shops."}
+            </p>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {freshlyListed.map((p) => {
+              const display = getProductDisplayPrice(p);
+              const shop = activeShopMap.get(p.shopId);
+              return (
+                <Link
+                  key={`new-${p.id}`}
                   href={`/product/${encodeURIComponent(p.id)}`}
                   className="rounded-2xl bg-white p-3 ring-1 ring-[#DCE3DD] flex items-center gap-3 hover:ring-[#205651] transition"
                 >

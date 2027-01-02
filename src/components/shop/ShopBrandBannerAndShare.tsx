@@ -26,8 +26,9 @@ import {
 } from "@/lib/marketplace-types";
 import { getProductDisplayPrice } from "@/lib/cart-utils";
 import { resolveStoreTheme } from "@/lib/storefront-themes";
-import type { ShopStorefrontThemeRow } from "@/lib/categories-db";
+import type { ShopAdRow, ShopStorefrontThemeRow } from "@/lib/categories-db";
 import { StorefrontHeader } from "@/components/layout/StorefrontHeader";
+import { PromotionalBannerGrid } from "@/components/ads/PromotionalBannerGrid";
 
 export function ShopBrandBannerAndShare({
   shop,
@@ -35,12 +36,14 @@ export function ShopBrandBannerAndShare({
   products,
   reviewCount,
   avgRating,
+  ads = [],
 }: {
   shop: MarketplaceShop;
   theme: ShopStorefrontThemeRow | null;
   products: MarketplaceProduct[];
   reviewCount: number;
   avgRating: number;
+  ads?: ShopAdRow[];
 }) {
   const [qrOpen, setQrOpen] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState<string>("");
@@ -254,6 +257,13 @@ export function ShopBrandBannerAndShare({
           )}
         </div>
       </section>
+
+      {/* Shop-Specific Active Promotional Banners */}
+      {ads.length > 0 && (
+        <div className="mx-auto max-w-6xl px-4 pt-5 sm:px-6">
+          <PromotionalBannerGrid ads={ads} variant="shop" maxItems={2} />
+        </div>
+      )}
 
       {/* QR Code Modal */}
       {qrOpen && (

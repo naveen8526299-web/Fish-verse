@@ -8,6 +8,7 @@ import { runPaymentsInventoryRecoveryTests } from "./payments-inventory-recovery
 import { runPhase1CategoriesTests } from "./phase1-categories.test";
 import { runPhase3PdpTests } from "./phase3-pdp-customisation.test";
 import { runPhase4StorefrontTests } from "./phase4-storefront-themes.test";
+import { runPhase5AdsOffersTests } from "./phase5-ads-offers.test";
 
 const all = [
   ...runAuthSecurityTests(),
@@ -16,6 +17,7 @@ const all = [
   ...runPhase1CategoriesTests(),
   ...runPhase3PdpTests(),
   ...runPhase4StorefrontTests(),
+  ...runPhase5AdsOffersTests(),
 ];
 
 for (const r of all) {

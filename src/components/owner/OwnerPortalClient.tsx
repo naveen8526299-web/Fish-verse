@@ -3361,7 +3361,7 @@ export function OwnerPortalClient() {
               </div>
             )}
 
-            {shopSub === "ads" && <OwnerAdsPanel shop={myShop} />}
+            {shopSub === "ads" && <OwnerAdsPanel shop={myShop} products={myProducts} />}
 
             {shopSub === "team" && (
               <div className="space-y-6">

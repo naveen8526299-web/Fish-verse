@@ -80,6 +80,15 @@ export interface ShopCategoryApprovalRow {
   created_at: string;
 }
 
+export type AdFundingSource = "partner_funded" | "platform_funded";
+export type AdPlacement =
+  | "homepage_banner"
+  | "featured_shop"
+  | "sponsored_product"
+  | "category_banner"
+  | "shop_banner"
+  | "offer_strip";
+
 export interface ShopAdRow {
   id: string;
   shop_id: string;
@@ -87,17 +96,42 @@ export interface ShopAdRow {
   title: string;
   subtitle: string;
   banner_image: string | null;
-  placement: "homepage_banner" | "featured_shop" | "sponsored_product" | "category_banner";
+  placement: AdPlacement;
   target_category: string | null;
   target_product_id: string | null;
+  target_area?: string | null;
   cta_label: string;
   coupon_code: string | null;
   price_inr: number;
+  budget_inr?: number;
+  priority?: number;
+  funding_source?: AdFundingSource;
+  template_key?: string | null;
+  campaign_type?: string | null;
+  discount_text?: string | null;
+  is_active?: boolean;
+  approved_by?: string | null;
+  approved_at?: string | null;
   status: "pending" | "active" | "paused" | "rejected" | "expired";
   starts_at: string;
   ends_at: string;
   admin_note: string | null;
   created_at: string;
+}
+
+export interface ShopAdMetricsRow {
+  ad_id: string;
+  impressions: number;
+  clicks: number;
+  product_views: number;
+  cart_adds: number;
+  orders_attributed: number;
+  revenue_attributed_inr: number;
+  ctr_pct: number;
+}
+
+export interface ShopAdWithMetricsRow extends ShopAdRow {
+  metrics: ShopAdMetricsRow;
 }
 
 export const DEFAULT_MARKETPLACE_CATEGORIES: MarketplaceCategoryRow[] = [
@@ -301,6 +335,13 @@ export async function ensureCategoriesAndAdsSchema(): Promise<void> {
               AND table_name = 'shop_storefront_themes'
               AND column_name = 'draft_config_json'
           ) AS has_draft_col,
+          (to_regclass('public.shop_ad_events') IS NOT NULL) AS has_ad_events,
+          EXISTS (
+            SELECT 1 FROM information_schema.columns
+            WHERE table_schema = 'public'
+              AND table_name = 'shop_advertisements'
+              AND column_name = 'funding_source'
+          ) AS has_ad_funding_col,
           (SELECT COUNT(*)::int FROM marketplace_categories) AS cat_cnt
       `;
       const r = probe[0] as
@@ -312,6 +353,8 @@ export async function ensureCategoriesAndAdsSchema(): Promise<void> {
             has_subcats?: boolean;
             has_shop_cats?: boolean;
             has_draft_col?: boolean;
+            has_ad_events?: boolean;
+            has_ad_funding_col?: boolean;
             cat_cnt?: number;
           }
         | undefined;
@@ -323,6 +366,8 @@ export async function ensureCategoriesAndAdsSchema(): Promise<void> {
         r?.has_subcats &&
         r?.has_shop_cats &&
         r?.has_draft_col &&
+        r?.has_ad_events &&
+        r?.has_ad_funding_col &&
         Number(r.cat_cnt || 0) >= DEFAULT_MARKETPLACE_CATEGORIES.length
       ) {
         catsInitialized = true;
@@ -576,6 +621,46 @@ export async function ensureCategoriesAndAdsSchema(): Promise<void> {
       )
     `;
 
+    // Phase 5 additive extensions on shop_advertisements (funding separation, scheduling, targeting, priority)
+    await sql`ALTER TABLE shop_advertisements ADD COLUMN IF NOT EXISTS funding_source TEXT NOT NULL DEFAULT 'partner_funded'`;
+    await sql`ALTER TABLE shop_advertisements ADD COLUMN IF NOT EXISTS template_key TEXT`;
+    await sql`ALTER TABLE shop_advertisements ADD COLUMN IF NOT EXISTS priority INT NOT NULL DEFAULT 10`;
+    await sql`ALTER TABLE shop_advertisements ADD COLUMN IF NOT EXISTS budget_inr DOUBLE PRECISION NOT NULL DEFAULT 0`;
+    await sql`ALTER TABLE shop_advertisements ADD COLUMN IF NOT EXISTS target_area TEXT`;
+    await sql`ALTER TABLE shop_advertisements ADD COLUMN IF NOT EXISTS campaign_type TEXT`;
+    await sql`ALTER TABLE shop_advertisements ADD COLUMN IF NOT EXISTS discount_text TEXT`;
+    await sql`ALTER TABLE shop_advertisements ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT TRUE`;
+    await sql`ALTER TABLE shop_advertisements ADD COLUMN IF NOT EXISTS approved_by TEXT`;
+    await sql`ALTER TABLE shop_advertisements ADD COLUMN IF NOT EXISTS approved_at TIMESTAMPTZ`;
+    await sql`ALTER TABLE shop_advertisements DROP CONSTRAINT IF EXISTS shop_advertisements_placement_check`;
+    await sql`
+      ALTER TABLE shop_advertisements
+      ADD CONSTRAINT shop_advertisements_placement_check
+      CHECK (placement IN ('homepage_banner','featured_shop','sponsored_product','category_banner','shop_banner','offer_strip'))
+    `;
+
+    // Phase 5 additive metrics columns
+    await sql`ALTER TABLE shop_ad_metrics ADD COLUMN IF NOT EXISTS product_views BIGINT NOT NULL DEFAULT 0`;
+    await sql`ALTER TABLE shop_ad_metrics ADD COLUMN IF NOT EXISTS cart_adds BIGINT NOT NULL DEFAULT 0`;
+    await sql`ALTER TABLE shop_ad_metrics ADD COLUMN IF NOT EXISTS revenue_attributed_inr DOUBLE PRECISION NOT NULL DEFAULT 0`;
+
+    // Phase 5 deduplicated advertisement analytics event log
+    await sql`
+      CREATE TABLE IF NOT EXISTS shop_ad_events (
+        event_key TEXT PRIMARY KEY,
+        ad_id TEXT NOT NULL,
+        shop_id TEXT,
+        target_category TEXT,
+        metric TEXT NOT NULL CHECK (metric IN ('impression','click','product_view','cart_add','order_attributed')),
+        order_id TEXT,
+        revenue_inr DOUBLE PRECISION NOT NULL DEFAULT 0,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `;
+    await sql`CREATE INDEX IF NOT EXISTS idx_shop_ad_events_ad_metric ON shop_ad_events (ad_id, metric, created_at DESC)`;
+    await sql`CREATE INDEX IF NOT EXISTS idx_shop_ad_events_shop_time ON shop_ad_events (shop_id, created_at DESC)`;
+    await sql`CREATE INDEX IF NOT EXISTS idx_shop_ad_events_time ON shop_ad_events (created_at DESC)`;
+
     catsInitialized = true;
   })().catch((err) => {
     catsPromise = null;
@@ -762,12 +847,36 @@ export async function softDeleteMarketplaceCategory(slug: string, updatedBy: str
 
 export async function recordAdMetric(
   adId: string,
-  metric: "impression" | "click" | "order_attributed"
-): Promise<void> {
+  metric: "impression" | "click" | "product_view" | "cart_add" | "order_attributed",
+  opts?: {
+    eventKey?: string;
+    shopId?: string | null;
+    targetCategory?: string | null;
+    orderId?: string | null;
+    revenueInr?: number;
+  }
+): Promise<boolean> {
   await ensureCategoriesAndAdsSchema();
   const sql = getAdminSql();
   const cleanId = adId.trim().slice(0, 80);
-  if (!cleanId) return;
+  if (!cleanId) return false;
+  const revenueInr = Math.max(0, Number(opts?.revenueInr || 0));
+
+  // If an idempotent dedup key is provided, insert once and skip duplicate counters
+  if (opts?.eventKey) {
+    const inserted = await sql`
+      INSERT INTO shop_ad_events (
+        event_key, ad_id, shop_id, target_category, metric, order_id, revenue_inr
+      ) VALUES (
+        ${opts.eventKey.slice(0, 128)}, ${cleanId}, ${opts.shopId || null},
+        ${opts.targetCategory || null}, ${metric}, ${opts.orderId || null}, ${revenueInr}
+      )
+      ON CONFLICT (event_key) DO NOTHING
+      RETURNING event_key
+    `;
+    if (inserted.length === 0) return false;
+  }
+
   if (metric === "impression") {
     await sql`
       INSERT INTO shop_ad_metrics (ad_id, impressions, updated_at)
@@ -782,14 +891,31 @@ export async function recordAdMetric(
       ON CONFLICT (ad_id) DO UPDATE SET
         clicks = shop_ad_metrics.clicks + 1, updated_at = NOW()
     `;
-  } else {
+  } else if (metric === "product_view") {
     await sql`
-      INSERT INTO shop_ad_metrics (ad_id, orders_attributed, updated_at)
+      INSERT INTO shop_ad_metrics (ad_id, product_views, updated_at)
       VALUES (${cleanId}, 1, NOW())
       ON CONFLICT (ad_id) DO UPDATE SET
-        orders_attributed = shop_ad_metrics.orders_attributed + 1, updated_at = NOW()
+        product_views = shop_ad_metrics.product_views + 1, updated_at = NOW()
+    `;
+  } else if (metric === "cart_add") {
+    await sql`
+      INSERT INTO shop_ad_metrics (ad_id, cart_adds, updated_at)
+      VALUES (${cleanId}, 1, NOW())
+      ON CONFLICT (ad_id) DO UPDATE SET
+        cart_adds = shop_ad_metrics.cart_adds + 1, updated_at = NOW()
+    `;
+  } else {
+    await sql`
+      INSERT INTO shop_ad_metrics (ad_id, orders_attributed, revenue_attributed_inr, updated_at)
+      VALUES (${cleanId}, 1, ${revenueInr}, NOW())
+      ON CONFLICT (ad_id) DO UPDATE SET
+        orders_attributed = shop_ad_metrics.orders_attributed + 1,
+        revenue_attributed_inr = shop_ad_metrics.revenue_attributed_inr + ${revenueInr},
+        updated_at = NOW()
     `;
   }
+  return true;
 }
 
 export async function getShopStorefrontTheme(shopId: string): Promise<ShopStorefrontThemeRow | null> {
@@ -828,46 +954,119 @@ export async function getShopStorefrontTheme(shopId: string): Promise<ShopStoref
   }
 }
 
+function mapAdRow(r: Record<string, unknown>): ShopAdRow {
+  return {
+    id: String(r.id),
+    shop_id: String(r.shop_id),
+    shop_name: String(r.shop_name || ""),
+    title: String(r.title || ""),
+    subtitle: String(r.subtitle || ""),
+    banner_image: r.banner_image ? String(r.banner_image) : null,
+    placement: String(r.placement) as AdPlacement,
+    target_category: r.target_category ? String(r.target_category) : null,
+    target_product_id: r.target_product_id ? String(r.target_product_id) : null,
+    target_area: r.target_area ? String(r.target_area) : null,
+    cta_label: String(r.cta_label || "Shop Now"),
+    coupon_code: r.coupon_code ? String(r.coupon_code) : null,
+    price_inr: Number(r.price_inr || 0),
+    budget_inr: Number(r.budget_inr || 0),
+    priority: Number(r.priority ?? 10),
+    funding_source:
+      String(r.funding_source || "partner_funded") === "platform_funded"
+        ? "platform_funded"
+        : "partner_funded",
+    template_key: r.template_key ? String(r.template_key) : null,
+    campaign_type: r.campaign_type ? String(r.campaign_type) : null,
+    discount_text: r.discount_text ? String(r.discount_text) : null,
+    is_active: r.is_active !== false,
+    approved_by: r.approved_by ? String(r.approved_by) : null,
+    approved_at: r.approved_at ? String(r.approved_at) : null,
+    status: String(r.status) as ShopAdRow["status"],
+    starts_at: String(r.starts_at),
+    ends_at: String(r.ends_at),
+    admin_note: r.admin_note ? String(r.admin_note) : null,
+    created_at: String(r.created_at),
+  };
+}
+
 export async function listShopAds(opts?: {
   activeOnly?: boolean;
   shopId?: string;
   placement?: string;
   category?: string;
+  area?: string;
+  campaignType?: string;
+  fundingSource?: AdFundingSource;
 }): Promise<ShopAdRow[]> {
   await ensureCategoriesAndAdsSchema();
   const sql = getAdminSql();
-  const rows = await sql`SELECT * FROM shop_advertisements ORDER BY created_at DESC LIMIT 200`;
+  const rows = await sql`
+    SELECT * FROM shop_advertisements
+    ORDER BY COALESCE(priority, 10) DESC, created_at DESC
+    LIMIT 300
+  `;
   const nowMs = Date.now();
+  const areaNorm = opts?.area?.trim().toLowerCase() || "";
   return (rows as Array<Record<string, unknown>>)
-    .map((r) => ({
-      id: String(r.id),
-      shop_id: String(r.shop_id),
-      shop_name: String(r.shop_name || ""),
-      title: String(r.title || ""),
-      subtitle: String(r.subtitle || ""),
-      banner_image: r.banner_image ? String(r.banner_image) : null,
-      placement: String(r.placement) as ShopAdRow["placement"],
-      target_category: r.target_category ? String(r.target_category) : null,
-      target_product_id: r.target_product_id ? String(r.target_product_id) : null,
-      cta_label: String(r.cta_label || "Shop Now"),
-      coupon_code: r.coupon_code ? String(r.coupon_code) : null,
-      price_inr: Number(r.price_inr || 0),
-      status: String(r.status) as ShopAdRow["status"],
-      starts_at: String(r.starts_at),
-      ends_at: String(r.ends_at),
-      admin_note: r.admin_note ? String(r.admin_note) : null,
-      created_at: String(r.created_at),
-    }))
+    .map(mapAdRow)
     .filter((a) => {
       if (opts?.shopId && a.shop_id !== opts.shopId) return false;
       if (opts?.placement && a.placement !== opts.placement) return false;
+      if (opts?.fundingSource && a.funding_source !== opts.fundingSource) return false;
+      if (opts?.campaignType && a.campaign_type !== opts.campaignType) return false;
       if (opts?.category && a.target_category && a.target_category !== opts.category) return false;
+      if (areaNorm && a.target_area) {
+        const targets = a.target_area
+          .toLowerCase()
+          .split(",")
+          .map((t) => t.trim())
+          .filter(Boolean);
+        if (targets.length > 0 && !targets.some((t) => areaNorm.includes(t) || t.includes(areaNorm))) {
+          return false;
+        }
+      }
       if (opts?.activeOnly) {
         if (a.status !== "active") return false;
-        if (new Date(a.ends_at).getTime() <= nowMs) return false;
+        if (a.is_active === false) return false;
+        const startMs = new Date(a.starts_at).getTime();
+        const endMs = new Date(a.ends_at).getTime();
+        if (Number.isFinite(startMs) && startMs > nowMs) return false;
+        if (!Number.isFinite(endMs) || endMs <= nowMs) return false;
       }
       return true;
     });
+}
+
+export async function listShopAdsWithMetrics(opts?: {
+  shopId?: string;
+  fundingSource?: AdFundingSource;
+}): Promise<ShopAdWithMetricsRow[]> {
+  const ads = await listShopAds(opts);
+  if (ads.length === 0) return [];
+  const sql = getAdminSql();
+  const metricRows = await sql`SELECT * FROM shop_ad_metrics`;
+  const map = new Map<string, Record<string, unknown>>();
+  for (const m of metricRows as Array<Record<string, unknown>>) {
+    map.set(String(m.ad_id), m);
+  }
+  return ads.map((ad) => {
+    const m = map.get(ad.id);
+    const impressions = Number(m?.impressions || 0);
+    const clicks = Number(m?.clicks || 0);
+    return {
+      ...ad,
+      metrics: {
+        ad_id: ad.id,
+        impressions,
+        clicks,
+        product_views: Number(m?.product_views || 0),
+        cart_adds: Number(m?.cart_adds || 0),
+        orders_attributed: Number(m?.orders_attributed || 0),
+        revenue_attributed_inr: Number(m?.revenue_attributed_inr || 0),
+        ctr_pct: impressions > 0 ? Math.round((clicks / impressions) * 1000) / 10 : 0,
+      },
+    };
+  });
 }
 
 export async function createShopCategoryApprovalRequest(params: {

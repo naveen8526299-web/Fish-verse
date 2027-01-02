@@ -5,6 +5,7 @@ import {
   generateReferralCode,
   notifyEvent,
 } from "@/lib/commerce-v3-db";
+import { validateOfferCalculation } from "@/lib/ads-templates";
 import { getAdminSql } from "@/lib/admin-db";
 import { getAdminSession } from "@/lib/admin-auth";
 import { readMarketplace, mutateMarketplace } from "@/lib/marketplace";
@@ -87,45 +88,73 @@ export async function GET(request: Request) {
       const code = (url.searchParams.get("code") || "").trim().toUpperCase();
       const subtotal = Math.max(0, Number(url.searchParams.get("subtotal") || 0));
       const phone10 = extractIndian10Digits(url.searchParams.get("phone") || "") || "";
+      const categorySlug = url.searchParams.get("category") || undefined;
+      const productIdsRaw = url.searchParams.get("productIds") || "";
+      const productIds = productIdsRaw
+        ? productIdsRaw.split(",").map((x) => x.trim()).filter(Boolean)
+        : undefined;
+      const hasExistingDiscount = url.searchParams.get("hasExistingDiscount") === "true";
       if (!code) return NextResponse.json({ valid: false, error: "Enter a coupon code." });
       const rows = await sql`
-        SELECT * FROM v3_coupons
-        WHERE UPPER(code) = ${code} AND is_active = TRUE
-          AND NOW() >= valid_from AND NOW() <= valid_until
-        LIMIT 1
+        SELECT * FROM v3_coupons WHERE UPPER(code) = ${code} LIMIT 1
       `;
       if (rows.length === 0) {
-        return NextResponse.json({ valid: false, error: "Invalid or expired coupon code." });
+        return NextResponse.json({ valid: false, error: "Invalid coupon code." });
       }
-      const c = rows[0];
-      if (c.shop_id && shopId && String(c.shop_id) !== shopId) {
-        return NextResponse.json({ valid: false, error: "Coupon is not valid for this shop." });
-      }
-      if (subtotal < Number(c.min_order_value || 0)) {
-        return NextResponse.json({
-          valid: false,
-          error: `Minimum order ₹${Number(c.min_order_value || 0)} required.`,
-        });
-      }
-      if (c.global_limit !== null && Number(c.used_count || 0) >= Number(c.global_limit)) {
-        return NextResponse.json({ valid: false, error: "Coupon usage limit reached." });
-      }
+      const c = rows[0] as Record<string, unknown>;
+      let customerRedemptionCount = 0;
       if (phone10) {
         const usedByCust = await sql`
           SELECT COUNT(*)::int AS cnt FROM v3_coupon_redemptions
           WHERE UPPER(code) = ${code} AND customer_phone = ${phone10}
         `;
-        if (Number(usedByCust[0]?.cnt || 0) >= Number(c.per_customer_limit || 1)) {
-          return NextResponse.json({ valid: false, error: "You have already used this coupon." });
-        }
+        customerRedemptionCount = Number(usedByCust[0]?.cnt || 0);
       }
-      let discount =
-        c.discount_type === "percent"
-          ? Math.round((subtotal * Number(c.discount_value || 0)) / 100)
-          : Number(c.discount_value || 0);
-      if (c.max_discount !== null) discount = Math.min(discount, Number(c.max_discount));
-      discount = Math.min(discount, subtotal);
-      return NextResponse.json({ valid: true, code: String(c.code), discount });
+      const result = validateOfferCalculation(
+        {
+          code: String(c.code),
+          shop_id: c.shop_id ? String(c.shop_id) : null,
+          funding_source: c.funding_source ? String(c.funding_source) : "partner_funded",
+          discount_type: String(c.discount_type),
+          discount_value: Number(c.discount_value || 0),
+          max_discount: c.max_discount !== null && c.max_discount !== undefined ? Number(c.max_discount) : null,
+          min_order_value: Number(c.min_order_value || 0),
+          global_limit: c.global_limit !== null && c.global_limit !== undefined ? Number(c.global_limit) : null,
+          used_count: Number(c.used_count || 0),
+          per_customer_limit: Number(c.per_customer_limit || 1),
+          valid_from: c.valid_from ? String(c.valid_from) : null,
+          valid_until: c.valid_until ? String(c.valid_until) : null,
+          is_active: Boolean(c.is_active),
+          category_slug: c.category_slug ? String(c.category_slug) : null,
+          applies_to_product_ids: Array.isArray(c.applies_to_product_ids_json)
+            ? (c.applies_to_product_ids_json as string[])
+            : [],
+          first_order_only: Boolean(c.first_order_only),
+          free_delivery: Boolean(c.free_delivery),
+          stackable: Boolean(c.stackable),
+        },
+        {
+          code,
+          shopId,
+          categorySlug,
+          productIds,
+          subtotal,
+          hasExistingDiscount,
+          customerRedemptionCount,
+        }
+      );
+      if (!result.valid) {
+        return NextResponse.json({ valid: false, error: result.error });
+      }
+      return NextResponse.json({
+        valid: true,
+        code: result.code,
+        discount: result.discountAmount,
+        freeDelivery: result.freeDelivery,
+        finalSubtotal: result.finalSubtotal,
+        fundingSource: result.fundingSource,
+        termsText: c.terms_text ? String(c.terms_text) : null,
+      });
     }
 
     if (mode === "coupons_list") {
@@ -463,28 +492,64 @@ export async function POST(request: Request) {
     if (action === "create_coupon") {
       const code = String(body.code || "").trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "");
       if (code.length < 3) return NextResponse.json({ error: "Coupon code must be at least 3 characters." }, { status: 400 });
+      // Strict funding-source rule: partners ALWAYS fund their own coupons!
+      const fundingSource =
+        isAdmin && body.fundingSource === "platform_funded" ? "platform_funded" : "partner_funded";
+      const validFrom = body.validFrom ? new Date(String(body.validFrom)) : new Date();
+      const validUntil = body.validUntil
+        ? new Date(String(body.validUntil))
+        : new Date(Date.now() + 30 * 86_400_000);
+      if (!Number.isFinite(validFrom.getTime()) || !Number.isFinite(validUntil.getTime()) || validUntil <= validFrom) {
+        return NextResponse.json({ error: "End date must be after start date." }, { status: 400 });
+      }
+      const productIds = Array.isArray(body.appliesToProductIds)
+        ? body.appliesToProductIds.map((p) => String(p).trim()).filter(Boolean).slice(0, 50)
+        : [];
       await sql`
         INSERT INTO v3_coupons (
-          code, shop_id, discount_type, discount_value, max_discount, min_order_value,
-          global_limit, per_customer_limit, is_active
+          code, shop_id, funding_source, discount_type, discount_value, max_discount, min_order_value,
+          global_limit, per_customer_limit, category_slug, applies_to_product_ids_json,
+          campaign_type, first_order_only, free_delivery, stackable, terms_text,
+          valid_from, valid_until, is_active
         ) VALUES (
           ${code}, ${isAdmin && body.platformWide ? null : effectiveShopId},
+          ${fundingSource},
           ${body.discountType === "percent" ? "percent" : "flat"},
           ${Math.max(1, Number(body.discountValue || 50))},
           ${body.maxDiscount ? Math.max(1, Number(body.maxDiscount)) : null},
           ${Math.max(0, Number(body.minOrderValue || 0))},
           ${body.globalLimit ? Math.max(1, Math.round(Number(body.globalLimit))) : null},
           ${Math.max(1, Math.round(Number(body.perCustomerLimit || 1)))},
+          ${body.categorySlug ? String(body.categorySlug).slice(0, 40) : null},
+          ${JSON.stringify(productIds)}::jsonb,
+          ${body.campaignType ? String(body.campaignType).slice(0, 40) : null},
+          ${Boolean(body.firstOrderOnly)},
+          ${Boolean(body.freeDelivery)},
+          ${Boolean(body.stackable)},
+          ${body.termsText ? String(body.termsText).trim().slice(0, 300) : null},
+          ${validFrom.toISOString()},
+          ${validUntil.toISOString()},
           TRUE
         )
         ON CONFLICT (code) DO UPDATE SET
+          funding_source = EXCLUDED.funding_source,
           discount_type = EXCLUDED.discount_type,
           discount_value = EXCLUDED.discount_value,
           max_discount = EXCLUDED.max_discount,
           min_order_value = EXCLUDED.min_order_value,
+          category_slug = EXCLUDED.category_slug,
+          applies_to_product_ids_json = EXCLUDED.applies_to_product_ids_json,
+          campaign_type = EXCLUDED.campaign_type,
+          first_order_only = EXCLUDED.first_order_only,
+          free_delivery = EXCLUDED.free_delivery,
+          stackable = EXCLUDED.stackable,
+          terms_text = EXCLUDED.terms_text,
+          valid_from = EXCLUDED.valid_from,
+          valid_until = EXCLUDED.valid_until,
           is_active = TRUE
+        WHERE v3_coupons.shop_id = EXCLUDED.shop_id OR ${isAdmin}
       `;
-      return NextResponse.json({ ok: true, code });
+      return NextResponse.json({ ok: true, code, fundingSource });
     }
 
     if (action === "toggle_coupon" && body.code) {

@@ -1808,6 +1808,8 @@ export function MarketplaceApp({
             lang={lang}
             shops={shops}
             products={products}
+            ads={initialAds}
+            offers={offers}
           />
         ) : (
         <section id="fish-menu" className="space-y-5">

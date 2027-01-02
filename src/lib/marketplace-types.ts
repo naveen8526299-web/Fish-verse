@@ -543,6 +543,15 @@ export interface MarketplaceOffer {
   minBillAmount: number;
   timeWindow?: string;
   active: boolean;
+  /** Who pays for the discount so FissoFish never absorbs partner-funded promos */
+  fundingSource?: "partner_funded" | "platform_funded";
+  campaignType?: string;
+  categorySlug?: string;
+  appliesToProductIds?: string[];
+  firstOrderOnly?: boolean;
+  stackable?: boolean;
+  validUntil?: string;
+  termsText?: string;
 }
 
 export interface OrderLineItem {
