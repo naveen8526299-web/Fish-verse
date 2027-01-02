@@ -1,14 +1,14 @@
 {
   "id": "/partner/",
-  "name": "Fisso Partner — Shop Manager",
+  "name": "FissoFish Partner — Shop Manager",
   "short_name": "Fisso Partner",
-  "description": "Manage daily fish rates, orders, billing, staff, and delivery in Fisso Partner.",
+  "description": "Manage daily rates, products, stock, orders, offers, and store design in FissoFish Partner.",
   "start_url": "/partner/",
   "scope": "/partner/",
   "display": "standalone",
   "orientation": "portrait",
-  "theme_color": "#031628",
-  "background_color": "#031628",
+  "theme_color": "#102B2E",
+  "background_color": "#F8F7F2",
   "categories": ["business", "productivity"],
   "icons": [
     {
@@ -28,6 +28,26 @@
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Partner Dashboard",
+      "short_name": "Dashboard",
+      "url": "/partner/",
+      "icons": [{ "src": "/icons/partner-icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Manage Orders",
+      "short_name": "Orders",
+      "url": "/partner/orders",
+      "icons": [{ "src": "/icons/partner-icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Products & Rates",
+      "short_name": "Products",
+      "url": "/partner/products",
+      "icons": [{ "src": "/icons/partner-icon-192.png", "sizes": "192x192" }]
     }
   ]
 }

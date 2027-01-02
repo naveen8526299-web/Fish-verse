@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { OtpAuthWidget } from "@/components/auth/OtpAuthWidget";
 import { LIVE_SITE_URL } from "@/lib/marketplace-types";
+import { buildReferralShareUrl, buildReferralWhatsAppUrl } from "@/lib/referral-utils";
 
 interface TierObj {
   slug: string;
@@ -205,7 +206,7 @@ export function RewardsWalletClient() {
   const acct = data?.account;
   const tier = data?.tierProgress;
   const shareUrl = acct?.referralCode
-    ? `${LIVE_SITE_URL}/?ref=${encodeURIComponent(acct.referralCode)}`
+    ? buildReferralShareUrl(acct.referralCode, LIVE_SITE_URL)
     : LIVE_SITE_URL;
 
   return (
@@ -503,9 +504,7 @@ export function RewardsWalletClient() {
                       <Copy className="h-4 w-4" /> Copy link
                     </button>
                     <a
-                      href={`https://wa.me/?text=${encodeURIComponent(
-                        `Order fresh fish on FissoFish! Use my referral code ${acct.referralCode} and we both earn rewards after your first delivered order: ${shareUrl}`
-                      )}`}
+                      href={buildReferralWhatsAppUrl(acct.referralCode, LIVE_SITE_URL)}
                       rel="noopener noreferrer"
                       className="inline-flex min-h-[46px] items-center gap-1.5 rounded-xl bg-[#102B2E] px-4 text-xs font-bold text-[#F8F7F2]"
                     >

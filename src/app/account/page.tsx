@@ -17,15 +17,21 @@ export const metadata = {
 
 const LINKS = [
   {
+    href: "/rewards",
+    title: "FissoFish Rewards & Referrals",
+    desc: "Earn points on delivered orders, redeem at checkout & share your fissofish.in/ref/ link.",
+    icon: Gift,
+  },
+  {
     href: "/orders",
-    title: "My Orders & Tracking",
-    desc: "View live order status, bills, and previous purchases anytime.",
+    title: "Quick Reorder & Order History",
+    desc: "Reorder past purchases at live DB prices, track orders & download bills anytime.",
     icon: Package,
   },
   {
     href: "/wishlist",
-    title: "Saved Wishlist",
-    desc: "Products and favourite local shops saved to your account.",
+    title: "Saved Wishlist & Favourite Shops",
+    desc: "Reopen favourite local shops and saved items in one tap.",
     icon: Heart,
   },
   {
@@ -33,12 +39,6 @@ const LINKS = [
     title: "Subscriptions & Repeats",
     desc: "Scheduled fresh orders and weekly family deliveries.",
     icon: Repeat,
-  },
-  {
-    href: "/rewards",
-    title: "FissoFish Rewards",
-    desc: "Check points balance, membership tier, and referral code.",
-    icon: Gift,
   },
   {
     href: "/cart",

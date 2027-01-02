@@ -1,14 +1,14 @@
 {
   "id": "/",
-  "name": "Fisso — Fresh Dam & Sea Fish",
-  "short_name": "Fisso",
-  "description": "Order fresh Dam & Sea fish from trusted local shops in Gandhipuram, Coimbatore.",
+  "name": "FissoFish — Fresh Fish, Chicken, Mutton & Eggs",
+  "short_name": "FissoFish",
+  "description": "Order fresh fish, seafood, chicken, mutton, and eggs from trusted local shops in Coimbatore.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
-  "theme_color": "#031628",
-  "background_color": "#031628",
+  "theme_color": "#102B2E",
+  "background_color": "#F8F7F2",
   "categories": ["food", "shopping"],
   "icons": [
     {
@@ -28,6 +28,32 @@
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Fish & Seafood",
+      "short_name": "Fish",
+      "url": "/category/fish",
+      "icons": [{ "src": "/icons/customer-icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Chicken & Naatu Kozhi",
+      "short_name": "Chicken",
+      "url": "/category/chicken",
+      "icons": [{ "src": "/icons/customer-icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "My Orders",
+      "short_name": "Orders",
+      "url": "/orders",
+      "icons": [{ "src": "/icons/customer-icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Basket",
+      "short_name": "Cart",
+      "url": "/cart",
+      "icons": [{ "src": "/icons/customer-icon-192.png", "sizes": "192x192" }]
     }
   ]
 }

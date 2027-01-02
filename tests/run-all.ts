@@ -13,6 +13,8 @@ import { runPhase6PartnerDashboardTests } from "./phase6-partner-dashboard.test"
 import { runPhase7SuperAdminTests } from "./phase7-super-admin.test";
 import { runPhase8MultishopCartTests } from "./phase8-multishop-cart.test";
 import { runPhase9SeoLaunchTests } from "./phase9-seo-search-launch.test";
+import { runPhase10LoyaltyTests } from "./phase10-loyalty-referrals.test";
+import { runPhase11PwaTests } from "./phase11-pwa-push.test";
 
 const all = [
   ...runAuthSecurityTests(),
@@ -26,6 +28,8 @@ const all = [
   ...runPhase7SuperAdminTests(),
   ...runPhase8MultishopCartTests(),
   ...runPhase9SeoLaunchTests(),
+  ...runPhase10LoyaltyTests(),
+  ...runPhase11PwaTests(),
 ];
 
 for (const r of all) {
