@@ -29,6 +29,7 @@ export default function robots(): MetadataRoute.Robots {
           "/careers",
           "/news",
           "/press",
+          "/fish-guide",
         ],
         disallow: [
           "/api/",

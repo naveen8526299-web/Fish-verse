@@ -19,6 +19,7 @@ export function StorefrontFooter() {
             <li><Link href="/category/chicken" className="hover:underline">Chicken &amp; Naatu Kozhi</Link></li>
             <li><Link href="/category/mutton" className="hover:underline">Goat &amp; Mutton</Link></li>
             <li><Link href="/category/eggs" className="hover:underline">Eggs &amp; Marinades</Link></li>
+            <li><Link href="/fish-guide" className="hover:underline">Fish &amp; Seafood Guide (EN/தமிழ்)</Link></li>
           </ul>
         </div>
 

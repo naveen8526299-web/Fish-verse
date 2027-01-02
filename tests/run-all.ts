@@ -20,6 +20,7 @@ import { runPhase13Tests } from "./phase13-routes-and-polish.test";
 import { runPhase14To20Tests } from "./phase14-to-20-final-audit.test";
 import { runPhase21Tests } from "./phase21-corporate-launch.test";
 import { runPhase22And23Tests } from "./phase22-23-integration.test";
+import { runVoiceAssistantTests } from "./voice-assistant.test";
 
 const all = [
   ...runAuthSecurityTests(),
@@ -40,6 +41,7 @@ const all = [
   ...runPhase14To20Tests(),
   ...runPhase21Tests(),
   ...runPhase22And23Tests(),
+  ...runVoiceAssistantTests(),
 ];
 
 for (const r of all) {

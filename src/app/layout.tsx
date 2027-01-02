@@ -4,6 +4,7 @@ import { Fraunces, Plus_Jakarta_Sans, Manrope, JetBrains_Mono, Noto_Sans_Tamil }
 import { Toaster } from "sonner";
 import { CookieConsentBanner } from "@/components/legal/CookieConsentBanner";
 import { NavigationHistoryProvider } from "@/components/navigation/NavigationHistoryProvider";
+import { VoiceShoppingAssistant } from "@/components/assistant/VoiceShoppingAssistant";
 import { LIVE_SITE_URL } from "@/lib/marketplace-types";
 import { safeJsonLd } from "@/lib/security";
 import "./globals.css";
@@ -83,10 +84,10 @@ export const metadata: Metadata = {
   openGraph: {
     type: "website",
     url: LIVE_SITE_URL,
-    siteName: "Fisso",
-    title: "Fisso — Fresh Dam & Sea Fish",
+    siteName: "FissoFish",
+    title: "FissoFish — Fresh Local Marketplace",
     description:
-      "Fresh Dam & Sea fish delivered from trusted local shops in Coimbatore with live GPS ETA, cut choices, and digital bills.",
+      "Fresh fish, seafood, chicken, mutton & eggs delivered from trusted local shops in Coimbatore with custom cuts and digital bills.",
     images: [
       {
         url: "/icons/customer-logo.png",
@@ -196,6 +197,7 @@ export default function RootLayout({
         )}
         <NavigationHistoryProvider>
           {children}
+          <VoiceShoppingAssistant />
           <CookieConsentBanner />
           <Toaster
             position="top-center"
