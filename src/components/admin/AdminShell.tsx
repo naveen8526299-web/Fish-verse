@@ -57,6 +57,7 @@ const NAV_ITEMS: Array<{
   { href: "/admin", label: "Overview", resource: "overview", icon: LayoutDashboard },
   { href: "/admin/requests", label: "Registration Requests", resource: "shops", icon: UserPlus },
   { href: "/admin/growth", label: "Growth & Leads CRM", resource: "shops", icon: BarChart3 },
+  { href: "/admin/partner-success", label: "Partner Success", resource: "shops", icon: ShieldCheck },
   { href: "/admin/shops", label: "Shops", resource: "shops", icon: Store },
   { href: "/admin/orders", label: "Orders", resource: "orders", icon: Package },
   { href: "/admin/customers", label: "Customers", resource: "customers", icon: Users },

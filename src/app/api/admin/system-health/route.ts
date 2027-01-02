@@ -58,7 +58,7 @@ export async function GET(request: Request) {
         WHERE key IN ('maintenance_mode', 'fissofish_delivery_network')
       `,
       sql`SELECT COUNT(*)::int AS cnt FROM admin_alerts WHERE status = 'open'`.catch(() => [{ cnt: 0 }]),
-      sql`SELECT COUNT(*)::int AS cnt FROM admin_orders WHERE status IN ('Pending', 'Placed', 'New') AND is_demo = FALSE`.catch(() => [{ cnt: 0 }]),
+      sql`SELECT COUNT(*)::int AS cnt FROM admin_ops_orders WHERE order_status = 'Order Received' AND is_demo = FALSE`.catch(() => [{ cnt: 0 }]),
       sql`SELECT COUNT(*)::int AS cnt FROM payment_webhook_events WHERE status = 'failed'`.catch(() => [{ cnt: 0 }]),
     ]);
 
