@@ -19,7 +19,8 @@ import {
   slugifyText,
 } from "@/lib/seo-config";
 import { safeJsonLd } from "@/lib/security";
-import { getShopStorefrontTheme, listShopAds } from "@/lib/categories-db";
+import { ensureCategoriesAndAdsSchema, getShopStorefrontTheme, listShopAds } from "@/lib/categories-db";
+import { getAdminSql } from "@/lib/admin-db";
 import { ShopBrandBannerAndShare } from "@/components/shop/ShopBrandBannerAndShare";
 
 export const revalidate = 30;
@@ -88,10 +89,31 @@ export default async function ShopByIdOrSlugPage({
   };
 
   const realReviews = state.reviews.filter((r) => r.shopId === shop.id);
-  const [theme, shopAds] = await Promise.all([
+  const [theme, shopAds, collectionRows] = await Promise.all([
     getShopStorefrontTheme(shop.id),
     listShopAds({ activeOnly: true, shopId: shop.id }).catch(() => []),
+    (async () => {
+      try {
+        await ensureCategoriesAndAdsSchema();
+        const sql = getAdminSql();
+        return (await sql`
+          SELECT id, title, description, product_ids_json
+          FROM shop_collections
+          WHERE shop_id = ${shop.id} AND enabled = TRUE
+          ORDER BY sort_order ASC, created_at DESC
+          LIMIT 4
+        `) as Array<{ id: string; title: string; description: string | null; product_ids_json: string[] }>;
+      } catch {
+        return [];
+      }
+    })(),
   ]);
+  const shopCollections = collectionRows.map((c) => ({
+    id: String(c.id),
+    title: String(c.title),
+    description: c.description ? String(c.description) : null,
+    productIds: Array.isArray(c.product_ids_json) ? c.product_ids_json.map(String) : [],
+  }));
   const shopProducts = state.products.filter((p) => p.shopId === shop.id);
   const avgRating =
     realReviews.length > 0
@@ -126,6 +148,8 @@ export default async function ShopByIdOrSlugPage({
         reviewCount={realReviews.length}
         avgRating={avgRating}
         ads={shopAds}
+        collections={shopCollections}
+        hideHeader
       />
       <MarketplaceApp initialShopSlug={shop.slug} initialData={initialData} />
     </>

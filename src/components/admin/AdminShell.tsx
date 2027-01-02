@@ -73,6 +73,7 @@ const NAV_ITEMS: Array<{
   { href: "/admin/content", label: "Content & Comms", resource: "content", icon: Megaphone },
   { href: "/admin/reviews", label: "Reviews", resource: "reviews", icon: Star },
   { href: "/admin/analytics", label: "Analytics", resource: "analytics", icon: BarChart3 },
+  { href: "/admin/ai-insights", label: "AI Insights", resource: "analytics", icon: ShieldCheck },
   { href: "/admin/alerts", label: "Alerts", resource: "alerts", icon: Bell },
   { href: "/admin/audit-logs", label: "Audit Logs", resource: "audit_logs", icon: ScrollText },
   { href: "/admin/compliance", label: "Legal & Compliance", resource: "settings", icon: ShieldCheck },

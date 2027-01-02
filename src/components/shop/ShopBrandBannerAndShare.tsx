@@ -37,6 +37,8 @@ export function ShopBrandBannerAndShare({
   reviewCount,
   avgRating,
   ads = [],
+  collections = [],
+  hideHeader = false,
 }: {
   shop: MarketplaceShop;
   theme: ShopStorefrontThemeRow | null;
@@ -44,6 +46,8 @@ export function ShopBrandBannerAndShare({
   reviewCount: number;
   avgRating: number;
   ads?: ShopAdRow[];
+  collections?: Array<{ id: string; title: string; description?: string | null; productIds: string[] }>;
+  hideHeader?: boolean;
 }) {
   const [qrOpen, setQrOpen] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState<string>("");
@@ -102,7 +106,7 @@ export function ShopBrandBannerAndShare({
 
   return (
     <div className="w-full max-w-full overflow-x-hidden">
-      <StorefrontHeader />
+      {!hideHeader && <StorefrontHeader />}
 
       {published?.announcement_text && (
         <div
@@ -262,6 +266,47 @@ export function ShopBrandBannerAndShare({
       {ads.length > 0 && (
         <div className="mx-auto max-w-6xl px-4 pt-5 sm:px-6">
           <PromotionalBannerGrid ads={ads} variant="shop" maxItems={2} />
+        </div>
+      )}
+
+      {/* Partner-Curated Public Shop Collections */}
+      {collections.length > 0 && (
+        <div className="mx-auto max-w-6xl px-4 pt-5 sm:px-6 space-y-4">
+          {collections.map((col) => {
+            const items = col.productIds
+              .map((pid) => products.find((p) => p.id === pid && p.inStock))
+              .filter((x): x is MarketplaceProduct => Boolean(x))
+              .slice(0, 4);
+            if (items.length === 0) return null;
+            return (
+              <section key={col.id} className="space-y-2.5">
+                <div>
+                  <h2 className="font-display text-lg font-extrabold text-[#102B2E]">{col.title}</h2>
+                  {col.description && <p className="text-xs text-[#2E4649]">{col.description}</p>}
+                </div>
+                <div className="grid gap-3 grid-cols-2 md:grid-cols-4">
+                  {items.map((item) => {
+                    const d = getProductDisplayPrice(item);
+                    return (
+                      <Link
+                        key={`${col.id}-${item.id}`}
+                        href={`/product/${encodeURIComponent(item.id)}`}
+                        className="rounded-2xl bg-white p-3 ring-1 ring-[#DCE3DD] hover:ring-[#205651] flex items-center gap-2.5"
+                      >
+                        <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-xl bg-[#F8F7F2]">
+                          <Image src={item.imageUrl || preset.fallbackBanner} alt={item.name} fill sizes="48px" unoptimized={isApiMediaUrl(item.imageUrl)} className="object-cover" />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-xs font-extrabold text-[#102B2E] truncate">{item.name}</p>
+                          <p className="font-mono text-[11px] text-[#205651]">₹{d.price}/{d.unitEn}</p>
+                        </div>
+                      </Link>
+                    );
+                  })}
+                </div>
+              </section>
+            );
+          })}
         </div>
       )}
 
