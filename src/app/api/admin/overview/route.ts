@@ -3,6 +3,7 @@ import { ensureAdminSchema, getAdminSql } from "@/lib/admin-db";
 import { requireAdmin } from "@/lib/admin-auth";
 import { syncMarketplaceIntoAdminOps } from "@/lib/admin-sync";
 import { readMarketplace } from "@/lib/marketplace";
+import { computeAdminFinancialSummary } from "@/lib/admin-overview-utils";
 
 export async function GET(request: Request) {
   const auth = await requireAdmin(request, "overview", "view");
@@ -20,7 +21,7 @@ export async function GET(request: Request) {
   else if (range === "30d") days = 30;
   else if (range === "custom") days = Math.max(1, Math.min(90, Number(url.searchParams.get("days") || 14)));
 
-  const [shopStats, orderStats, custStats, ticketStats, alertStats, subStats, trendRows, liveState] = await Promise.all([
+  const [shopStats, orderStats, custStats, ticketStats, alertStats, subStats, subRevRows, adRevRows, refundRows, trendRows, liveState] = await Promise.all([
     sql`
       SELECT
         COUNT(*) FILTER (WHERE status = 'active')::int AS active_shops,
@@ -71,6 +72,25 @@ export async function GET(request: Request) {
       WHERE (${includeDemo} OR is_demo = FALSE)
     `,
     sql`
+      SELECT COALESCE(SUM(amount), 0)::float AS sub_rev
+      FROM subscription_payments
+      WHERE status = 'approved'
+        AND created_at >= NOW() - (${days} || ' days')::interval
+    `.catch(() => [{ sub_rev: 0 }]),
+    sql`
+      SELECT COALESCE(SUM(price_inr), 0)::float AS ad_rev
+      FROM shop_advertisements
+      WHERE status = 'active'
+        AND funding_source = 'partner_funded'
+        AND created_at >= NOW() - (${days} || ' days')::interval
+    `.catch(() => [{ ad_rev: 0 }]),
+    sql`
+      SELECT COALESCE(SUM(amount_inr), 0)::float AS refunds_rev
+      FROM admin_refund_requests
+      WHERE status IN ('approved', 'completed', 'processed')
+        AND created_at >= NOW() - (${days} || ' days')::interval
+    `.catch(() => [{ refunds_rev: 0 }]),
+    sql`
       SELECT
         TO_CHAR(DATE_TRUNC('day', created_at), 'Mon DD') AS day_label,
         DATE_TRUNC('day', created_at) AS day_sort,
@@ -104,11 +124,44 @@ export async function GET(request: Request) {
   const cancelledOrders = liveOrders.filter((o) =>
     String(o.orderStatus).toLowerCase() === "cancelled" || String(o.orderStatus).toLowerCase() === "rejected"
   ).length;
+  const shopNameMap = new Map(liveState.shops.map((s) => [s.id, s.name]));
+  const rangeStartMs = Date.now() - days * 86_400_000;
+  const ordersInWindow = liveOrders.filter((o) => new Date(o.createdAt).getTime() >= rangeStartMs);
+  const financialBreakdown = computeAdminFinancialSummary({
+    orders: ordersInWindow.map((o) => ({
+      shopId: o.shopId,
+      shopName: shopNameMap.get(o.shopId) || o.shopId,
+      orderStatus: o.orderStatus,
+      paymentStatus: o.paymentStatus,
+      grandTotal: Number(o.grandTotal || 0),
+      discountAmount: Number(o.discountAmount || 0),
+      platformFee: 0,
+      couponFundingSource: (o as { couponFundingSource?: string }).couponFundingSource,
+      items: (o.items || []).map((it) => ({
+        productId: it.productId,
+        name: it.name,
+        itemCategory: it.itemCategory,
+        lineTotal: Number(it.lineTotal || 0),
+        weightGrams: Number(it.weightGrams || 0),
+      })),
+    })),
+    subscriptionRevenueInr: Number((subRevRows[0] as { sub_rev?: number } | undefined)?.sub_rev || 0),
+    paidAdRevenueInr: Number((adRevRows[0] as { ad_rev?: number } | undefined)?.ad_rev || 0),
+    refundsInr: Number((refundRows[0] as { refunds_rev?: number } | undefined)?.refunds_rev || 0),
+  });
+  // Include SQL admin_ops_orders platform fees in platformRevenue
+  const sqlPlatformFees = Math.round(Number(orderStats[0]?.platform_rev || 0));
+  financialBreakdown.platformRevenue.platformFees = sqlPlatformFees;
+  financialBreakdown.platformRevenue.totalPlatformIncome =
+    sqlPlatformFees +
+    financialBreakdown.platformRevenue.subscriptionIncome +
+    financialBreakdown.platformRevenue.adIncome;
 
   return NextResponse.json({
     range,
     includeDemo,
     syncStats,
+    financialBreakdown,
     kpis: {
       todayOrders: Number(orderStats[0]?.today_orders || 0),
       gmv: Math.round(Number(orderStats[0]?.gmv || 0)),

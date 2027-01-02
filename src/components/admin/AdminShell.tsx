@@ -34,6 +34,8 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   UserPlus,
+  MapPin,
+  Search,
 } from "lucide-react";
 import { NotificationBell } from "@/components/shared/NotificationBell";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
@@ -76,6 +78,7 @@ const NAV_ITEMS: Array<{
   { href: "/admin/compliance", label: "Legal & Compliance", resource: "settings", icon: ShieldCheck },
   { href: "/admin/features", label: "Feature Switches", resource: "settings", icon: Sliders },
   { href: "/admin/seo", label: "SEO Manager", resource: "settings", icon: Globe },
+  { href: "/admin/locations", label: "Locations & Areas", resource: "settings", icon: MapPin },
   { href: "/admin/settings", label: "Settings", resource: "settings", icon: Settings },
 ];
 
@@ -97,6 +100,7 @@ export function AdminShell({
   const [loading, setLoading] = useState(true);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [navSearch, setNavSearch] = useState("");
   const [openAlerts, setOpenAlerts] = useState(0);
   const [pendingShopRequests, setPendingShopRequests] = useState(0);
   const [idleWarnOpen, setIdleWarnOpen] = useState(false);
@@ -283,7 +287,21 @@ export function AdminShell({
               <PanelLeftOpen className="h-4 w-4" />
             </button>
           )}
-          {permittedNav.map((item) => {
+          {!sidebarCollapsed && (
+            <div className="relative mb-2">
+              <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-slate-400" />
+              <input
+                value={navSearch}
+                onChange={(e) => setNavSearch(e.target.value)}
+                placeholder="Jump to module..."
+                aria-label="Search admin modules"
+                className="w-full min-h-[34px] rounded-xl bg-white/5 pl-8 pr-2.5 text-xs text-white placeholder:text-slate-400 ring-1 ring-white/10 focus:outline-none focus:ring-cyan-400/50"
+              />
+            </div>
+          )}
+          {permittedNav
+            .filter((item) => !navSearch.trim() || item.label.toLowerCase().includes(navSearch.trim().toLowerCase()))
+            .map((item) => {
             const Icon = item.icon;
             const active =
               item.href === "/admin"
@@ -379,7 +397,21 @@ export function AdminShell({
               </button>
             </div>
             <nav className="flex-1 overflow-y-auto p-3 space-y-1">
-              {permittedNav.map((item) => {
+              {!sidebarCollapsed && (
+            <div className="relative mb-2">
+              <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-slate-400" />
+              <input
+                value={navSearch}
+                onChange={(e) => setNavSearch(e.target.value)}
+                placeholder="Jump to module..."
+                aria-label="Search admin modules"
+                className="w-full min-h-[34px] rounded-xl bg-white/5 pl-8 pr-2.5 text-xs text-white placeholder:text-slate-400 ring-1 ring-white/10 focus:outline-none focus:ring-cyan-400/50"
+              />
+            </div>
+          )}
+          {permittedNav
+            .filter((item) => !navSearch.trim() || item.label.toLowerCase().includes(navSearch.trim().toLowerCase()))
+            .map((item) => {
                 const Icon = item.icon;
                 const active =
                   item.href === "/admin" ? pathname === "/admin" : pathname.startsWith(item.href);

@@ -10,6 +10,7 @@ import { runPhase3PdpTests } from "./phase3-pdp-customisation.test";
 import { runPhase4StorefrontTests } from "./phase4-storefront-themes.test";
 import { runPhase5AdsOffersTests } from "./phase5-ads-offers.test";
 import { runPhase6PartnerDashboardTests } from "./phase6-partner-dashboard.test";
+import { runPhase7SuperAdminTests } from "./phase7-super-admin.test";
 
 const all = [
   ...runAuthSecurityTests(),
@@ -20,6 +21,7 @@ const all = [
   ...runPhase4StorefrontTests(),
   ...runPhase5AdsOffersTests(),
   ...runPhase6PartnerDashboardTests(),
+  ...runPhase7SuperAdminTests(),
 ];
 
 for (const r of all) {

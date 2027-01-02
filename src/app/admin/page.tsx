@@ -13,9 +13,11 @@ import {
   Tooltip,
 } from "recharts";
 import Link from "next/link";
-import { FlaskConical, RefreshCw } from "lucide-react";
+import { Download, FlaskConical, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { useDashboardTheme } from "@/components/ui/dashboard-theme";
+import { escapeCsvCell } from "@/lib/partner-dashboard-utils";
+import type { AdminFinancialSummary } from "@/lib/admin-overview-utils";
 
 interface OverviewData {
   kpis: {
@@ -39,6 +41,7 @@ interface OverviewData {
     subscriptionMrr?: number;
   };
   syncStats?: { shopsSynced: number; ordersSynced: number; customersSynced: number } | null;
+  financialBreakdown?: AdminFinancialSummary;
   trend: Array<{ day: string; orders: number; gmv: number }>;
 }
 
@@ -134,6 +137,38 @@ export default function AdminOverviewPage() {
                   <FlaskConical className="h-3.5 w-3.5" />
                   {includeDemo ? "Include Archived Demo" : "Real Production Data Only"}
                 </button>
+                <button
+                  type="button"
+                  disabled={!data?.financialBreakdown}
+                  onClick={() => {
+                    const fb = data?.financialBreakdown;
+                    if (!fb || !k) return;
+                    const rows = [
+                      ["Category", "Metric", "Value", "Note"],
+                      ["Marketplace Sales", "Total Order Value (INR)", fb.marketplaceSales.totalOrderValue, "Shop money - NOT FissoFish profit"],
+                      ["Marketplace Sales", "Completed Order Value (INR)", fb.marketplaceSales.completedOrderValue, ""],
+                      ["Marketplace Sales", "Cancelled Order Value (INR)", fb.marketplaceSales.cancelledOrderValue, ""],
+                      ["Marketplace Sales", "Refunded Order Value (INR)", fb.marketplaceSales.refundedOrderValue, ""],
+                      ["Platform Revenue", "Platform Fees (INR)", fb.platformRevenue.platformFees, ""],
+                      ["Platform Revenue", "Subscription Income (INR)", fb.platformRevenue.subscriptionIncome, "Approved payments only"],
+                      ["Platform Revenue", "Paid Ad Income (INR)", fb.platformRevenue.adIncome, ""],
+                      ["Platform Revenue", "Total Platform Income (INR)", fb.platformRevenue.totalPlatformIncome, "NOT net profit"],
+                      ["Promo Funding", "Platform-Funded Discounts (INR)", fb.promotionalFunding.platformFundedDiscounts, "FissoFish cost"],
+                      ["Promo Funding", "Partner-Funded Discounts (INR)", fb.promotionalFunding.partnerFundedDiscounts, "Shop owner cost"],
+                    ];
+                    const csv = rows.map((r) => r.map(escapeCsvCell).join(",")).join("\n");
+                    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement("a");
+                    a.href = url;
+                    a.download = `fissofish-platform-overview-${range}.csv`;
+                    a.click();
+                    URL.revokeObjectURL(url);
+                  }}
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-white/10 px-3 text-xs font-bold text-white ring-1 ring-white/15 hover:bg-white/15 cursor-pointer disabled:opacity-50"
+                >
+                  <Download className="h-3.5 w-3.5" /> Export CSV
+                </button>
               </div>
             </div>
 
@@ -173,6 +208,72 @@ export default function AdminOverviewPage() {
                 </Link>
               ))}
             </div>
+
+            {/* Strict 4-Bucket Financial Separation (Marketplace Sales vs Platform Income vs Promo Funding) */}
+            {data?.financialBreakdown && (
+              <div className="space-y-3">
+                <div className="grid gap-3 md:grid-cols-3 text-xs">
+                  <div className="rounded-2xl bg-[#0A1929] p-4 ring-1 ring-sky-500/30 space-y-1.5">
+                    <p className="font-extrabold text-sky-300 uppercase">A. Marketplace Sales (Shop Money)</p>
+                    <p className="text-slate-300">Total Order Value: <strong className="font-mono text-white">₹{data.financialBreakdown.marketplaceSales.totalOrderValue.toLocaleString("en-IN")}</strong></p>
+                    <p className="text-slate-400">Completed: ₹{data.financialBreakdown.marketplaceSales.completedOrderValue.toLocaleString("en-IN")} • Cancelled: ₹{data.financialBreakdown.marketplaceSales.cancelledOrderValue.toLocaleString("en-IN")} • Refunded: ₹{data.financialBreakdown.marketplaceSales.refundedOrderValue.toLocaleString("en-IN")}</p>
+                  </div>
+                  <div className="rounded-2xl bg-[#0A1929] p-4 ring-1 ring-emerald-500/30 space-y-1.5">
+                    <p className="font-extrabold text-emerald-300 uppercase">B. Platform Revenue (FissoFish)</p>
+                    <p className="text-slate-300">Total Platform Income: <strong className="font-mono text-emerald-200">₹{data.financialBreakdown.platformRevenue.totalPlatformIncome.toLocaleString("en-IN")}</strong></p>
+                    <p className="text-slate-400">Fees: ₹{data.financialBreakdown.platformRevenue.platformFees} • Subs: ₹{data.financialBreakdown.platformRevenue.subscriptionIncome} • Ads: ₹{data.financialBreakdown.platformRevenue.adIncome}</p>
+                  </div>
+                  <div className="rounded-2xl bg-[#0A1929] p-4 ring-1 ring-amber-500/30 space-y-1.5">
+                    <p className="font-extrabold text-amber-300 uppercase">C. Promo Discount Funding</p>
+                    <p className="text-slate-300">FissoFish-Funded: <strong className="font-mono text-white">₹{data.financialBreakdown.promotionalFunding.platformFundedDiscounts}</strong></p>
+                    <p className="text-slate-400">Partner-Funded (Shop Pays): ₹{data.financialBreakdown.promotionalFunding.partnerFundedDiscounts}</p>
+                  </div>
+                </div>
+                <p className="text-[11px] text-slate-400">{data.financialBreakdown.definitionNote}</p>
+
+                <div className="grid gap-4 md:grid-cols-3 text-xs">
+                  <div className="rounded-2xl bg-[#0A1929] p-4 ring-1 ring-white/10 space-y-2">
+                    <p className="font-extrabold text-white uppercase">Top Shops ({range})</p>
+                    {data.financialBreakdown.topShops.length === 0 ? (
+                      <p className="text-slate-400">No orders in selected range.</p>
+                    ) : (
+                      data.financialBreakdown.topShops.map((s) => (
+                        <div key={s.shopId} className="flex justify-between border-b border-white/5 py-1 text-slate-300">
+                          <span className="truncate pr-2">{s.shopName}</span>
+                          <span className="font-mono text-white shrink-0">₹{s.revenue.toLocaleString("en-IN")} ({s.orders})</span>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                  <div className="rounded-2xl bg-[#0A1929] p-4 ring-1 ring-white/10 space-y-2">
+                    <p className="font-extrabold text-white uppercase">Category Sales ({range})</p>
+                    {data.financialBreakdown.categoryBreakdown.length === 0 ? (
+                      <p className="text-slate-400">No category sales in range.</p>
+                    ) : (
+                      data.financialBreakdown.categoryBreakdown.map((c) => (
+                        <div key={c.category} className="flex justify-between border-b border-white/5 py-1 text-slate-300">
+                          <span className="capitalize">{c.category}</span>
+                          <span className="font-mono text-white">₹{c.revenue.toLocaleString("en-IN")} ({c.orders})</span>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                  <div className="rounded-2xl bg-[#0A1929] p-4 ring-1 ring-white/10 space-y-2">
+                    <p className="font-extrabold text-white uppercase">Best Sellers ({range})</p>
+                    {data.financialBreakdown.topProducts.length === 0 ? (
+                      <p className="text-slate-400">No products sold in range.</p>
+                    ) : (
+                      data.financialBreakdown.topProducts.map((p) => (
+                        <div key={p.productId} className="flex justify-between border-b border-white/5 py-1 text-slate-300">
+                          <span className="truncate pr-2">{p.name}</span>
+                          <span className="font-mono text-white shrink-0">₹{p.revenue.toLocaleString("en-IN")}</span>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
 
             {/* Trend Chart */}
             <div className="rounded-2xl bg-[#0A1929] p-5 ring-1 ring-white/10 space-y-4">
