@@ -642,12 +642,27 @@ export async function ensureCommerceV3Schema(): Promise<void> {
       const probe = await sql`
         SELECT
           (to_regclass('public.v3_coupon_redemptions') IS NOT NULL) AS ready,
+          (to_regclass('public.product_variants') IS NOT NULL) AS has_variants,
+          (to_regclass('public.product_media') IS NOT NULL) AS has_media,
+          (to_regclass('public.product_customisation_options') IS NOT NULL) AS has_cust_opts,
           (SELECT COUNT(*)::int FROM app_feature_flags) AS flags_cnt,
           (SELECT COUNT(*)::int FROM fish_catalog_info) AS fish_cnt
       `;
-      const row = probe[0] as { ready?: boolean; flags_cnt?: number; fish_cnt?: number } | undefined;
+      const row = probe[0] as
+        | {
+            ready?: boolean;
+            has_variants?: boolean;
+            has_media?: boolean;
+            has_cust_opts?: boolean;
+            flags_cnt?: number;
+            fish_cnt?: number;
+          }
+        | undefined;
       if (
         row?.ready &&
+        row?.has_variants &&
+        row?.has_media &&
+        row?.has_cust_opts &&
         Number(row.flags_cnt || 0) >= DEFAULT_FEATURE_FLAGS.length &&
         Number(row.fish_cnt || 0) >= FISH_CATALOG_INFO_SEED.length
       ) {
@@ -824,6 +839,24 @@ export async function ensureCommerceV3Schema(): Promise<void> {
     )
   `;
   await sql`CREATE INDEX IF NOT EXISTS idx_prod_media_prod ON product_media (product_id, sort_order ASC)`;
+
+  // Phase 3 relational product customisation options & extra charges
+  await sql`
+    CREATE TABLE IF NOT EXISTS product_customisation_options (
+      id TEXT PRIMARY KEY,
+      product_id TEXT NOT NULL,
+      shop_id TEXT NOT NULL,
+      group_name TEXT NOT NULL,
+      option_label TEXT NOT NULL,
+      extra_charge_inr DOUBLE PRECISION NOT NULL DEFAULT 0 CHECK (extra_charge_inr >= 0),
+      is_default BOOLEAN NOT NULL DEFAULT FALSE,
+      in_stock BOOLEAN NOT NULL DEFAULT TRUE,
+      sort_order INT NOT NULL DEFAULT 1,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+  await sql`CREATE INDEX IF NOT EXISTS idx_prod_cust_opts_prod ON product_customisation_options (product_id, sort_order ASC)`;
+  await sql`CREATE INDEX IF NOT EXISTS idx_prod_cust_opts_shop ON product_customisation_options (shop_id)`;
 
   await sql`
     CREATE TABLE IF NOT EXISTS order_status_history (

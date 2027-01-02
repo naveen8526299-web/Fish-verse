@@ -14,7 +14,7 @@ export async function GET(request: Request) {
   }
   await ensureCommerceV3Schema();
   const sql = getAdminSql();
-  const [variants, media] = await Promise.all([
+  const [variants, media, customisationOptions] = await Promise.all([
     sql`
       SELECT id, product_id, shop_id, label, weight_grams, price_inr, unit_mode, in_stock, sort_order
       FROM product_variants
@@ -27,8 +27,14 @@ export async function GET(request: Request) {
       WHERE product_id = ${productId}
       ORDER BY is_primary DESC, sort_order ASC
     `,
+    sql`
+      SELECT id, product_id, shop_id, group_name, option_label, extra_charge_inr, is_default, in_stock, sort_order
+      FROM product_customisation_options
+      WHERE product_id = ${productId}
+      ORDER BY group_name ASC, sort_order ASC
+    `,
   ]);
-  return NextResponse.json({ variants, media });
+  return NextResponse.json({ variants, media, customisationOptions });
 }
 
 export async function POST(request: Request) {
@@ -53,6 +59,13 @@ export async function POST(request: Request) {
       imageUrl: string;
       altText?: string;
       isPrimary?: boolean;
+    }>;
+    customisationOptions?: Array<{
+      groupName: string;
+      optionLabel: string;
+      extraChargeInr?: number;
+      isDefault?: boolean;
+      inStock?: boolean;
     }>;
   };
 
@@ -140,6 +153,32 @@ export async function POST(request: Request) {
         ) VALUES (
           ${`pm_${crypto.randomUUID()}`}, ${productId}, ${owner.shopId},
           ${m.imageUrl}, ${m.altText}, ${m.isPrimary}, ${m.sortOrder}
+        )
+      `;
+    }
+  }
+
+  if (Array.isArray(body.customisationOptions)) {
+    const cleanOpts = body.customisationOptions
+      .map((o, idx) => ({
+        groupName: String(o.groupName || "Preferences").trim().slice(0, 48),
+        optionLabel: String(o.optionLabel || "").trim().slice(0, 60),
+        extraChargeInr: Math.max(0, Math.min(500, Math.round(Number(o.extraChargeInr || 0)))),
+        isDefault: Boolean(o.isDefault),
+        inStock: o.inStock !== false,
+        sortOrder: idx + 1,
+      }))
+      .filter((o) => o.optionLabel.length > 0)
+      .slice(0, 24);
+
+    await sql`DELETE FROM product_customisation_options WHERE product_id = ${productId} AND shop_id = ${owner.shopId}`;
+    for (const o of cleanOpts) {
+      await sql`
+        INSERT INTO product_customisation_options (
+          id, product_id, shop_id, group_name, option_label, extra_charge_inr, is_default, in_stock, sort_order, updated_at
+        ) VALUES (
+          ${`opt_${crypto.randomUUID()}`}, ${productId}, ${owner.shopId},
+          ${o.groupName}, ${o.optionLabel}, ${o.extraChargeInr}, ${o.isDefault}, ${o.inStock}, ${o.sortOrder}, NOW()
         )
       `;
     }

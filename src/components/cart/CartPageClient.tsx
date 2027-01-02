@@ -41,9 +41,15 @@ export function CartPageClient() {
     };
   }, []);
 
-  const removeItem = (productId: string, cutStyle: string) => {
+  const removeItem = (productId: string, cutStyle: string, cleaningNote?: string) => {
+    const noteKey = (n?: string) => (n || "").trim().toLowerCase();
     const next = snapshot.items.filter(
-      (i) => !(i.product.id === productId && i.cutStyle === cutStyle)
+      (i) =>
+        !(
+          i.product.id === productId &&
+          i.cutStyle === cutStyle &&
+          noteKey(i.cleaningNote) === noteKey(cleaningNote)
+        )
     );
     writePersistedCart(next, {
       shopSlug: snapshot.shopSlug,
@@ -128,7 +134,7 @@ export function CartPageClient() {
                     : `${item.weightGrams} g`;
                 return (
                   <div
-                    key={`${item.product.id}-${item.cutStyle}`}
+                    key={`${item.product.id}-${item.cutStyle}-${item.cleaningNote || ""}`}
                     className="rounded-3xl bg-white p-4 ring-1 ring-[#DCE3DD] flex items-center gap-4"
                   >
                     <Link
@@ -154,6 +160,7 @@ export function CartPageClient() {
                       <p className="text-xs text-[#2E4649]">
                         {weightLabel}
                         {item.cutStyle ? ` • ${item.cutStyle}` : ""}
+                        {item.cleaningNote ? ` • ${item.cleaningNote}` : ""}
                       </p>
                       <p className="font-mono text-sm font-extrabold text-[#102B2E] mt-1">
                         ₹{lineTotal}
@@ -162,7 +169,7 @@ export function CartPageClient() {
                     <button
                       type="button"
                       aria-label={`Remove ${item.product.name}`}
-                      onClick={() => removeItem(item.product.id, item.cutStyle)}
+                      onClick={() => removeItem(item.product.id, item.cutStyle, item.cleaningNote)}
                       className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl bg-rose-50 text-rose-700 ring-1 ring-rose-200 cursor-pointer"
                     >
                       <Trash2 className="h-4 w-4" />

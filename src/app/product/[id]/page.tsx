@@ -70,27 +70,54 @@ export default async function ProductSeoPage({
   const display = getProductDisplayPrice(product);
   const basePacks = getProductEnabledPacks(product);
 
-  // Pull real relational media & variants if saved by Partner
+  // Pull real relational media, variants & customisation options if saved by Partner
   let extraImages: Array<{ url: string; alt: string }> = [];
-  let dbVariants: Array<{ grams: number; label: string; price: number }> = [];
+  let dbVariants: Array<{ grams: number; label: string; price: number; inStock: boolean }> = [];
+  let dbCustomOptions: Array<{
+    id: string;
+    groupName: string;
+    optionLabel: string;
+    extraChargeInr: number;
+    isDefault: boolean;
+    inStock: boolean;
+  }> = [];
   try {
     await ensureCommerceV3Schema();
     const sql = getAdminSql();
-    const [mediaRows, varRows] = await Promise.all([
+    const [mediaRows, varRows, optRows] = await Promise.all([
       sql`SELECT image_url, alt_text FROM product_media WHERE product_id = ${product.id} ORDER BY is_primary DESC, sort_order ASC LIMIT 8`,
-      sql`SELECT label, weight_grams, price_inr, in_stock FROM product_variants WHERE product_id = ${product.id} AND in_stock = TRUE ORDER BY sort_order ASC LIMIT 10`,
+      sql`SELECT label, weight_grams, price_inr, in_stock FROM product_variants WHERE product_id = ${product.id} ORDER BY sort_order ASC LIMIT 12`,
+      sql`SELECT id, group_name, option_label, extra_charge_inr, is_default, in_stock FROM product_customisation_options WHERE product_id = ${product.id} ORDER BY group_name ASC, sort_order ASC LIMIT 24`,
     ]);
     extraImages = (mediaRows as Array<{ image_url: string; alt_text?: string }>).map((m) => ({
       url: String(m.image_url),
       alt: String(m.alt_text || product.name),
     }));
-    dbVariants = (varRows as Array<{ label: string; weight_grams?: number; price_inr: number }>)
+    dbVariants = (varRows as Array<{ label: string; weight_grams?: number; price_inr: number; in_stock?: boolean }>)
       .filter((v) => Number(v.price_inr) > 0)
       .map((v) => ({
         grams: Number(v.weight_grams || 500),
         label: String(v.label),
         price: Math.round(Number(v.price_inr)),
+        inStock: v.in_stock !== false,
       }));
+    dbCustomOptions = (
+      optRows as Array<{
+        id: string;
+        group_name: string;
+        option_label: string;
+        extra_charge_inr: number;
+        is_default?: boolean;
+        in_stock?: boolean;
+      }>
+    ).map((o) => ({
+      id: String(o.id),
+      groupName: String(o.group_name),
+      optionLabel: String(o.option_label),
+      extraChargeInr: Math.max(0, Math.round(Number(o.extra_charge_inr || 0))),
+      isDefault: Boolean(o.is_default),
+      inStock: o.in_stock !== false,
+    }));
   } catch {
     // Gracefully fall back to product.imageUrl & basePacks
   }
@@ -102,14 +129,29 @@ export default async function ProductSeoPage({
   const packs = dbVariants.length > 0 ? dbVariants : basePacks;
 
   const shopReviews = state.reviews.filter((r) => r.shopId === shop.id);
+  const moreFromShop = state.products
+    .filter((p) => p.id !== product.id && p.shopId === shop.id && p.inStock)
+    .slice(0, 4);
   const relatedProducts = state.products
     .filter(
       (p) =>
         p.id !== product.id &&
+        p.shopId !== shop.id &&
         (p.itemCategory || "fish") === (product.itemCategory || "fish") &&
         p.inStock
     )
     .slice(0, 4);
+  const fallbackRelated =
+    relatedProducts.length > 0
+      ? relatedProducts
+      : state.products
+          .filter(
+            (p) =>
+              p.id !== product.id &&
+              (p.itemCategory || "fish") === (product.itemCategory || "fish") &&
+              p.inStock
+          )
+          .slice(0, 4);
   const productLd = buildProductJsonLd(product, shop);
   const breadcrumbLd = buildBreadcrumbJsonLd([
     { name: "Home", url: `${LIVE_SITE_URL}/` },
@@ -212,6 +254,7 @@ export default async function ProductSeoPage({
               inStock={product.inStock}
               packs={packs}
               cutOptions={product.cutOptions}
+              customisationOptions={dbCustomOptions}
             />
 
             <div className="rounded-2xl bg-sky-50/80 p-3.5 ring-1 ring-sky-200 text-xs text-sky-950 space-y-1">
@@ -227,11 +270,28 @@ export default async function ProductSeoPage({
               </p>
             </div>
 
-            <div className="rounded-2xl bg-[#F8FAFC] p-3.5 ring-1 ring-slate-200 text-xs space-y-1">
-              <p className="font-extrabold text-[#031628] flex items-center gap-1.5">
-                <Store className="h-4 w-4 text-[#FC8019]" /> {shop.name}
-                {shop.isVerified && <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />}
-              </p>
+            <div className="rounded-2xl bg-[#F8F7F2] p-3.5 ring-1 ring-[#DCE3DD] text-xs space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <p className="font-extrabold text-[#102B2E] flex items-center gap-2">
+                  {shop.coverImage && (
+                    <Image
+                      src={shop.coverImage}
+                      alt={shop.name}
+                      width={28}
+                      height={28}
+                      unoptimized={isApiMediaUrl(shop.coverImage)}
+                      className="h-7 w-7 rounded-lg object-cover ring-1 ring-[#DCE3DD]"
+                    />
+                  )}
+                  <Store className="h-4 w-4 text-[#205651]" /> {shop.name}
+                  {shop.isVerified && <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />}
+                </p>
+                {shopReviews.length > 0 && shop.rating > 0 && (
+                  <span className="rounded-full bg-[#205651] px-2.5 py-0.5 font-mono text-[11px] font-extrabold text-white">
+                    ★ {shop.rating.toFixed(1)} ({shopReviews.length})
+                  </span>
+                )}
+              </div>
               <p className="text-slate-600 flex items-center gap-1">
                 <MapPin className="h-3.5 w-3.5 text-[#0F766E]" />
                 {shop.address || shop.area || "Coimbatore"}
@@ -272,12 +332,58 @@ export default async function ProductSeoPage({
             </div>
           )}
         </section>
-        {/* Related Products (Real DB Items Only) */}
-        {relatedProducts.length > 0 && (
+        {/* More From This Shop */}
+        {moreFromShop.length > 0 && (
           <section className="space-y-3">
             <div className="flex items-center justify-between">
               <h2 className="font-display text-lg font-extrabold text-[#102B2E]">
-                More Fresh {catMeta.labelEn}
+                More from {shop.name}
+              </h2>
+              <Link
+                href={`/shop/${encodeURIComponent(shop.slug)}`}
+                className="text-xs font-extrabold text-[#205651] hover:underline"
+              >
+                Visit Storefront →
+              </Link>
+            </div>
+            <div className="grid gap-3 grid-cols-2 sm:grid-cols-4">
+              {moreFromShop.map((rp) => {
+                const rd = getProductDisplayPrice(rp);
+                return (
+                  <Link
+                    key={`shop-${rp.id}`}
+                    href={`/product/${encodeURIComponent(rp.id)}`}
+                    className="rounded-2xl bg-white overflow-hidden ring-1 ring-[#DCE3DD] hover:ring-[#205651] transition flex flex-col"
+                  >
+                    <div className="relative h-28 w-full bg-[#E7EFE9]/50">
+                      <Image
+                        src={rp.imageUrl || catMeta.imageUrl}
+                        alt={rp.name}
+                        fill
+                        sizes="200px"
+                        unoptimized={isApiMediaUrl(rp.imageUrl || catMeta.imageUrl)}
+                        className="object-cover"
+                      />
+                    </div>
+                    <div className="p-3">
+                      <p className="font-display text-sm font-extrabold line-clamp-1">{rp.name}</p>
+                      <p className="font-mono text-xs font-bold text-[#205651]">
+                        ₹{rd.price}/{rd.unitEn}
+                      </p>
+                    </div>
+                  </Link>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        {/* Similar Products in Category (Real DB Items Only) */}
+        {fallbackRelated.length > 0 && (
+          <section className="space-y-3">
+            <div className="flex items-center justify-between">
+              <h2 className="font-display text-lg font-extrabold text-[#102B2E]">
+                Similar {catMeta.labelEn}
               </h2>
               <Link
                 href={`/category/${catMeta.slug}`}
@@ -287,7 +393,7 @@ export default async function ProductSeoPage({
               </Link>
             </div>
             <div className="grid gap-3 grid-cols-2 sm:grid-cols-4">
-              {relatedProducts.map((rp) => {
+              {fallbackRelated.map((rp) => {
                 const rd = getProductDisplayPrice(rp);
                 return (
                   <Link
@@ -317,6 +423,29 @@ export default async function ProductSeoPage({
             </div>
           </section>
         )}
+
+        {/* Related Collections */}
+        <section className="rounded-3xl bg-white p-5 ring-1 ring-[#DCE3DD] space-y-2.5">
+          <h2 className="font-display text-sm font-extrabold text-[#102B2E]">
+            Related Fresh Collections
+          </h2>
+          <div className="flex flex-wrap gap-2">
+            {[
+              { href: "/category/fish", label: "Fish & Seafood" },
+              { href: "/category/chicken", label: "Chicken & Naatu Kozhi" },
+              { href: "/category/mutton", label: "Goat & Mutton" },
+              { href: "/category/eggs", label: "Farm & Country Eggs" },
+            ].map((col) => (
+              <Link
+                key={col.href}
+                href={col.href}
+                className="inline-flex min-h-[40px] items-center rounded-full bg-[#E7EFE9] px-4 text-xs font-extrabold text-[#102B2E] hover:bg-[#d8e5dc]"
+              >
+                {col.label} →
+              </Link>
+            ))}
+          </div>
+        </section>
       </div>
       </main>
       <StorefrontFooter />

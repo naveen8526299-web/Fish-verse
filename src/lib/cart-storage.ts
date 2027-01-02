@@ -70,8 +70,12 @@ export function appendPersistedCartItem(
     writePersistedCart([entry], meta);
     return { replacedShop: true, count: 1 };
   }
+  const noteKey = (n?: string) => (n || "").trim().toLowerCase();
   const idx = current.items.findIndex(
-    (c) => c.product.id === entry.product.id && c.cutStyle === entry.cutStyle
+    (c) =>
+      c.product.id === entry.product.id &&
+      c.cutStyle === entry.cutStyle &&
+      noteKey(c.cleaningNote) === noteKey(entry.cleaningNote)
   );
   const next = [...current.items];
   if (idx >= 0) {

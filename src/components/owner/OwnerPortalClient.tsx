@@ -114,6 +114,7 @@ import {
 import { OwnerSeoPanel } from "./OwnerSeoPanel";
 import { OwnerAdsPanel } from "./OwnerAdsPanel";
 import { ShopCategorySelector } from "@/components/catalog/ShopCategorySelector";
+import { PartnerProductVariantEditor } from "./PartnerProductVariantEditor";
 import { hasValidCoords, isApiMediaUrl } from "@/lib/marketplace-types";
 import {
   OwnerPaymentSettingsTab,
@@ -2468,6 +2469,9 @@ export function OwnerPortalClient() {
                   </button>
                 </div>
               </div>
+              {myProducts.length > 0 && (
+                <PartnerProductVariantEditor products={myProducts} />
+              )}
 
               {/* Bulk Price Update Panel */}
               {bulkOpen && (
