@@ -16,6 +16,7 @@ import { CategoryMarketplaceClient } from "@/components/marketplace/CategoryMark
 import { safeJsonLd } from "@/lib/security";
 import Link from "next/link";
 import { MapPin } from "lucide-react";
+import { StorefrontFooter } from "@/components/layout/StorefrontFooter";
 
 function rowToSeoCat(row: MarketplaceCategoryRow): SeoCategoryDef {
   return {
@@ -141,7 +142,7 @@ export default async function CategorySeoPage({
   ]);
 
   return (
-    <main className="min-h-screen bg-[#FFFDF9] text-[#1C1917] pb-16">
+    <main className="min-h-screen bg-[#FFFDF9] text-[#1C1917] pb-0">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: safeJsonLd(breadcrumbLd) }}
@@ -185,6 +186,7 @@ export default async function CategorySeoPage({
           </div>
         </section>
       </div>
+      <StorefrontFooter />
     </main>
   );
 }

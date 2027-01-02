@@ -14,8 +14,13 @@ import {
 } from "@/lib/seo-config";
 import { getProductDisplayPrice, getProductEnabledPacks } from "@/lib/cart-utils";
 import { calculateEarnPoints, getLoyaltyRules } from "@/lib/loyalty-db";
+import { ensureCommerceV3Schema } from "@/lib/commerce-v3-db";
+import { getAdminSql } from "@/lib/admin-db";
 import { SeoPageViewTracker } from "@/components/seo/SeoPageViewTracker";
 import { ProductActionsClient } from "@/components/seo/ProductActionsClient";
+import { ProductGalleryClient } from "@/components/seo/ProductGalleryClient";
+import { StorefrontHeader } from "@/components/layout/StorefrontHeader";
+import { StorefrontFooter } from "@/components/layout/StorefrontFooter";
 import { safeJsonLd } from "@/lib/security";
 
 export const revalidate = 60;
@@ -63,17 +68,60 @@ export default async function ProductSeoPage({
 
   const catMeta = ITEM_CATEGORY_META[product.itemCategory || "fish"];
   const display = getProductDisplayPrice(product);
-  const packs = getProductEnabledPacks(product);
+  const basePacks = getProductEnabledPacks(product);
+
+  // Pull real relational media & variants if saved by Partner
+  let extraImages: Array<{ url: string; alt: string }> = [];
+  let dbVariants: Array<{ grams: number; label: string; price: number }> = [];
+  try {
+    await ensureCommerceV3Schema();
+    const sql = getAdminSql();
+    const [mediaRows, varRows] = await Promise.all([
+      sql`SELECT image_url, alt_text FROM product_media WHERE product_id = ${product.id} ORDER BY is_primary DESC, sort_order ASC LIMIT 8`,
+      sql`SELECT label, weight_grams, price_inr, in_stock FROM product_variants WHERE product_id = ${product.id} AND in_stock = TRUE ORDER BY sort_order ASC LIMIT 10`,
+    ]);
+    extraImages = (mediaRows as Array<{ image_url: string; alt_text?: string }>).map((m) => ({
+      url: String(m.image_url),
+      alt: String(m.alt_text || product.name),
+    }));
+    dbVariants = (varRows as Array<{ label: string; weight_grams?: number; price_inr: number }>)
+      .filter((v) => Number(v.price_inr) > 0)
+      .map((v) => ({
+        grams: Number(v.weight_grams || 500),
+        label: String(v.label),
+        price: Math.round(Number(v.price_inr)),
+      }));
+  } catch {
+    // Gracefully fall back to product.imageUrl & basePacks
+  }
+
+  const galleryImages = [
+    ...(product.imageUrl ? [{ url: product.imageUrl, alt: `${product.name} (${product.tamilName})` }] : []),
+    ...extraImages.filter((e) => e.url !== product.imageUrl),
+  ];
+  const packs = dbVariants.length > 0 ? dbVariants : basePacks;
+
   const shopReviews = state.reviews.filter((r) => r.shopId === shop.id);
+  const relatedProducts = state.products
+    .filter(
+      (p) =>
+        p.id !== product.id &&
+        (p.itemCategory || "fish") === (product.itemCategory || "fish") &&
+        p.inStock
+    )
+    .slice(0, 4);
   const productLd = buildProductJsonLd(product, shop);
   const breadcrumbLd = buildBreadcrumbJsonLd([
     { name: "Home", url: `${LIVE_SITE_URL}/` },
+    { name: catMeta.labelEn, url: `${LIVE_SITE_URL}/category/${catMeta.slug}` },
     { name: shop.name, url: buildCanonicalShopUrl(shop) },
     { name: product.name, url: buildCanonicalProductUrl(product) },
   ]);
 
   return (
-    <main className="min-h-screen bg-[#F8FAFC] text-[#0F2942] pb-16">
+    <div className="min-h-screen flex flex-col bg-[#F8F7F2] text-[#102B2E]">
+      <StorefrontHeader activePath={`/category/${catMeta.slug}`} />
+      <main className="flex-1 pb-12">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: safeJsonLd(productLd) }}
@@ -104,18 +152,8 @@ export default async function ProductSeoPage({
           </span>
         </div>
 
-        <article className="grid gap-6 md:grid-cols-2 rounded-3xl bg-white p-5 sm:p-7 ring-1 ring-slate-200 shadow-sm">
-          <div className="relative h-64 sm:h-80 w-full overflow-hidden rounded-2xl bg-slate-100">
-            <Image
-              src={product.imageUrl || "/images/seer-fish.webp"}
-              alt={`${product.name} (${product.tamilName})`}
-              fill
-              priority
-              sizes="(max-width: 768px) 100vw, 420px"
-              unoptimized={isApiMediaUrl(product.imageUrl)}
-              className="object-cover"
-            />
-          </div>
+        <article className="grid gap-6 md:grid-cols-2 rounded-3xl bg-white p-5 sm:p-7 ring-1 ring-[#DCE3DD] shadow-sm">
+          <ProductGalleryClient images={galleryImages} />
 
           <div className="space-y-4">
             <div>
@@ -164,6 +202,7 @@ export default async function ProductSeoPage({
             </p>
 
             <ProductActionsClient
+              product={product}
               productId={product.id}
               productName={product.name}
               category={product.itemCategory || "fish"}
@@ -233,7 +272,54 @@ export default async function ProductSeoPage({
             </div>
           )}
         </section>
+        {/* Related Products (Real DB Items Only) */}
+        {relatedProducts.length > 0 && (
+          <section className="space-y-3">
+            <div className="flex items-center justify-between">
+              <h2 className="font-display text-lg font-extrabold text-[#102B2E]">
+                More Fresh {catMeta.labelEn}
+              </h2>
+              <Link
+                href={`/category/${catMeta.slug}`}
+                className="text-xs font-extrabold text-[#205651] hover:underline"
+              >
+                View All →
+              </Link>
+            </div>
+            <div className="grid gap-3 grid-cols-2 sm:grid-cols-4">
+              {relatedProducts.map((rp) => {
+                const rd = getProductDisplayPrice(rp);
+                return (
+                  <Link
+                    key={rp.id}
+                    href={`/product/${encodeURIComponent(rp.id)}`}
+                    className="rounded-2xl bg-white overflow-hidden ring-1 ring-[#DCE3DD] hover:ring-[#205651] transition flex flex-col"
+                  >
+                    <div className="relative h-28 w-full bg-[#E7EFE9]/50">
+                      <Image
+                        src={rp.imageUrl || catMeta.imageUrl}
+                        alt={rp.name}
+                        fill
+                        sizes="200px"
+                        unoptimized={isApiMediaUrl(rp.imageUrl || catMeta.imageUrl)}
+                        className="object-cover"
+                      />
+                    </div>
+                    <div className="p-3">
+                      <p className="font-display text-sm font-extrabold line-clamp-1">{rp.name}</p>
+                      <p className="font-mono text-xs font-bold text-[#205651]">
+                        ₹{rd.price}/{rd.unitEn}
+                      </p>
+                    </div>
+                  </Link>
+                );
+              })}
+            </div>
+          </section>
+        )}
       </div>
-    </main>
+      </main>
+      <StorefrontFooter />
+    </div>
   );
 }

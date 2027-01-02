@@ -6,9 +6,13 @@ import { Heart, ShoppingBag, Zap } from "lucide-react";
 import { toast } from "sonner";
 import { trackAddToCart } from "@/lib/analytics-client";
 
+import { appendPersistedCartItem } from "@/lib/cart-storage";
+import type { MarketplaceProduct } from "@/lib/marketplace-types";
+
 type EnabledPackOption = { grams: number; label: string; price: number };
 
 export function ProductActionsClient({
+  product,
   productId,
   productName,
   category,
@@ -19,6 +23,7 @@ export function ProductActionsClient({
   packs,
   cutOptions,
 }: {
+  product: MarketplaceProduct;
   productId: string;
   productName: string;
   category: string;
@@ -77,6 +82,14 @@ export function ProductActionsClient({
   };
 
   const handleTrackAdd = () => {
+    const res = appendPersistedCartItem(
+      {
+        product,
+        cutStyle: selectedCut,
+        weightGrams: selectedPack.grams,
+      },
+      { shopSlug, shopName }
+    );
     trackAddToCart({
       productId,
       shopId,
@@ -86,6 +99,11 @@ export function ProductActionsClient({
       weightGrams: selectedPack.grams,
       shopName,
     });
+    if (res.replacedShop) {
+      toast.info(`Switched basket to ${shopName}.`);
+    } else {
+      toast.success(`Added ${productName} (${selectedPack.label}) to cart!`);
+    }
   };
 
   return (

@@ -94,6 +94,8 @@ import {
 import { usePwaInstall } from "@/lib/use-pwa-install";
 import { MultiCategoryHeroSlider } from "./MultiCategoryHeroSlider";
 import { CategoryHubSection } from "./CategoryHubSection";
+import { HomepageShowcaseSections } from "./HomepageShowcaseSections";
+import { readPersistedCart, writePersistedCart } from "@/lib/cart-storage";
 import type { MarketplaceCategoryRow, ShopAdRow } from "@/lib/categories-db";
 import {
   attachGtagConsentListener,
@@ -647,6 +649,33 @@ export function MarketplaceApp({
     return () => window.clearTimeout(tmr);
   }, [search]);
 
+  const cartHydratedRef = useRef(false);
+  useEffect(() => {
+    if (cartHydratedRef.current || typeof window === "undefined") return;
+    const qs = new URLSearchParams(window.location.search);
+    if (qs.get("add")?.trim()) {
+      cartHydratedRef.current = true;
+      return;
+    }
+    const persisted = readPersistedCart();
+    if (persisted.items.length > 0) {
+      setCart(persisted.items);
+    }
+    if (qs.get("checkout") === "1" && (persisted.items.length > 0 || qs.get("add")?.trim())) {
+      setCartOpen(true);
+    }
+    cartHydratedRef.current = true;
+  }, []);
+
+  useEffect(() => {
+    if (!cartHydratedRef.current) return;
+    const shopObj = cart.length > 0 ? shops.find((s) => s.id === cart[0].product.shopId) : undefined;
+    writePersistedCart(cart, {
+      shopSlug: shopObj?.slug ?? null,
+      shopName: shopObj?.name ?? null,
+    });
+  }, [cart, shops]);
+
   const deepLinkAddedRef = useRef(false);
   useEffect(() => {
     if (deepLinkAddedRef.current || typeof window === "undefined" || products.length === 0) return;
@@ -658,10 +687,16 @@ export function MarketplaceApp({
     deepLinkAddedRef.current = true;
     const wt = Math.max(100, Number(qs.get("weight")) || 500);
     const cut = qs.get("cut")?.trim() || "";
-    setCart([{ product: prod, cutStyle: cut, weightGrams: wt }]);
+    const prodShop = shops.find((s) => s.id === prod.shopId);
+    const nextCart = [{ product: prod, cutStyle: cut, weightGrams: wt }];
+    setCart(nextCart);
+    writePersistedCart(nextCart, {
+      shopSlug: prodShop?.slug ?? null,
+      shopName: prodShop?.name ?? null,
+    });
     if (qs.get("checkout") === "1") setCartOpen(true);
     toast.success(`Added ${prod.name} to your cart!`);
-  }, [products]);
+  }, [products, shops]);
 
   const activeShop = shops.find((s) => s.id === selectedShopId) ?? null;
 
@@ -1306,7 +1341,8 @@ export function MarketplaceApp({
           </section>
         )}
 
-        {/* C. "WHAT'S YOUR CATCH TODAY?" VISUAL CATEGORY TILES */}
+        {/* C. SUB-CATEGORY FILTER TILES (Shown inside Shop Storefront or active Search) */}
+        {(selectedShopId || search.trim().length > 0) && (
         <section id="categories" aria-label="Catch Categories" className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="font-display text-lg sm:text-xl font-extrabold text-[#102B2E]">
@@ -1424,6 +1460,7 @@ export function MarketplaceApp({
             })}
           </div>
         </section>
+        )}
 
         {/* 1-TAP "ORDER AGAIN" & QUICK TRUST / CATERING STRIP */}
         {!selectedShopId && orders.length > 0 && (
@@ -1765,7 +1802,14 @@ export function MarketplaceApp({
           </section>
         )}
 
-        {/* E. SWIGGY-STYLE FISH PRODUCT MENU TILES (Shop View or Global Menu) */}
+        {/* E. CURATED HOMEPAGE SHOWCASE on / (NOT full catalog dump) — FULL MENU on /shop/[slug] or Search */}
+        {!selectedShopId && !search.trim() ? (
+          <HomepageShowcaseSections
+            lang={lang}
+            shops={shops}
+            products={products}
+          />
+        ) : (
         <section id="fish-menu" className="space-y-5">
           {activeShop ? (
             (() => {
@@ -2062,7 +2106,12 @@ export function MarketplaceApp({
 
                     <div>
                       <h3 className="font-display text-base sm:text-lg font-extrabold text-[#102B2E]">
-                        {product.name}
+                        <Link
+                          href={`/product/${encodeURIComponent(product.id)}`}
+                          className="hover:underline"
+                        >
+                          {product.name}
+                        </Link>
                       </h3>
                       <p className="text-xs font-medium text-[#2E4649]">
                         {product.tamilName} {!selectedShopId && shop ? `• ${shop.name}` : ""}
@@ -2452,6 +2501,7 @@ export function MarketplaceApp({
             </div>
           )}
         </section>
+        )}
 
         {/* CUSTOMER REVIEWS & RATINGS SECTION */}
         <section id="reviews" className="space-y-4 pt-2">

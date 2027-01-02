@@ -24,24 +24,200 @@ import {
 } from "@/lib/marketplace-types";
 import { computeShopAvailability } from "@/lib/shop-availability";
 import type { SeoCategoryDef } from "@/lib/seo-config";
+import { StorefrontHeader } from "@/components/layout/StorefrontHeader";
 import type { MarketplaceSubcategoryRow, ShopAdRow } from "@/lib/categories-db";
 import { SubcategoryNavBar } from "@/components/catalog/SubcategoryNavBar";
 
-// Warm, appetizing, daylight palettes per category (Swiggy × Licious aesthetic)
+// Distinct category-specific visual worlds (NOT identical pages with swapped titles!)
 const CATEGORY_THEMES: Record<
   string,
-  { from: string; badgeBg: string; badgeText: string; accent: string; softBg: string; cta: string }
+  {
+    heroBg: string;
+    heroText: string;
+    heroSubText: string;
+    badgeBg: string;
+    badgeText: string;
+    accent: string;
+    cta: string;
+    pageBg: string;
+    tagline: string;
+    collectionChips: Array<{ key: string; label: string; pattern?: RegExp }>;
+    gridClass: string;
+    cardNote: string;
+  }
 > = {
-  fish: { from: "#EBF7FF", badgeBg: "#E0F2FE", badgeText: "#0369A1", accent: "#0369A1", softBg: "#F0F9FF", cta: "#D11243" },
-  seafood: { from: "#E6F4FA", badgeBg: "#CFFAFE", badgeText: "#0E7490", accent: "#0E7490", softBg: "#ECFEFF", cta: "#D11243" },
-  chicken: { from: "#FFF4E8", badgeBg: "#FFEDD5", badgeText: "#C2410C", accent: "#C2410C", softBg: "#FFF7ED", cta: "#C2410C" },
-  mutton: { from: "#FFF0F3", badgeBg: "#FFE4E6", badgeText: "#BE123C", accent: "#BE123C", softBg: "#FFF1F2", cta: "#BE123C" },
-  pork: { from: "#FDF2F5", badgeBg: "#FCE7F3", badgeText: "#9D174D", accent: "#9D174D", softBg: "#FDF2F8", cta: "#9D174D" },
-  duck: { from: "#ECFDF5", badgeBg: "#CCFBF1", badgeText: "#0F766E", accent: "#0F766E", softBg: "#F0FDFA", cta: "#0F766E" },
-  quail: { from: "#F5F3FF", badgeBg: "#EDE9FE", badgeText: "#6D28D9", accent: "#6D28D9", softBg: "#F5F3FF", cta: "#6D28D9" },
-  turkey: { from: "#FFFBEB", badgeBg: "#FEF3C7", badgeText: "#B45309", accent: "#B45309", softBg: "#FFFBEB", cta: "#B45309" },
-  eggs: { from: "#F0FDF4", badgeBg: "#DCFCE7", badgeText: "#15803D", accent: "#15803D", softBg: "#F0FDF4", cta: "#15803D" },
-  pigeon: { from: "#F1F5F9", badgeBg: "#E2E8F0", badgeText: "#334155", accent: "#334155", softBg: "#F8FAFC", cta: "#334155" },
+  fish: {
+    heroBg: "linear-gradient(125deg, #082F49 0%, #0C4A6E 55%, #0F766E 100%)",
+    heroText: "#F8FAFC",
+    heroSubText: "#E0F2FE",
+    badgeBg: "#E0F2FE",
+    badgeText: "#0C4A6E",
+    accent: "#0C4A6E",
+    cta: "#0C4A6E",
+    pageBg: "#F4FAFC",
+    tagline: "Fresh Catch. Fresh Taste. Fresh Everyday.",
+    collectionChips: [
+      { key: "all", label: "All Catch" },
+      { key: "sea", label: "Sea Fish", pattern: /vanjaram|seer|sankara|ayala|pomfret|tuna|sea/i },
+      { key: "dam", label: "Dam / Freshwater", pattern: /rohu|catla|viral|murrel|tilapia|dam|kendai/i },
+      { key: "shellfish", label: "Prawns & Crab", pattern: /prawn|shrimp|crab|squid|lobster|nandu|eraal/i },
+      { key: "fry", label: "Fry Slices", pattern: /fry|slice|steak/i },
+      { key: "curry", label: "Curry Cuts", pattern: /curry|kulambu|whole/i },
+    ],
+    gridClass: "grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4",
+    cardNote: "Gross-to-net yield varies by cut",
+  },
+  seafood: {
+    heroBg: "linear-gradient(125deg, #06394A 0%, #0E7490 100%)",
+    heroText: "#F8FAFC",
+    heroSubText: "#CFFAFE",
+    badgeBg: "#CFFAFE",
+    badgeText: "#0E7490",
+    accent: "#0E7490",
+    cta: "#0E7490",
+    pageBg: "#F3FBFC",
+    tagline: "Prawns, Crab & Coastal Shellfish Cleaned Fresh.",
+    collectionChips: [
+      { key: "all", label: "All Seafood" },
+      { key: "prawns", label: "Prawns", pattern: /prawn|shrimp|eraal/i },
+      { key: "crab", label: "Crabs", pattern: /crab|nandu/i },
+      { key: "squid", label: "Squid / Kanava", pattern: /squid|kanava|octopus/i },
+    ],
+    gridClass: "grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4",
+    cardNote: "Deveined / shell-cleaned options per shop",
+  },
+  chicken: {
+    heroBg: "linear-gradient(125deg, #431407 0%, #9A3412 65%, #C2410C 100%)",
+    heroText: "#FFFBEB",
+    heroSubText: "#FFEDD5",
+    badgeBg: "#FFEDD5",
+    badgeText: "#9A3412",
+    accent: "#9A3412",
+    cta: "#C2410C",
+    pageBg: "#FFF9F2",
+    tagline: "Fresh Chicken. Your Favourite Cuts.",
+    collectionChips: [
+      { key: "all", label: "All Chicken" },
+      { key: "curry", label: "Curry Cut", pattern: /curry|whole|broiler/i },
+      { key: "boneless", label: "Boneless & Breast", pattern: /boneless|breast|cube/i },
+      { key: "biryani", label: "Biryani Specials", pattern: /biryani|leg|drumstick/i },
+      { key: "country", label: "Naatu Kozhi", pattern: /naatu|nattu|country/i },
+      { key: "skinless", label: "Skinless", pattern: /skinless/i },
+    ],
+    gridClass: "grid gap-4 sm:grid-cols-2 lg:grid-cols-3",
+    cardNote: "Cut fresh after order • Skinless / With-Skin options",
+  },
+  mutton: {
+    heroBg: "linear-gradient(125deg, #2D0611 0%, #881337 65%, #9F1239 100%)",
+    heroText: "#FFF1F2",
+    heroSubText: "#FFE4E6",
+    badgeBg: "#FFE4E6",
+    badgeText: "#881337",
+    accent: "#881337",
+    cta: "#BE123C",
+    pageBg: "#FFF7F8",
+    tagline: "Premium Mutton. Perfect for Every Occasion.",
+    collectionChips: [
+      { key: "all", label: "All Mutton" },
+      { key: "curry", label: "Curry Cut", pattern: /curry|goat|bone-in/i },
+      { key: "biryani", label: "Biryani Cuts", pattern: /biryani|shoulder|leg/i },
+      { key: "boneless", label: "Boneless", pattern: /boneless/i },
+      { key: "chops", label: "Chops & Ribs", pattern: /chop|rib/i },
+      { key: "keema", label: "Keema / Liver / Paya", pattern: /keema|mince|liver|brain|paya|soup/i },
+    ],
+    gridClass: "grid gap-5 md:grid-cols-2",
+    cardNote: "Heritage goat cuts • Bone-in, boneless & keema",
+  },
+  eggs: {
+    heroBg: "linear-gradient(125deg, #143323 0%, #166534 65%, #15803D 100%)",
+    heroText: "#F0FDF4",
+    heroSubText: "#DCFCE7",
+    badgeBg: "#DCFCE7",
+    badgeText: "#166534",
+    accent: "#166534",
+    cta: "#15803D",
+    pageBg: "#F5FBF6",
+    tagline: "Farm-Fresh Country Eggs, Trays & Daily Essentials.",
+    collectionChips: [
+      { key: "all", label: "All Packs" },
+      { key: "country", label: "Country Eggs", pattern: /country|naatu|nattu/i },
+      { key: "white", label: "White & Farm Eggs", pattern: /white|brown|farm|regular/i },
+      { key: "duck", label: "Duck & Quail", pattern: /duck|quail|kaadai/i },
+      { key: "trays", label: "Bulk Trays (30 pcs)", pattern: /30|tray|bulk/i },
+    ],
+    gridClass: "grid gap-4 grid-cols-2 md:grid-cols-3 lg:grid-cols-4",
+    cardNote: "Pack-checked fresh essentials",
+  },
+  pork: {
+    heroBg: "linear-gradient(125deg, #3B0724 0%, #831843 100%)",
+    heroText: "#FDF2F8",
+    heroSubText: "#FCE7F3",
+    badgeBg: "#FCE7F3",
+    badgeText: "#9D174D",
+    accent: "#9D174D",
+    cta: "#9D174D",
+    pageBg: "#FFF8FB",
+    tagline: "Fresh Pork Chops, Ribs & Belly Cuts.",
+    collectionChips: [{ key: "all", label: "All Pork" }],
+    gridClass: "grid gap-4 sm:grid-cols-2 lg:grid-cols-3",
+    cardNote: "Chilled hygiene-checked cuts",
+  },
+  duck: {
+    heroBg: "linear-gradient(125deg, #042F2E 0%, #0F766E 100%)",
+    heroText: "#F0FDFA",
+    heroSubText: "#CCFBF1",
+    badgeBg: "#CCFBF1",
+    badgeText: "#0F766E",
+    accent: "#0F766E",
+    cta: "#0F766E",
+    pageBg: "#F3FCFA",
+    tagline: "Whole Farm Duck & Tender Cuts.",
+    collectionChips: [{ key: "all", label: "All Duck" }],
+    gridClass: "grid gap-4 sm:grid-cols-2 lg:grid-cols-3",
+    cardNote: "Cleaned whole or curry cut",
+  },
+  quail: {
+    heroBg: "linear-gradient(125deg, #2E1065 0%, #6D28D9 100%)",
+    heroText: "#F5F3FF",
+    heroSubText: "#EDE9FE",
+    badgeBg: "#EDE9FE",
+    badgeText: "#6D28D9",
+    accent: "#6D28D9",
+    cta: "#6D28D9",
+    pageBg: "#F8F6FF",
+    tagline: "Fresh Kaadai Quail & Quail Eggs.",
+    collectionChips: [{ key: "all", label: "All Quail" }],
+    gridClass: "grid gap-4 sm:grid-cols-2 lg:grid-cols-3",
+    cardNote: "Whole cleaned & split fry cuts",
+  },
+  turkey: {
+    heroBg: "linear-gradient(125deg, #451A03 0%, #B45309 100%)",
+    heroText: "#FFFBEB",
+    heroSubText: "#FEF3C7",
+    badgeBg: "#FEF3C7",
+    badgeText: "#B45309",
+    accent: "#B45309",
+    cta: "#B45309",
+    pageBg: "#FFFBF2",
+    tagline: "Lean Turkey Cuts & Festive Whole Birds.",
+    collectionChips: [{ key: "all", label: "All Turkey" }],
+    gridClass: "grid gap-4 sm:grid-cols-2 lg:grid-cols-3",
+    cardNote: "Pre-order & fresh dressed options",
+  },
+  pigeon: {
+    heroBg: "linear-gradient(125deg, #1E293B 0%, #334155 100%)",
+    heroText: "#F8FAFC",
+    heroSubText: "#E2E8F0",
+    badgeBg: "#E2E8F0",
+    badgeText: "#334155",
+    accent: "#334155",
+    cta: "#334155",
+    pageBg: "#F8FAFC",
+    tagline: "Specialty Poultry — Admin Approved Only.",
+    collectionChips: [{ key: "all", label: "All Items" }],
+    gridClass: "grid gap-4 sm:grid-cols-2 lg:grid-cols-3",
+    cardNote: "Available only from approved shops",
+  },
 };
 
 export function CategoryMarketplaceClient({
@@ -61,6 +237,8 @@ export function CategoryMarketplaceClient({
 }) {
   const [search, setSearch] = useState("");
   const [selectedSubcat, setSelectedSubcat] = useState("all");
+  const [selectedCollection, setSelectedCollection] = useState("all");
+  const [visibleLimit, setVisibleLimit] = useState(12);
   const [inStockOnly, setInStockOnly] = useState(false);
   const [openNowOnly, setOpenNowOnly] = useState(false);
   const [fulfillment, setFulfillment] = useState<"all" | "delivery" | "pickup">("all");
@@ -123,6 +301,13 @@ export function CategoryMarketplaceClient({
             }
           }
         }
+        if (selectedCollection !== "all") {
+          const chip = theme.collectionChips.find((c) => c.key === selectedCollection);
+          if (chip?.pattern) {
+            const hayCol = `${product.name} ${product.tamilName || ""} ${product.description || ""} ${(product.cutOptions || []).join(" ")} ${product.waterType || ""}`;
+            if (!chip.pattern.test(hayCol)) return false;
+          }
+        }
         if (q) {
           const hay = `${product.name} ${product.tamilName || ""} ${product.description || ""} ${shop?.name || ""}`.toLowerCase();
           return hay.includes(q);
@@ -135,58 +320,59 @@ export function CategoryMarketplaceClient({
         if (sortBy === "rating") return (b.shop?.rating || 0) - (a.shop?.rating || 0);
         return Number(b.product.inStock) - Number(a.product.inStock);
       });
-  }, [products, shops, search, selectedSubcat, subcategories, inStockOnly, openNowOnly, fulfillment, maxPrice, sortBy, now]);
+  }, [products, shops, search, selectedSubcat, selectedCollection, subcategories, theme.collectionChips, inStockOnly, openNowOnly, fulfillment, maxPrice, sortBy, now]);
+
+  const displayedProducts = filteredProducts.slice(0, visibleLimit);
 
   return (
-    <>
-      {/* Daylight Warm Category Hero (Licious × Swiggy real food-app look) */}
+    <div style={{ backgroundColor: theme.pageBg }} className="min-h-screen flex flex-col">
+      <StorefrontHeader activePath={`/category/${category.slug}`} />
+      {/* Distinct Category-Specific Hero Identity */}
       <header
-        className="border-b border-[#EAE4DC]"
-        style={{ background: `linear-gradient(180deg, ${theme.from} 0%, #FFFDF9 100%)` }}
+        className="border-b border-black/10"
+        style={{ background: theme.heroBg, color: theme.heroText }}
       >
-        <div className="mx-auto max-w-6xl px-4 pt-5 pb-6 sm:px-6 space-y-5">
-          {/* Top Breadcrumb + Back */}
+        <div className="mx-auto max-w-6xl px-4 pt-5 pb-7 sm:px-6 space-y-5">
           <div className="flex items-center justify-between gap-2">
             <Link
               href="/"
-              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-full bg-white px-4 text-sm font-extrabold text-[#1C1917] ring-1 ring-[#EAE4DC] shadow-xs hover:bg-[#FFF8F4]"
+              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-full bg-white/15 px-4 text-xs font-extrabold text-white ring-1 ring-white/25 hover:bg-white/25"
             >
-              <ArrowLeft className="h-4 w-4" /> All Categories
+              <ArrowLeft className="h-4 w-4" /> Home
             </Link>
-            <span className="text-xs font-bold text-[#57534E]">
-              FissoFish • Coimbatore
+            <span className="text-xs font-bold opacity-85">
+              FissoFish • {category.nameEn}
             </span>
           </div>
 
-          {/* Split Hero Content + Framed Real Photograph */}
-          <div className="grid gap-5 md:grid-cols-[1.25fr_1fr] items-center">
-            <div className="space-y-2.5">
+          <div className="grid gap-6 md:grid-cols-[1.25fr_1fr] items-center">
+            <div className="space-y-3">
               <span
                 className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-extrabold"
                 style={{ backgroundColor: theme.badgeBg, color: theme.badgeText }}
               >
                 {category.emoji} {category.nameTa}
               </span>
-              <h1 className="font-display text-2xl sm:text-4xl font-extrabold tracking-tight text-[#1C1917] leading-tight">
-                {category.headline}
+              <h1 className="font-display text-2xl sm:text-4xl font-extrabold tracking-tight leading-tight">
+                {theme.tagline}
               </h1>
-              <p className="text-sm sm:text-base text-[#57534E] leading-relaxed max-w-xl">
+              <p className="text-sm sm:text-base leading-relaxed max-w-xl" style={{ color: theme.heroSubText }}>
                 {category.description}
               </p>
-              <div className="flex flex-wrap gap-2 pt-1 text-xs font-bold text-[#1C1917]">
-                <span className="rounded-full bg-white px-3 py-1 ring-1 ring-[#EAE4DC]">
+              <div className="flex flex-wrap gap-2 pt-1 text-xs font-bold text-[#102B2E]">
+                <span className="rounded-full bg-white px-3 py-1">
                   {filteredShops.length} Shop{filteredShops.length === 1 ? "" : "s"}
                 </span>
-                <span className="rounded-full bg-white px-3 py-1 ring-1 ring-[#EAE4DC]">
+                <span className="rounded-full bg-white px-3 py-1">
                   {filteredProducts.length} Item{filteredProducts.length === 1 ? "" : "s"}
                 </span>
-                <span className="rounded-full bg-[#ECFDF5] px-3 py-1 text-[#047857]">
-                  Cut Fresh to Order
+                <span className="rounded-full bg-white/90 px-3 py-1">
+                  {theme.cardNote}
                 </span>
               </div>
             </div>
 
-            <div className="relative aspect-[16/10] w-full overflow-hidden rounded-3xl shadow-[0_14px_34px_rgba(28,25,23,0.12)] ring-4 ring-white">
+            <div className="relative aspect-[16/10] w-full overflow-hidden rounded-3xl shadow-2xl ring-2 ring-white/30">
               <Image
                 src={category.imageUrl}
                 alt={category.nameEn}
@@ -212,14 +398,9 @@ export function CategoryMarketplaceClient({
                   <span
                     className={`relative h-14 w-14 overflow-hidden rounded-full bg-white transition-all ${
                       active
-                        ? "ring-2 ring-offset-2 shadow-md scale-105"
-                        : "ring-1 ring-[#EAE4DC] opacity-90 group-hover:opacity-100"
+                        ? "ring-2 ring-white shadow-lg scale-105"
+                        : "ring-1 ring-white/40 opacity-85 group-hover:opacity-100"
                     }`}
-                    style={
-                      active
-                        ? ({ "--tw-ring-color": theme.accent } as React.CSSProperties)
-                        : undefined
-                    }
                   >
                     <Image
                       src={other.imageUrl}
@@ -232,7 +413,7 @@ export function CategoryMarketplaceClient({
                   </span>
                   <span
                     className={`text-[11px] leading-tight line-clamp-1 ${
-                      active ? "font-extrabold text-[#1C1917]" : "font-semibold text-[#57534E]"
+                      active ? "font-extrabold text-white" : "font-semibold text-white/80"
                     }`}
                   >
                     {other.nameEn.split(" ")[0].replace(/[,&]+$/, "")}
@@ -244,7 +425,37 @@ export function CategoryMarketplaceClient({
         </div>
       </header>
 
-      <div className="mx-auto max-w-6xl px-4 py-7 sm:px-6 space-y-8">
+      <div className="mx-auto max-w-6xl px-4 py-7 sm:px-6 space-y-8 flex-1 w-full">
+        {/* Category-Specific Shopping Collection Tabs */}
+        {theme.collectionChips.length > 1 && (
+          <div className="space-y-2">
+            <p className="text-xs font-extrabold uppercase tracking-wider text-[#57534E]">
+              Shop {category.nameEn} Collections
+            </p>
+            <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
+              {theme.collectionChips.map((chip) => {
+                const active = selectedCollection === chip.key;
+                return (
+                  <button
+                    key={chip.key}
+                    type="button"
+                    onClick={() => {
+                      setSelectedCollection(chip.key);
+                      setVisibleLimit(12);
+                    }}
+                    className={`shrink-0 min-h-[44px] rounded-full px-4 text-xs font-extrabold transition cursor-pointer ${
+                      active ? "text-white shadow-sm" : "bg-white text-[#1C1917] ring-1 ring-[#EAE4DC] hover:bg-[#FAF7F2]"
+                    }`}
+                    style={active ? { backgroundColor: theme.accent } : undefined}
+                  >
+                    {chip.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         {/* Live Relational Subcategory Navigation */}
         {subcategories.length > 0 && (
           <SubcategoryNavBar
@@ -367,8 +578,8 @@ export function CategoryMarketplaceClient({
             <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#1C1917]">
               Fresh {category.nameEn} Cuts ({filteredProducts.length})
             </h2>
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-              {filteredProducts.map(({ product, shop, display }) => (
+            <div className={theme.gridClass}>
+              {displayedProducts.map(({ product, shop, display }) => (
                 <Link
                   key={product.id}
                   href={`/product/${encodeURIComponent(product.id)}`}
@@ -436,6 +647,18 @@ export function CategoryMarketplaceClient({
                 </Link>
               ))}
             </div>
+            {filteredProducts.length > displayedProducts.length && (
+              <div className="flex justify-center pt-2">
+                <button
+                  type="button"
+                  onClick={() => setVisibleLimit((n) => n + 12)}
+                  className="min-h-[48px] rounded-full px-6 text-xs font-extrabold text-white shadow-sm cursor-pointer"
+                  style={{ backgroundColor: theme.accent }}
+                >
+                  Load More ({displayedProducts.length} of {filteredProducts.length})
+                </button>
+              </div>
+            )}
           </section>
         )}
 
@@ -540,6 +763,6 @@ export function CategoryMarketplaceClient({
           )}
         </section>
       </div>
-    </>
+    </div>
   );
 }
