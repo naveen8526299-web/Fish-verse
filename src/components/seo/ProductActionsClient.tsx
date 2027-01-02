@@ -162,7 +162,11 @@ export function ProductActionsClient({
     if (!silentBanner) {
       setAddedBanner({ summary, total: breakdown.itemTotal });
     }
-    if (res.replacedShop) {
+    if (res.addedToMultiShop) {
+      toast.success(
+        `Added ${productName} — kept in separate ${shopName} group in Cart (${res.shopCount} shops).`
+      );
+    } else if (res.replacedShop) {
       toast.info(`Switched basket to ${shopName}.`);
     } else {
       toast.success(`Added ${productName} to cart!`);

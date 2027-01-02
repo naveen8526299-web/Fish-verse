@@ -95,7 +95,7 @@ import { usePwaInstall } from "@/lib/use-pwa-install";
 import { MultiCategoryHeroSlider } from "./MultiCategoryHeroSlider";
 import { CategoryHubSection } from "./CategoryHubSection";
 import { HomepageShowcaseSections } from "./HomepageShowcaseSections";
-import { readPersistedCart, writePersistedCart } from "@/lib/cart-storage";
+import { readPersistedCart, writeShopItemsIntoPersistedCart } from "@/lib/cart-storage";
 import type { MarketplaceCategoryRow, ShopAdRow } from "@/lib/categories-db";
 import {
   attachGtagConsentListener,
@@ -659,22 +659,45 @@ export function MarketplaceApp({
     }
     const persisted = readPersistedCart();
     if (persisted.items.length > 0) {
-      setCart(persisted.items);
-    }
-    if (qs.get("checkout") === "1" && (persisted.items.length > 0 || qs.get("add")?.trim())) {
-      setCartOpen(true);
+      if (initialShopSlug) {
+        // Multi-shop safe: load ONLY the active shop's items for single-shop checkout
+        const shopMatch = persisted.items.filter((i) => {
+          const meta = persisted.shopMetaById?.[i.product.shopId];
+          return meta?.slug === initialShopSlug || i.product.shopId === initialShopSlug;
+        });
+        setCart(shopMatch);
+        if (qs.get("checkout") === "1" && shopMatch.length > 0) {
+          setCartOpen(true);
+        }
+      } else {
+        // Keep first shop loaded on main page without erasing other shops stored in Cart
+        const firstShopId = persisted.shopId;
+        const firstGroup = firstShopId
+          ? persisted.items.filter((i) => i.product.shopId === firstShopId)
+          : persisted.items;
+        setCart(firstGroup);
+        if (qs.get("checkout") === "1" && firstGroup.length > 0) {
+          setCartOpen(true);
+        }
+      }
     }
     cartHydratedRef.current = true;
-  }, []);
+  }, [initialShopSlug]);
 
   useEffect(() => {
     if (!cartHydratedRef.current) return;
-    const shopObj = cart.length > 0 ? shops.find((s) => s.id === cart[0].product.shopId) : undefined;
-    writePersistedCart(cart, {
-      shopSlug: shopObj?.slug ?? null,
-      shopName: shopObj?.name ?? null,
+    const activeShopObj =
+      (initialShopSlug ? shops.find((s) => s.slug === initialShopSlug || s.id === initialShopSlug) : undefined) ||
+      (cart.length > 0 ? shops.find((s) => s.id === cart[0].product.shopId) : undefined) ||
+      (selectedShopId ? shops.find((s) => s.id === selectedShopId) : undefined);
+    const targetShopId = activeShopObj?.id || (cart.length > 0 ? cart[0].product.shopId : null);
+    if (!targetShopId) return;
+    const matchingItems = cart.filter((i) => i.product.shopId === targetShopId);
+    writeShopItemsIntoPersistedCart(targetShopId, matchingItems, {
+      shopSlug: activeShopObj?.slug ?? null,
+      shopName: activeShopObj?.name ?? null,
     });
-  }, [cart, shops]);
+  }, [cart, shops, initialShopSlug, selectedShopId]);
 
   const deepLinkAddedRef = useRef(false);
   useEffect(() => {
@@ -690,7 +713,7 @@ export function MarketplaceApp({
     const prodShop = shops.find((s) => s.id === prod.shopId);
     const nextCart = [{ product: prod, cutStyle: cut, weightGrams: wt }];
     setCart(nextCart);
-    writePersistedCart(nextCart, {
+    writeShopItemsIntoPersistedCart(prod.shopId, nextCart, {
       shopSlug: prodShop?.slug ?? null,
       shopName: prodShop?.name ?? null,
     });

@@ -539,6 +539,18 @@ export default function CustomerOrdersPage() {
                     >
                       View Bill
                     </Link>
+                    {shop && shop.status === "active" && (
+                      <Link
+                        href={`/shop/${encodeURIComponent(shop.slug)}${
+                          ord.items[0]?.productId
+                            ? `?add=${encodeURIComponent(ord.items[0].productId)}`
+                            : ""
+                        }`}
+                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-amber-50 px-4 text-xs font-extrabold text-amber-950 ring-1 ring-amber-300"
+                      >
+                        <RefreshCw className="h-3.5 w-3.5" /> Reorder (Live Price)
+                      </Link>
+                    )}
                     {buildTelHref(shopPhone) && (
                       <a
                         href={buildTelHref(shopPhone)}
