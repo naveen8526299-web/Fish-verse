@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { ChevronDown, Search, SlidersHorizontal, Store } from "lucide-react";
+import { Search, SlidersHorizontal, Store } from "lucide-react";
 import { getProductDisplayPrice } from "@/lib/cart-utils";
 import { matchesBilingualSearch } from "@/lib/search-aliases";
 import { rankSmartRecommendations } from "@/lib/intelligence-engine";
@@ -120,18 +120,28 @@ export function SearchMarketplaceClient({
           >
             <SlidersHorizontal className="h-3.5 w-3.5" /> In Stock Only
           </button>
-          <div className="relative inline-flex items-center">
-            <select
-              aria-label="Sort search results"
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as "relevance" | "price_asc" | "price_desc")}
-              className="appearance-none h-[38px] rounded-full bg-white pl-3.5 pr-8 py-0 text-xs font-bold text-[#102B2E] ring-1 ring-[#DCE3DD] cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#205651]"
-            >
-              <option value="relevance">Relevance</option>
-              <option value="price_asc">Price: Low to High</option>
-              <option value="price_desc">Price: High to Low</option>
-            </select>
-            <ChevronDown className="pointer-events-none absolute right-2.5 h-3.5 w-3.5 text-[#2E4649]" />
+          <div role="group" aria-label="Sort search results" className="inline-flex items-center gap-1 rounded-full bg-[#F8F7F2] p-0.5 ring-1 ring-[#DCE3DD]">
+            {(
+              [
+                { k: "relevance", lbl: "Relevance" },
+                { k: "price_asc", lbl: "Price ↑" },
+                { k: "price_desc", lbl: "Price ↓" },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.k}
+                type="button"
+                aria-pressed={sortBy === opt.k}
+                onClick={() => setSortBy(opt.k)}
+                className={`min-h-[34px] rounded-full px-3 text-xs font-extrabold cursor-pointer transition ${
+                  sortBy === opt.k
+                    ? "bg-white text-[#102B2E] shadow-xs ring-1 ring-[#DCE3DD]"
+                    : "text-[#2E4649] hover:text-[#102B2E]"
+                }`}
+              >
+                {opt.lbl}
+              </button>
+            ))}
           </div>
         </div>
 

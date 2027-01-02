@@ -42,7 +42,7 @@ export function runPhase14To20Tests(): TestResult[] {
   const mediaRoute = readRel("src/app/api/media/route.ts");
   const okFixes =
     searchClient.includes('cat === "fish" ? p.waterType || "" : ""') &&
-    searchClient.includes("appearance-none") &&
+    searchClient.includes('role="group" aria-label="Sort search results"') &&
     !deliveryPage.includes("Senthil K") &&
     !deliveryPage.includes("11.01827, 76.96777") &&
     mediaRoute.includes("/*turbopackIgnore: true*/");
