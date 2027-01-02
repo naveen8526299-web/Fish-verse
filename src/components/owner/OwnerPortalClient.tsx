@@ -115,6 +115,7 @@ import { OwnerSeoPanel } from "./OwnerSeoPanel";
 import { OwnerAdsPanel } from "./OwnerAdsPanel";
 import { ShopCategorySelector } from "@/components/catalog/ShopCategorySelector";
 import { PartnerProductVariantEditor } from "./PartnerProductVariantEditor";
+import { PartnerStoreDesignPanel } from "./PartnerStoreDesignPanel";
 import { hasValidCoords, isApiMediaUrl } from "@/lib/marketplace-types";
 import {
   OwnerPaymentSettingsTab,
@@ -3343,6 +3344,12 @@ export function OwnerPortalClient() {
                   <ShopCategorySelector
                     shopId={myShop.id}
                     onSaved={() => void loadMarketplace()}
+                  />
+                )}
+                {myShop && (
+                  <PartnerStoreDesignPanel
+                    shop={myShop}
+                    products={myProducts}
                   />
                 )}
                 <OwnerSeoPanel

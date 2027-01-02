@@ -19,6 +19,8 @@ import {
   slugifyText,
 } from "@/lib/seo-config";
 import { safeJsonLd } from "@/lib/security";
+import { getShopStorefrontTheme } from "@/lib/categories-db";
+import { ShopBrandBannerAndShare } from "@/components/shop/ShopBrandBannerAndShare";
 
 export const revalidate = 30;
 
@@ -86,6 +88,12 @@ export default async function ShopByIdOrSlugPage({
   };
 
   const realReviews = state.reviews.filter((r) => r.shopId === shop.id);
+  const theme = await getShopStorefrontTheme(shop.id);
+  const shopProducts = state.products.filter((p) => p.shopId === shop.id);
+  const avgRating =
+    realReviews.length > 0
+      ? realReviews.reduce((sum, r) => sum + Number(r.rating || 0), 0) / realReviews.length
+      : 0;
   const shopLd = buildShopJsonLd(shop, realReviews);
   const matchedLoc = COIMBATORE_LOCALITIES.find((l) =>
     slugifyText(shop.area || "").includes(l.slug)
@@ -107,6 +115,13 @@ export default async function ShopByIdOrSlugPage({
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: safeJsonLd(breadcrumbLd) }}
+      />
+      <ShopBrandBannerAndShare
+        shop={shop}
+        theme={theme}
+        products={shopProducts}
+        reviewCount={realReviews.length}
+        avgRating={avgRating}
       />
       <MarketplaceApp initialShopSlug={shop.slug} initialData={initialData} />
     </>

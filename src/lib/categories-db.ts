@@ -53,13 +53,18 @@ export interface ShopEnabledCategoryRow {
 export interface ShopStorefrontThemeRow {
   shop_id: string;
   preset_key: "editorial_marine" | "butcher_crimson" | "farm_warm" | "minimal_ivory";
+  theme_slug?: string | null;
   primary_color: string;
   accent_color: string;
+  logo_url?: string | null;
   hero_image_url: string | null;
   hero_headline: string | null;
   hero_subtitle: string | null;
   featured_product_ids: string[];
   announcement_text: string | null;
+  draft_config?: Record<string, unknown> | null;
+  is_published?: boolean;
+  published_at?: string | null;
   updated_at: string;
 }
 
@@ -290,6 +295,12 @@ export async function ensureCategoriesAndAdsSchema(): Promise<void> {
           (to_regclass('public.shop_ad_metrics') IS NOT NULL) AS has_metrics,
           (to_regclass('public.marketplace_subcategories') IS NOT NULL) AS has_subcats,
           (to_regclass('public.shop_enabled_categories') IS NOT NULL) AS has_shop_cats,
+          EXISTS (
+            SELECT 1 FROM information_schema.columns
+            WHERE table_schema = 'public'
+              AND table_name = 'shop_storefront_themes'
+              AND column_name = 'draft_config_json'
+          ) AS has_draft_col,
           (SELECT COUNT(*)::int FROM marketplace_categories) AS cat_cnt
       `;
       const r = probe[0] as
@@ -300,6 +311,7 @@ export async function ensureCategoriesAndAdsSchema(): Promise<void> {
             has_metrics?: boolean;
             has_subcats?: boolean;
             has_shop_cats?: boolean;
+            has_draft_col?: boolean;
             cat_cnt?: number;
           }
         | undefined;
@@ -310,6 +322,7 @@ export async function ensureCategoriesAndAdsSchema(): Promise<void> {
         r?.has_metrics &&
         r?.has_subcats &&
         r?.has_shop_cats &&
+        r?.has_draft_col &&
         Number(r.cat_cnt || 0) >= DEFAULT_MARKETPLACE_CATEGORIES.length
       ) {
         catsInitialized = true;
@@ -545,6 +558,12 @@ export async function ensureCategoriesAndAdsSchema(): Promise<void> {
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       )
     `;
+    // Phase 4 additive columns (safe draft/publish workflow + logo + 5-preset slug)
+    await sql`ALTER TABLE shop_storefront_themes ADD COLUMN IF NOT EXISTS theme_slug TEXT NOT NULL DEFAULT 'multi_category'`;
+    await sql`ALTER TABLE shop_storefront_themes ADD COLUMN IF NOT EXISTS logo_url TEXT`;
+    await sql`ALTER TABLE shop_storefront_themes ADD COLUMN IF NOT EXISTS draft_config_json JSONB`;
+    await sql`ALTER TABLE shop_storefront_themes ADD COLUMN IF NOT EXISTS is_published BOOLEAN NOT NULL DEFAULT FALSE`;
+    await sql`ALTER TABLE shop_storefront_themes ADD COLUMN IF NOT EXISTS published_at TIMESTAMPTZ`;
 
     // Phase 6 foundation: real SQL advertisement performance counters (zero fake metrics)
     await sql`
@@ -785,8 +804,10 @@ export async function getShopStorefrontTheme(shopId: string): Promise<ShopStoref
     return {
       shop_id: String(r.shop_id),
       preset_key: String(r.preset_key) as ShopStorefrontThemeRow["preset_key"],
+      theme_slug: r.theme_slug ? String(r.theme_slug) : null,
       primary_color: String(r.primary_color || "#102B2E"),
       accent_color: String(r.accent_color || "#205651"),
+      logo_url: r.logo_url ? String(r.logo_url) : null,
       hero_image_url: r.hero_image_url ? String(r.hero_image_url) : null,
       hero_headline: r.hero_headline ? String(r.hero_headline) : null,
       hero_subtitle: r.hero_subtitle ? String(r.hero_subtitle) : null,
@@ -794,6 +815,12 @@ export async function getShopStorefrontTheme(shopId: string): Promise<ShopStoref
         ? (r.featured_product_ids_json as string[])
         : [],
       announcement_text: r.announcement_text ? String(r.announcement_text) : null,
+      draft_config:
+        r.draft_config_json && typeof r.draft_config_json === "object"
+          ? (r.draft_config_json as Record<string, unknown>)
+          : null,
+      is_published: Boolean(r.is_published),
+      published_at: r.published_at ? String(r.published_at) : null,
       updated_at: String(r.updated_at),
     };
   } catch {
