@@ -17,6 +17,7 @@ import { runPhase10LoyaltyTests } from "./phase10-loyalty-referrals.test";
 import { runPhase11PwaTests } from "./phase11-pwa-push.test";
 import { runPhase12IntelligenceTests } from "./phase12-intelligence.test";
 import { runPhase13Tests } from "./phase13-routes-and-polish.test";
+import { runPhase14To20Tests } from "./phase14-to-20-final-audit.test";
 
 const all = [
   ...runAuthSecurityTests(),
@@ -34,6 +35,7 @@ const all = [
   ...runPhase11PwaTests(),
   ...runPhase12IntelligenceTests(),
   ...runPhase13Tests(),
+  ...runPhase14To20Tests(),
 ];
 
 for (const r of all) {

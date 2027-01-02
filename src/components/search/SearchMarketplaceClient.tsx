@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { Search, SlidersHorizontal, Store } from "lucide-react";
+import { ChevronDown, Search, SlidersHorizontal, Store } from "lucide-react";
 import { getProductDisplayPrice } from "@/lib/cart-utils";
 import { matchesBilingualSearch } from "@/lib/search-aliases";
 import { rankSmartRecommendations } from "@/lib/intelligence-engine";
@@ -45,7 +45,9 @@ export function SearchMarketplaceClient({
         if (inStockOnly && !p.inStock) return false;
         if (category !== "all" && String(p.itemCategory || "fish") !== category) return false;
         if (!q) return true;
-        const hay = `${p.name} ${p.tamilName || ""} ${p.description || ""} ${p.itemCategory || ""} ${p.waterType || ""} ${(p.cutOptions || []).join(" ")}`;
+        const cat = String(p.itemCategory || "fish");
+        const safeWaterType = cat === "fish" ? p.waterType || "" : "";
+        const hay = `${p.name} ${p.tamilName || ""} ${p.description || ""} ${cat} ${safeWaterType} ${(p.cutOptions || []).join(" ")}`;
         return matchesBilingualSearch(hay, q);
       })
       .sort((a, b) => {
@@ -118,16 +120,19 @@ export function SearchMarketplaceClient({
           >
             <SlidersHorizontal className="h-3.5 w-3.5" /> In Stock Only
           </button>
-          <select
-            aria-label="Sort search results"
-            value={sortBy}
-            onChange={(e) => setSortBy(e.target.value as "relevance" | "price_asc" | "price_desc")}
-            className="h-[38px] rounded-full bg-white px-3 py-1.5 leading-tight font-bold text-[#102B2E] ring-1 ring-[#DCE3DD]"
-          >
-            <option value="relevance">Relevance</option>
-            <option value="price_asc">Price: Low to High</option>
-            <option value="price_desc">Price: High to Low</option>
-          </select>
+          <div className="relative inline-flex items-center">
+            <select
+              aria-label="Sort search results"
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as "relevance" | "price_asc" | "price_desc")}
+              className="appearance-none h-[38px] rounded-full bg-white pl-3.5 pr-8 py-0 text-xs font-bold text-[#102B2E] ring-1 ring-[#DCE3DD] cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#205651]"
+            >
+              <option value="relevance">Relevance</option>
+              <option value="price_asc">Price: Low to High</option>
+              <option value="price_desc">Price: High to Low</option>
+            </select>
+            <ChevronDown className="pointer-events-none absolute right-2.5 h-3.5 w-3.5 text-[#2E4649]" />
+          </div>
         </div>
 
         <div className="flex flex-wrap gap-1.5 text-[11px]">

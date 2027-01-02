@@ -58,8 +58,12 @@ export default function AdminDeliveryPage() {
   }, [load]);
 
   const assignRider = async (id: string, riderName?: string) => {
-    if (!riderName) {
-      setAssignTarget({ id, riderName: "Senthil K" });
+    if (riderName === undefined) {
+      setAssignTarget({ id, riderName: "" });
+      return;
+    }
+    if (!riderName.trim()) {
+      toast.error("Enter a verified rider name.");
       return;
     }
     const res = await fetch("/api/admin/delivery", {
@@ -81,20 +85,37 @@ export default function AdminDeliveryPage() {
     <AdminShell
       resource="delivery"
       title="Delivery Operations"
-      subtitle="Zones, radius & fee slabs + active deliveries map centered on Gandhipuram, Coimbatore"
+      subtitle="Shop-managed delivery zones, self-pickup status & active delivery dispatch"
     >
       {({ user }) => {
         const canWrite = hasPerm(user.permissions, "delivery", "update") && !user.readOnlySupport;
         return (
           <div className="space-y-6">
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div className="rounded-2xl bg-emerald-500/10 p-4 ring-1 ring-emerald-400/30">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-300">Mode A • Active</p>
+                <p className="text-sm font-extrabold text-white mt-1">Shop-Managed Delivery</p>
+                <p className="text-xs text-slate-300 mt-1">Shops fulfil orders with their own staff within configured zones.</p>
+              </div>
+              <div className="rounded-2xl bg-cyan-500/10 p-4 ring-1 ring-cyan-400/30">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-cyan-300">Mode C • Active</p>
+                <p className="text-sm font-extrabold text-white mt-1">Customer Self-Pickup</p>
+                <p className="text-xs text-slate-300 mt-1">Customers collect orders directly from open partner shops.</p>
+              </div>
+              <div className="rounded-2xl bg-amber-500/10 p-4 ring-1 ring-amber-400/30">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-amber-300">Mode B • Gated OFF</p>
+                <p className="text-sm font-extrabold text-white mt-1">FissoFish Central Network</p>
+                <p className="text-xs text-slate-300 mt-1">Disabled until verified riders &amp; dispatch SOPs are live. View <a href="/delivery" className="underline text-amber-200">/delivery</a>.</p>
+              </div>
+            </div>
             {assignTarget && (
               <div className="rounded-2xl bg-[#0A1929] p-4 ring-2 ring-cyan-500/50 space-y-3">
-                <p className="text-xs font-bold text-white">Assign Own Rider</p>
+                <p className="text-xs font-bold text-white">Assign Shop-Managed Rider</p>
                 <input
                   type="text"
                   value={assignTarget.riderName}
                   onChange={(e) => setAssignTarget({ ...assignTarget, riderName: e.target.value })}
-                  placeholder="Rider name"
+                  placeholder="Enter verified rider name"
                   className="w-full min-h-[44px] rounded-xl bg-[#061526] px-3 text-base sm:text-sm text-white ring-1 ring-white/15"
                 />
                 <div className="flex gap-2">
@@ -114,7 +135,7 @@ export default function AdminDeliveryPage() {
             )}
             <div className="rounded-2xl bg-[#0A1929] p-4 ring-1 ring-white/10 space-y-2">
               <p className="text-xs text-slate-400">
-                Active pickups &amp; drop pins centered on Gandhipuram, Coimbatore (11.01827, 76.96777)
+                Active pickups &amp; drop pins plotted only when real coordinates are recorded on orders
               </p>
               <AdminLeafletMap
                 height={360}

@@ -180,7 +180,7 @@ export async function POST(request: Request) {
     // Serverless-safe /tmp or local .data fallback
     const uploadDir = getDataPath("uploads", bucket);
     await fs.mkdir(uploadDir, { recursive: true });
-    await fs.writeFile(path.join(uploadDir, filename), buffer);
+    await fs.writeFile(path.join(/*turbopackIgnore: true*/ uploadDir, filename), buffer);
     if (bucket === "shop-assets") {
       try {
         const store = await readLiveStore();

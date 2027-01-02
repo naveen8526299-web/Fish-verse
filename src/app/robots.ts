@@ -20,6 +20,9 @@ export default function robots(): MetadataRoute.Robots {
           "/pricing",
           "/platform",
           "/solutions",
+          "/partner-with-us",
+          "/offers",
+          "/help",
         ],
         disallow: [
           "/api/",
@@ -39,6 +42,7 @@ export default function robots(): MetadataRoute.Robots {
           "/login",
           "/register",
           "/ref/",
+          "/delivery",
         ],
       },
     ],

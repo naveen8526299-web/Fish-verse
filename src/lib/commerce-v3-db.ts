@@ -73,6 +73,18 @@ export const DEFAULT_FEATURE_FLAGS: FeatureFlagSeed[] = [
     enabled_global: false,
     description: "Auto-enabled only when server secrets exist AND this switch is turned ON.",
   },
+  {
+    key: "maintenance_mode",
+    label: "Maintenance Mode",
+    enabled_global: false,
+    description: "Shows customer maintenance notice while keeping /admin access available.",
+  },
+  {
+    key: "fissofish_delivery_network",
+    label: "FissoFish Central Delivery Network",
+    enabled_global: false,
+    description: "Keep OFF until verified riders, KYC & dispatch SOPs are operational.",
+  },
 ];
 
 export interface FishCatalogInfoSeed {

@@ -56,6 +56,7 @@ const NAV_ITEMS: Array<{
 }> = [
   { href: "/admin", label: "Overview", resource: "overview", icon: LayoutDashboard },
   { href: "/admin/requests", label: "Registration Requests", resource: "shops", icon: UserPlus },
+  { href: "/admin/growth", label: "Growth & Leads CRM", resource: "shops", icon: BarChart3 },
   { href: "/admin/shops", label: "Shops", resource: "shops", icon: Store },
   { href: "/admin/orders", label: "Orders", resource: "orders", icon: Package },
   { href: "/admin/customers", label: "Customers", resource: "customers", icon: Users },
@@ -80,6 +81,7 @@ const NAV_ITEMS: Array<{
   { href: "/admin/features", label: "Feature Switches", resource: "settings", icon: Sliders },
   { href: "/admin/seo", label: "SEO Manager", resource: "settings", icon: Globe },
   { href: "/admin/locations", label: "Locations & Areas", resource: "settings", icon: MapPin },
+  { href: "/admin/system-health", label: "System Health", resource: "settings", icon: ShieldCheck },
   { href: "/admin/settings", label: "Settings", resource: "settings", icon: Settings },
 ];
 

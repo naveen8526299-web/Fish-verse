@@ -37,7 +37,9 @@ export function StorefrontFooter() {
         <div className="space-y-2">
           <h3 className="font-extrabold uppercase tracking-wider text-[#F2EAE0]">Partners &amp; Policies</h3>
           <ul className="space-y-1.5">
-            <li><Link href="/partner" className="hover:underline">Partner Portal (List Your Shop)</Link></li>
+            <li><Link href="/partner-with-us" className="hover:underline">Partner With Us</Link></li>
+            <li><Link href="/partner" className="hover:underline">Partner Portal (Sign In)</Link></li>
+            <li><Link href="/help" className="hover:underline">Help Centre &amp; FAQ</Link></li>
             <li><Link href="/food-safety" className="hover:underline">Food Safety &amp; Hygiene</Link></li>
             <li><Link href="/shipping-delivery" className="hover:underline">Delivery &amp; Self-Pickup</Link></li>
             <li><Link href="/refund-policy" className="hover:underline">Refund &amp; Cancellation</Link></li>
