@@ -4,21 +4,42 @@ import type { ItemCategory } from "@/lib/marketplace-types";
 
 export interface MarketplaceCategoryRow {
   slug: string;
-  item_category: ItemCategory;
+  item_category: ItemCategory | string;
   name_en: string;
   name_ta: string;
   emoji: string;
   tagline_en: string;
   tagline_ta: string;
+  description_en?: string | null;
+  description_ta?: string | null;
   image_url: string;
   accent_color: string;
   subcategories: string[];
   default_cuts: string[];
+  prep_options?: string[];
+  unit_modes?: string[];
+  seo_title?: string | null;
+  seo_description?: string | null;
   allowed_cities: string[];
   sort_order: number;
   enabled_global: boolean;
+  show_on_home?: boolean;
+  is_custom?: boolean;
   requires_compliance_approval: boolean;
   compliance_note: string | null;
+}
+
+export interface ShopStorefrontThemeRow {
+  shop_id: string;
+  preset_key: "editorial_marine" | "butcher_crimson" | "farm_warm" | "minimal_ivory";
+  primary_color: string;
+  accent_color: string;
+  hero_image_url: string | null;
+  hero_headline: string | null;
+  hero_subtitle: string | null;
+  featured_product_ids: string[];
+  announcement_text: string | null;
+  updated_at: string;
 }
 
 export interface ShopCategoryApprovalRow {
@@ -244,10 +265,26 @@ export async function ensureCategoriesAndAdsSchema(): Promise<void> {
         SELECT
           (to_regclass('public.shop_advertisements') IS NOT NULL) AS has_ads,
           (to_regclass('public.shop_category_approvals') IS NOT NULL) AS has_appr,
+          (to_regclass('public.shop_storefront_themes') IS NOT NULL) AS has_themes,
+          (to_regclass('public.shop_ad_metrics') IS NOT NULL) AS has_metrics,
           (SELECT COUNT(*)::int FROM marketplace_categories) AS cat_cnt
       `;
-      const r = probe[0] as { has_ads?: boolean; has_appr?: boolean; cat_cnt?: number } | undefined;
-      if (r?.has_ads && r?.has_appr && Number(r.cat_cnt || 0) >= DEFAULT_MARKETPLACE_CATEGORIES.length) {
+      const r = probe[0] as
+        | {
+            has_ads?: boolean;
+            has_appr?: boolean;
+            has_themes?: boolean;
+            has_metrics?: boolean;
+            cat_cnt?: number;
+          }
+        | undefined;
+      if (
+        r?.has_ads &&
+        r?.has_appr &&
+        r?.has_themes &&
+        r?.has_metrics &&
+        Number(r.cat_cnt || 0) >= DEFAULT_MARKETPLACE_CATEGORIES.length
+      ) {
         catsInitialized = true;
         return;
       }
@@ -373,6 +410,45 @@ export async function ensureCategoriesAndAdsSchema(): Promise<void> {
     await sql`CREATE INDEX IF NOT EXISTS idx_shop_ads_active ON shop_advertisements (status, placement, ends_at DESC)`;
     await sql`CREATE INDEX IF NOT EXISTS idx_shop_ads_shop ON shop_advertisements (shop_id, created_at DESC)`;
 
+    // Phase 2 additive columns for unlimited custom DB categories
+    await sql`ALTER TABLE marketplace_categories ADD COLUMN IF NOT EXISTS description_en TEXT`;
+    await sql`ALTER TABLE marketplace_categories ADD COLUMN IF NOT EXISTS description_ta TEXT`;
+    await sql`ALTER TABLE marketplace_categories ADD COLUMN IF NOT EXISTS unit_modes_json JSONB NOT NULL DEFAULT '["weight"]'::jsonb`;
+    await sql`ALTER TABLE marketplace_categories ADD COLUMN IF NOT EXISTS prep_options_json JSONB NOT NULL DEFAULT '[]'::jsonb`;
+    await sql`ALTER TABLE marketplace_categories ADD COLUMN IF NOT EXISTS seo_title TEXT`;
+    await sql`ALTER TABLE marketplace_categories ADD COLUMN IF NOT EXISTS seo_description TEXT`;
+    await sql`ALTER TABLE marketplace_categories ADD COLUMN IF NOT EXISTS show_on_home BOOLEAN NOT NULL DEFAULT TRUE`;
+    await sql`ALTER TABLE marketplace_categories ADD COLUMN IF NOT EXISTS is_custom BOOLEAN NOT NULL DEFAULT FALSE`;
+    await sql`ALTER TABLE marketplace_categories ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ`;
+
+    // Phase 5 foundation: per-shop branded storefront theme storage
+    await sql`
+      CREATE TABLE IF NOT EXISTS shop_storefront_themes (
+        shop_id TEXT PRIMARY KEY,
+        preset_key TEXT NOT NULL DEFAULT 'editorial_marine'
+          CHECK (preset_key IN ('editorial_marine','butcher_crimson','farm_warm','minimal_ivory')),
+        primary_color TEXT NOT NULL DEFAULT '#102B2E',
+        accent_color TEXT NOT NULL DEFAULT '#205651',
+        hero_image_url TEXT,
+        hero_headline TEXT,
+        hero_subtitle TEXT,
+        featured_product_ids_json JSONB NOT NULL DEFAULT '[]'::jsonb,
+        announcement_text TEXT,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `;
+
+    // Phase 6 foundation: real SQL advertisement performance counters (zero fake metrics)
+    await sql`
+      CREATE TABLE IF NOT EXISTS shop_ad_metrics (
+        ad_id TEXT PRIMARY KEY,
+        impressions BIGINT NOT NULL DEFAULT 0,
+        clicks BIGINT NOT NULL DEFAULT 0,
+        orders_attributed BIGINT NOT NULL DEFAULT 0,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `;
+
     catsInitialized = true;
   })().catch((err) => {
     catsPromise = null;
@@ -385,19 +461,27 @@ export async function ensureCategoriesAndAdsSchema(): Promise<void> {
 function mapCategoryRow(r: Record<string, unknown>): MarketplaceCategoryRow {
   return {
     slug: String(r.slug),
-    item_category: String(r.item_category) as ItemCategory,
+    item_category: String(r.item_category),
     name_en: String(r.name_en),
     name_ta: String(r.name_ta),
     emoji: String(r.emoji || "🍽️"),
     tagline_en: String(r.tagline_en || ""),
     tagline_ta: String(r.tagline_ta || ""),
+    description_en: r.description_en ? String(r.description_en) : null,
+    description_ta: r.description_ta ? String(r.description_ta) : null,
     image_url: String(r.image_url),
-    accent_color: String(r.accent_color || "#0284C7"),
+    accent_color: String(r.accent_color || "#205651"),
     subcategories: Array.isArray(r.subcategories_json) ? (r.subcategories_json as string[]) : [],
     default_cuts: Array.isArray(r.default_cuts_json) ? (r.default_cuts_json as string[]) : [],
+    prep_options: Array.isArray(r.prep_options_json) ? (r.prep_options_json as string[]) : [],
+    unit_modes: Array.isArray(r.unit_modes_json) ? (r.unit_modes_json as string[]) : ["weight"],
+    seo_title: r.seo_title ? String(r.seo_title) : null,
+    seo_description: r.seo_description ? String(r.seo_description) : null,
     allowed_cities: Array.isArray(r.allowed_cities_json) ? (r.allowed_cities_json as string[]) : ["coimbatore"],
     sort_order: Number(r.sort_order || 100),
     enabled_global: Boolean(r.enabled_global),
+    show_on_home: r.show_on_home !== false,
+    is_custom: Boolean(r.is_custom),
     requires_compliance_approval: Boolean(r.requires_compliance_approval),
     compliance_note: r.compliance_note ? String(r.compliance_note) : null,
   };
@@ -410,7 +494,11 @@ export async function listMarketplaceCategories(opts?: {
   try {
     await ensureCategoriesAndAdsSchema();
     const sql = getAdminSql();
-    const rows = await sql`SELECT * FROM marketplace_categories ORDER BY sort_order ASC, name_en ASC`;
+    const rows = await sql`
+      SELECT * FROM marketplace_categories
+      WHERE deleted_at IS NULL
+      ORDER BY sort_order ASC, name_en ASC
+    `;
     const all = rows.map((r) => mapCategoryRow(r as Record<string, unknown>));
     const city = (opts?.city || "coimbatore").trim().toLowerCase();
     return all.filter((c) => {
@@ -427,6 +515,179 @@ export async function listMarketplaceCategories(opts?: {
       if (!opts?.includeDisabled && city) return c.allowed_cities.includes(city);
       return true;
     });
+  }
+}
+
+export async function createMarketplaceCategory(input: {
+  slug: string;
+  name_en: string;
+  name_ta: string;
+  emoji?: string;
+  tagline_en?: string;
+  tagline_ta?: string;
+  description_en?: string;
+  image_url?: string;
+  accent_color?: string;
+  subcategories?: string[];
+  default_cuts?: string[];
+  prep_options?: string[];
+  unit_modes?: string[];
+  allowed_cities?: string[];
+  sort_order?: number;
+  enabled_global?: boolean;
+  requires_compliance_approval?: boolean;
+  compliance_note?: string | null;
+  seo_title?: string | null;
+  seo_description?: string | null;
+  updated_by: string;
+}): Promise<MarketplaceCategoryRow> {
+  await ensureCategoriesAndAdsSchema();
+  const sql = getAdminSql();
+  const cleanSlug = input.slug.trim().toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "");
+  if (!cleanSlug || cleanSlug.length < 2 || cleanSlug.length > 40) {
+    throw new Error("Category slug must be 2–40 lowercase letters, numbers, or hyphens.");
+  }
+  const itemCategory = cleanSlug.replace(/-/g, "_");
+  const safeAccent = /^#[0-9A-Fa-f]{6}$/.test(input.accent_color || "")
+    ? String(input.accent_color)
+    : "#205651";
+  const safeImg =
+    input.image_url && (input.image_url.startsWith("/") || input.image_url.startsWith("https://"))
+      ? input.image_url.trim()
+      : "/images/counter-display.webp";
+  const cities = (input.allowed_cities && input.allowed_cities.length > 0
+    ? input.allowed_cities
+    : ["coimbatore"]
+  )
+    .map((c) => c.trim().toLowerCase())
+    .filter((c) => /^[a-z0-9-]{2,40}$/.test(c));
+
+  const rows = await sql`
+    INSERT INTO marketplace_categories (
+      slug, item_category, name_en, name_ta, emoji, tagline_en, tagline_ta,
+      description_en, image_url, accent_color, subcategories_json, default_cuts_json,
+      prep_options_json, unit_modes_json, allowed_cities_json, sort_order,
+      enabled_global, show_on_home, is_custom, requires_compliance_approval,
+      compliance_note, seo_title, seo_description, updated_at, updated_by, deleted_at
+    ) VALUES (
+      ${cleanSlug}, ${itemCategory}, ${input.name_en.trim().slice(0, 60)},
+      ${(input.name_ta || input.name_en).trim().slice(0, 80)},
+      ${(input.emoji || "🍽️").trim().slice(0, 8)},
+      ${(input.tagline_en || "").trim().slice(0, 160)},
+      ${(input.tagline_ta || "").trim().slice(0, 180)},
+      ${(input.description_en || "").trim().slice(0, 500) || null},
+      ${safeImg}, ${safeAccent},
+      ${JSON.stringify(input.subcategories || [])}::jsonb,
+      ${JSON.stringify(input.default_cuts || [])}::jsonb,
+      ${JSON.stringify(input.prep_options || [])}::jsonb,
+      ${JSON.stringify(input.unit_modes && input.unit_modes.length ? input.unit_modes : ["weight"])}::jsonb,
+      ${JSON.stringify(cities.length ? cities : ["coimbatore"])}::jsonb,
+      ${Math.max(1, Math.min(999, Math.round(Number(input.sort_order ?? 50))))},
+      ${input.enabled_global !== false}, TRUE, TRUE,
+      ${Boolean(input.requires_compliance_approval)},
+      ${input.compliance_note || null},
+      ${input.seo_title || null},
+      ${input.seo_description || null},
+      NOW(), ${input.updated_by}, NULL
+    )
+    ON CONFLICT (slug) DO UPDATE SET
+      name_en = EXCLUDED.name_en,
+      name_ta = EXCLUDED.name_ta,
+      emoji = EXCLUDED.emoji,
+      tagline_en = EXCLUDED.tagline_en,
+      tagline_ta = EXCLUDED.tagline_ta,
+      description_en = EXCLUDED.description_en,
+      image_url = EXCLUDED.image_url,
+      accent_color = EXCLUDED.accent_color,
+      subcategories_json = EXCLUDED.subcategories_json,
+      default_cuts_json = EXCLUDED.default_cuts_json,
+      prep_options_json = EXCLUDED.prep_options_json,
+      unit_modes_json = EXCLUDED.unit_modes_json,
+      allowed_cities_json = EXCLUDED.allowed_cities_json,
+      sort_order = EXCLUDED.sort_order,
+      enabled_global = EXCLUDED.enabled_global,
+      requires_compliance_approval = EXCLUDED.requires_compliance_approval,
+      compliance_note = EXCLUDED.compliance_note,
+      seo_title = EXCLUDED.seo_title,
+      seo_description = EXCLUDED.seo_description,
+      deleted_at = NULL,
+      updated_at = NOW(),
+      updated_by = EXCLUDED.updated_by
+    RETURNING *
+  `;
+  return mapCategoryRow(rows[0] as Record<string, unknown>);
+}
+
+export async function softDeleteMarketplaceCategory(slug: string, updatedBy: string): Promise<boolean> {
+  await ensureCategoriesAndAdsSchema();
+  if (slug === "fish") return false;
+  const sql = getAdminSql();
+  const rows = await sql`
+    UPDATE marketplace_categories
+    SET enabled_global = FALSE, deleted_at = NOW(), updated_at = NOW(), updated_by = ${updatedBy}
+    WHERE slug = ${slug} AND is_custom = TRUE
+    RETURNING slug
+  `;
+  return rows.length > 0;
+}
+
+export async function recordAdMetric(
+  adId: string,
+  metric: "impression" | "click" | "order_attributed"
+): Promise<void> {
+  await ensureCategoriesAndAdsSchema();
+  const sql = getAdminSql();
+  const cleanId = adId.trim().slice(0, 80);
+  if (!cleanId) return;
+  if (metric === "impression") {
+    await sql`
+      INSERT INTO shop_ad_metrics (ad_id, impressions, updated_at)
+      VALUES (${cleanId}, 1, NOW())
+      ON CONFLICT (ad_id) DO UPDATE SET
+        impressions = shop_ad_metrics.impressions + 1, updated_at = NOW()
+    `;
+  } else if (metric === "click") {
+    await sql`
+      INSERT INTO shop_ad_metrics (ad_id, clicks, updated_at)
+      VALUES (${cleanId}, 1, NOW())
+      ON CONFLICT (ad_id) DO UPDATE SET
+        clicks = shop_ad_metrics.clicks + 1, updated_at = NOW()
+    `;
+  } else {
+    await sql`
+      INSERT INTO shop_ad_metrics (ad_id, orders_attributed, updated_at)
+      VALUES (${cleanId}, 1, NOW())
+      ON CONFLICT (ad_id) DO UPDATE SET
+        orders_attributed = shop_ad_metrics.orders_attributed + 1, updated_at = NOW()
+    `;
+  }
+}
+
+export async function getShopStorefrontTheme(shopId: string): Promise<ShopStorefrontThemeRow | null> {
+  try {
+    await ensureCategoriesAndAdsSchema();
+    const sql = getAdminSql();
+    const rows = await sql`
+      SELECT * FROM shop_storefront_themes WHERE shop_id = ${shopId} LIMIT 1
+    `;
+    if (!rows.length) return null;
+    const r = rows[0] as Record<string, unknown>;
+    return {
+      shop_id: String(r.shop_id),
+      preset_key: String(r.preset_key) as ShopStorefrontThemeRow["preset_key"],
+      primary_color: String(r.primary_color || "#102B2E"),
+      accent_color: String(r.accent_color || "#205651"),
+      hero_image_url: r.hero_image_url ? String(r.hero_image_url) : null,
+      hero_headline: r.hero_headline ? String(r.hero_headline) : null,
+      hero_subtitle: r.hero_subtitle ? String(r.hero_subtitle) : null,
+      featured_product_ids: Array.isArray(r.featured_product_ids_json)
+        ? (r.featured_product_ids_json as string[])
+        : [],
+      announcement_text: r.announcement_text ? String(r.announcement_text) : null,
+      updated_at: String(r.updated_at),
+    };
+  } catch {
+    return null;
   }
 }
 

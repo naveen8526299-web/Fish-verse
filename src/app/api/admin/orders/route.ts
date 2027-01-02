@@ -221,8 +221,8 @@ export async function POST(request: Request) {
     }
     const refId = `ref_${crypto.randomUUID()}`;
     await sql`
-      INSERT INTO admin_refund_requests (id, order_id, invoice_number, shop_name, customer_name, amount_inr, reason, status, requested_by, is_demo)
-      VALUES (${refId}, ${orderId}, ${String(prev.invoice_number)}, ${String(prev.shop_name)}, ${String(prev.customer_name)}, ${amount}, ${reason || "Admin refund request"}, 'pending', ${auth.user.email}, ${Boolean(prev.is_demo)})
+      INSERT INTO admin_refund_requests (id, order_id, invoice_number, shop_id, shop_name, customer_name, amount_inr, reason, status, requested_by, is_demo)
+      VALUES (${refId}, ${orderId}, ${String(prev.invoice_number)}, ${prev.shop_id ? String(prev.shop_id) : null}, ${String(prev.shop_name)}, ${String(prev.customer_name)}, ${amount}, ${reason || "Admin refund request"}, 'pending', ${auth.user.email}, ${Boolean(prev.is_demo)})
     `;
     await writeAuditLog({
       actorUserId: auth.user.id,

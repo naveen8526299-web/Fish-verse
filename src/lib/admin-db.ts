@@ -334,6 +334,7 @@ export async function ensureAdminSchema(): Promise<void> {
         id TEXT PRIMARY KEY,
         order_id TEXT NOT NULL,
         invoice_number TEXT NOT NULL,
+        shop_id TEXT,
         shop_name TEXT NOT NULL,
         customer_name TEXT NOT NULL,
         amount_inr DOUBLE PRECISION NOT NULL,
@@ -347,6 +348,8 @@ export async function ensureAdminSchema(): Promise<void> {
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       )
     `;
+    await sql`ALTER TABLE admin_refund_requests ADD COLUMN IF NOT EXISTS shop_id TEXT`;
+    await sql`CREATE INDEX IF NOT EXISTS idx_admin_refunds_shop_id ON admin_refund_requests (shop_id, status)`;
 
     await sql`
       CREATE TABLE IF NOT EXISTS admin_payouts (

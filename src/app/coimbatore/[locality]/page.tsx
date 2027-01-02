@@ -77,8 +77,7 @@ export default async function CoimbatoreLocalityPage({
 
   const breadcrumbLd = buildBreadcrumbJsonLd([
     { name: "Home", url: `${LIVE_SITE_URL}/` },
-    { name: "Coimbatore", url: `${LIVE_SITE_URL}/coimbatore/gandhipuram` },
-    { name: loc.name, url: `${LIVE_SITE_URL}/coimbatore/${loc.slug}` },
+    { name: `${loc.name}, Coimbatore`, url: `${LIVE_SITE_URL}/coimbatore/${loc.slug}` },
   ]);
 
   return (

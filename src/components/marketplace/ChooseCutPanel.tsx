@@ -285,7 +285,14 @@ export function ChooseCutPanel({
                     : "Optional preparation preferences:"}
                 </p>
                 <div className="flex flex-wrap gap-2">
-                  {["Include Head & Tail", "Skinless", "Keep Roe / Eggs"].map((pref) => {
+                  {(!product.itemCategory || product.itemCategory === "fish"
+                    ? ["Include Head & Tail", "Skinless", "Keep Roe / Eggs"]
+                    : product.itemCategory === "eggs_marinades"
+                    ? ["Intact Shell Check", "Standard Pack", "Less Spice (Marinade)"]
+                    : product.itemCategory === "mutton" || product.itemCategory === "pork"
+                    ? ["Less Fat", "Extra Bones for Soup", "Medium Pieces"]
+                    : ["Skinless", "With Skin", "Less Fat", "Medium Pieces"]
+                  ).map((pref) => {
                     const active = prepPref === pref;
                     return (
                       <button

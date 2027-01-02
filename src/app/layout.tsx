@@ -61,20 +61,20 @@ const googleVerificationTokens = Array.from(
 export const metadata: Metadata = {
   metadataBase: new URL(LIVE_SITE_URL),
   title: {
-    default: "FissoFish — Fresh Fish & Seafood Delivery in Coimbatore",
+    default: "FissoFish — Fresh Fish, Seafood, Chicken, Mutton & Eggs in Coimbatore",
     template: "%s | FissoFish",
   },
   description:
-    "Order fresh sea & dam fish, prawns, crab & squid from verified local Coimbatore fish shops. Transparent weights, custom cuts & pickup or delivery.",
+    "Order fresh sea & dam fish, prawns, crab, chicken, goat mutton & farm eggs from verified local Coimbatore shops. Transparent weights, custom cuts & pickup or delivery.",
   keywords: [
     "FissoFish",
-    "Fisso",
     "fresh fish delivery Coimbatore",
     "seafood delivery Coimbatore",
+    "chicken shop near me Coimbatore",
+    "mutton shop near me Coimbatore",
+    "country eggs Coimbatore",
     "Vanjaram Seer fish online Coimbatore",
-    "prawns and crab Coimbatore",
     "local fish shop near me",
-    "dam fish Coimbatore",
   ],
   alternates: {
     canonical: "/",

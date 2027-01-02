@@ -10,8 +10,8 @@ import {
 } from "./marketplace-types";
 
 export interface SeoCategoryDef {
-  slug: "fish" | "seafood" | "chicken" | "mutton" | "pork" | "pigeon" | "duck" | "quail" | "turkey" | "eggs";
-  itemCategory: ItemCategory;
+  slug: string;
+  itemCategory: ItemCategory | string;
   nameEn: string;
   nameTa: string;
   emoji: string;

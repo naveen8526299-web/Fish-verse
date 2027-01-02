@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Image from "next/image";
 import { toast } from "sonner";
 import { AdminShell } from "@/components/admin/AdminShell";
-import { CheckCircle2, RefreshCw, ShieldAlert } from "lucide-react";
+import { CheckCircle2, Plus, RefreshCw, ShieldAlert, Trash2 } from "lucide-react";
 import { isApiMediaUrl } from "@/lib/marketplace-types";
 import type { MarketplaceCategoryRow, ShopCategoryApprovalRow } from "@/lib/categories-db";
 
@@ -13,6 +13,22 @@ export default function AdminCategoriesPage() {
   const [approvals, setApprovals] = useState<ShopCategoryApprovalRow[]>([]);
   const [cityDrafts, setCityDrafts] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
+  const [showCreate, setShowCreate] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [newCat, setNewCat] = useState({
+    slug: "",
+    name_en: "",
+    name_ta: "",
+    emoji: "🍽️",
+    tagline_en: "",
+    accent_color: "#205651",
+    image_url: "/images/counter-display.webp",
+    subcategories: "",
+    default_cuts: "",
+    prep_options: "",
+    sort_order: 20,
+    enabled_global: true,
+  });
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -82,23 +98,227 @@ export default function AdminCategoriesPage() {
     void load();
   };
 
+  const createCategory = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newCat.name_en.trim() || !newCat.slug.trim()) {
+      toast.error("Slug and English name are required.");
+      return;
+    }
+    setCreating(true);
+    try {
+      const splitCsv = (s: string) =>
+        s
+          .split(",")
+          .map((x) => x.trim())
+          .filter(Boolean);
+      const res = await fetch("/api/categories", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...newCat,
+          subcategories: splitCsv(newCat.subcategories),
+          default_cuts: splitCsv(newCat.default_cuts),
+          prep_options: splitCsv(newCat.prep_options),
+          sort_order: Number(newCat.sort_order || 20),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(data.error || "Could not create category.");
+        return;
+      }
+      toast.success(`Created "${newCat.name_en}" (/category/${data.category?.slug || newCat.slug})`);
+      setShowCreate(false);
+      setNewCat({
+        slug: "",
+        name_en: "",
+        name_ta: "",
+        emoji: "🍽️",
+        tagline_en: "",
+        accent_color: "#205651",
+        image_url: "/images/counter-display.webp",
+        subcategories: "",
+        default_cuts: "",
+        prep_options: "",
+        sort_order: 20,
+        enabled_global: true,
+      });
+      void load();
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const deleteCustomCategory = async (slug: string, name: string) => {
+    if (!window.confirm(`Soft-delete custom category "${name}"? Existing products remain intact.`)) {
+      return;
+    }
+    const res = await fetch(`/api/categories?slug=${encodeURIComponent(slug)}`, {
+      method: "DELETE",
+    });
+    if (!res.ok) {
+      const d = await res.json().catch(() => ({}));
+      toast.error(d.error || "Could not delete category.");
+      return;
+    }
+    toast.success(`Deleted custom category "${name}".`);
+    void load();
+  };
+
   return (
     <AdminShell
       resource="settings"
       title="Categories & Compliance"
-      subtitle="Enable/disable the 9 shopping categories per city and review restricted categories (e.g. Pigeon)"
+      subtitle="Manage built-in and unlimited custom fresh-food categories per city, plus restricted approvals (e.g. Pigeon)"
     >
       {() => (
         <div className="space-y-6">
-          <div className="flex justify-end">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => setShowCreate((v) => !v)}
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-emerald-500 px-4 text-xs font-extrabold text-[#061526] hover:bg-emerald-400 cursor-pointer"
+            >
+              <Plus className="h-4 w-4" />
+              {showCreate ? "Close Form" : "Add Custom Category"}
+            </button>
             <button
               type="button"
               onClick={() => void load()}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-white/10 px-3.5 text-xs font-bold text-white cursor-pointer"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-white/10 px-3.5 text-xs font-bold text-white cursor-pointer"
             >
               <RefreshCw className="h-3.5 w-3.5" /> Refresh
             </button>
           </div>
+
+          {showCreate && (
+            <form
+              onSubmit={createCategory}
+              className="rounded-2xl bg-[#0A1929] p-5 ring-1 ring-emerald-500/30 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 text-xs"
+            >
+              <div className="sm:col-span-2 lg:col-span-3">
+                <h2 className="text-sm font-extrabold text-white">Create New Food Category</h2>
+                <p className="text-slate-400">
+                  Immediately generates a live SEO route at <code className="text-cyan-300">/category/[slug]</code> and adds it to sitemap.xml when enabled.
+                </p>
+              </div>
+              <label className="space-y-1">
+                <span className="font-bold text-slate-300">URL Slug *</span>
+                <input
+                  required
+                  placeholder="dry-fish"
+                  value={newCat.slug}
+                  onChange={(e) => setNewCat((p) => ({ ...p, slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "-") }))}
+                  className="w-full min-h-[40px] rounded-lg bg-[#061526] px-3 font-mono text-white ring-1 ring-white/15"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="font-bold text-slate-300">English Name *</span>
+                <input
+                  required
+                  placeholder="Dry Fish"
+                  value={newCat.name_en}
+                  onChange={(e) => setNewCat((p) => ({ ...p, name_en: e.target.value }))}
+                  className="w-full min-h-[40px] rounded-lg bg-[#061526] px-3 text-white ring-1 ring-white/15"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="font-bold text-slate-300">Tamil Name</span>
+                <input
+                  placeholder="கருவாடு"
+                  value={newCat.name_ta}
+                  onChange={(e) => setNewCat((p) => ({ ...p, name_ta: e.target.value }))}
+                  className="w-full min-h-[40px] rounded-lg bg-[#061526] px-3 text-white ring-1 ring-white/15"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="font-bold text-slate-300">Emoji</span>
+                <input
+                  value={newCat.emoji}
+                  onChange={(e) => setNewCat((p) => ({ ...p, emoji: e.target.value }))}
+                  className="w-full min-h-[40px] rounded-lg bg-[#061526] px-3 text-white ring-1 ring-white/15"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="font-bold text-slate-300">Accent Color (Hex)</span>
+                <input
+                  value={newCat.accent_color}
+                  onChange={(e) => setNewCat((p) => ({ ...p, accent_color: e.target.value }))}
+                  className="w-full min-h-[40px] rounded-lg bg-[#061526] px-3 font-mono text-white ring-1 ring-white/15"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="font-bold text-slate-300">Display Order</span>
+                <input
+                  type="number"
+                  value={newCat.sort_order}
+                  onChange={(e) => setNewCat((p) => ({ ...p, sort_order: Number(e.target.value) }))}
+                  className="w-full min-h-[40px] rounded-lg bg-[#061526] px-3 font-mono text-white ring-1 ring-white/15"
+                />
+              </label>
+              <label className="space-y-1 sm:col-span-2">
+                <span className="font-bold text-slate-300">Image URL (/images/... or https://...)</span>
+                <input
+                  value={newCat.image_url}
+                  onChange={(e) => setNewCat((p) => ({ ...p, image_url: e.target.value }))}
+                  className="w-full min-h-[40px] rounded-lg bg-[#061526] px-3 font-mono text-white ring-1 ring-white/15"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="font-bold text-slate-300">Tagline</span>
+                <input
+                  placeholder="Sun-dried coastal fish & local picks"
+                  value={newCat.tagline_en}
+                  onChange={(e) => setNewCat((p) => ({ ...p, tagline_en: e.target.value }))}
+                  className="w-full min-h-[40px] rounded-lg bg-[#061526] px-3 text-white ring-1 ring-white/15"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="font-bold text-slate-300">Subcategories (comma-separated)</span>
+                <input
+                  placeholder="Nethili, Vanjaram Dry, Sura"
+                  value={newCat.subcategories}
+                  onChange={(e) => setNewCat((p) => ({ ...p, subcategories: e.target.value }))}
+                  className="w-full min-h-[40px] rounded-lg bg-[#061526] px-3 text-white ring-1 ring-white/15"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="font-bold text-slate-300">Default Cuts / Packs</span>
+                <input
+                  placeholder="100g Pack, 250g Pack, 500g Pack"
+                  value={newCat.default_cuts}
+                  onChange={(e) => setNewCat((p) => ({ ...p, default_cuts: e.target.value }))}
+                  className="w-full min-h-[40px] rounded-lg bg-[#061526] px-3 text-white ring-1 ring-white/15"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="font-bold text-slate-300">Prep Preferences</span>
+                <input
+                  placeholder="Cleaned, Vacuum Packed"
+                  value={newCat.prep_options}
+                  onChange={(e) => setNewCat((p) => ({ ...p, prep_options: e.target.value }))}
+                  className="w-full min-h-[40px] rounded-lg bg-[#061526] px-3 text-white ring-1 ring-white/15"
+                />
+              </label>
+              <div className="sm:col-span-2 lg:col-span-3 flex items-center justify-between pt-2">
+                <label className="inline-flex items-center gap-2 text-slate-200 font-semibold cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={newCat.enabled_global}
+                    onChange={(e) => setNewCat((p) => ({ ...p, enabled_global: e.target.checked }))}
+                  />
+                  Enable globally in Coimbatore immediately
+                </label>
+                <button
+                  type="submit"
+                  disabled={creating}
+                  className="min-h-[44px] rounded-xl bg-emerald-500 px-5 font-extrabold text-[#061526] disabled:opacity-60 cursor-pointer"
+                >
+                  {creating ? "Creating..." : "Create Category"}
+                </button>
+              </div>
+            </form>
+          )}
 
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
             {loading ? (
@@ -137,11 +357,23 @@ export default function AdminCategoriesPage() {
                     </button>
                   </div>
                   <div className="p-4 space-y-2.5 flex-1 text-xs">
-                    <div>
-                      <h3 className="font-display text-base font-extrabold text-white">
-                        {cat.name_en}
-                      </h3>
-                      <p className="text-cyan-200 font-semibold">{cat.name_ta}</p>
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <h3 className="font-display text-base font-extrabold text-white">
+                          {cat.name_en}
+                        </h3>
+                        <p className="text-cyan-200 font-semibold">{cat.name_ta}</p>
+                      </div>
+                      {cat.is_custom && (
+                        <button
+                          type="button"
+                          onClick={() => void deleteCustomCategory(cat.slug, cat.name_en)}
+                          aria-label={`Delete custom category ${cat.name_en}`}
+                          className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg bg-rose-500/20 text-rose-300 hover:bg-rose-500/35 cursor-pointer"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      )}
                     </div>
                     {cat.requires_compliance_approval && (
                       <div className="rounded-xl bg-amber-500/15 p-2.5 text-amber-200 ring-1 ring-amber-400/35 flex items-start gap-2">

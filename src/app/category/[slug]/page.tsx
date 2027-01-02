@@ -8,12 +8,37 @@ import {
   COIMBATORE_LOCALITIES,
   isShopPubliclyIndexable,
   SEO_CATEGORIES,
+  type SeoCategoryDef,
 } from "@/lib/seo-config";
+import type { MarketplaceCategoryRow } from "@/lib/categories-db";
 import { SeoPageViewTracker } from "@/components/seo/SeoPageViewTracker";
 import { CategoryMarketplaceClient } from "@/components/marketplace/CategoryMarketplaceClient";
 import { safeJsonLd } from "@/lib/security";
 import Link from "next/link";
 import { MapPin } from "lucide-react";
+
+function rowToSeoCat(row: MarketplaceCategoryRow): SeoCategoryDef {
+  return {
+    slug: row.slug,
+    itemCategory: row.item_category,
+    nameEn: row.name_en,
+    nameTa: row.name_ta,
+    emoji: row.emoji,
+    imageUrl: row.image_url,
+    accentColor: row.accent_color,
+    headline: row.seo_title || `Fresh ${row.name_en} Delivery in Coimbatore`,
+    description:
+      row.seo_description ||
+      row.description_en ||
+      row.tagline_en ||
+      `Browse fresh ${row.name_en.toLowerCase()} from verified local Coimbatore shops.`,
+    keywords: [
+      `${row.name_en} Coimbatore`,
+      `fresh ${row.name_en.toLowerCase()} near me`,
+      ...row.subcategories.slice(0, 4).map((s) => `${s} Coimbatore`),
+    ],
+  };
+}
 
 export const revalidate = 60;
 
@@ -23,15 +48,18 @@ export async function generateMetadata({
   params: Promise<{ slug: string }>;
 }): Promise<Metadata> {
   const { slug } = await params;
-  const cat = SEO_CATEGORIES.find((c) => c.slug === slug);
-  if (!cat) return { title: "Category Not Found", robots: { index: false, follow: false } };
-  const enabledCats = await listMarketplaceCategories({ includeDisabled: false, city: "coimbatore" }).catch(
+  const allCats = await listMarketplaceCategories({ includeDisabled: true, city: "coimbatore" }).catch(
     () => []
   );
+  const dbMatch = allCats.find((c) => c.slug === slug);
+  const cat = SEO_CATEGORIES.find((c) => c.slug === slug) || (dbMatch ? rowToSeoCat(dbMatch) : undefined);
+  if (!cat) return { title: "Category Not Found", robots: { index: false, follow: false } };
   const isEnabled =
     cat.slug === "seafood"
-      ? enabledCats.some((c) => c.slug === "fish")
-      : enabledCats.some((c) => c.slug === cat.slug);
+      ? allCats.some((c) => c.slug === "fish" && c.enabled_global)
+      : dbMatch
+      ? dbMatch.enabled_global
+      : false;
   const canonical = `${LIVE_SITE_URL}/category/${cat.slug}`;
   return {
     title: cat.headline,
@@ -55,20 +83,29 @@ export default async function CategorySeoPage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const cat = SEO_CATEGORIES.find((c) => c.slug === slug);
-  if (!cat) notFound();
-
-  const [state, enabledCats, ads] = await Promise.all([
+  const [state, allDbCats, ads] = await Promise.all([
     readCachedFullPublicMarketplace(),
-    listMarketplaceCategories({ includeDisabled: false, city: "coimbatore" }).catch(() => []),
+    listMarketplaceCategories({ includeDisabled: true, city: "coimbatore" }).catch(() => []),
     listShopAds({ activeOnly: true, placement: "category_banner", category: slug }).catch(() => []),
   ]);
 
+  const dbMatch = allDbCats.find((c) => c.slug === slug);
+  const cat = SEO_CATEGORIES.find((c) => c.slug === slug) || (dbMatch ? rowToSeoCat(dbMatch) : undefined);
+  if (!cat) notFound();
+
+  const enabledCats = allDbCats.filter((c) => c.enabled_global);
   const enabledSlugs = new Set(enabledCats.map((c) => c.slug));
-  // Show only admin-enabled categories in the switcher (keep seafood if fish is enabled)
-  const visibleSwitcherCats = SEO_CATEGORIES.filter((c) =>
-    c.slug === "seafood" ? enabledSlugs.has("fish") : enabledSlugs.has(c.slug)
-  );
+  const staticSlugs = new Set(SEO_CATEGORIES.map((c) => c.slug));
+  const customEnabledDefs = enabledCats
+    .filter((c) => !staticSlugs.has(c.slug))
+    .map(rowToSeoCat);
+  // Show only admin-enabled categories in the switcher (keep seafood if fish is enabled, plus unlimited custom categories)
+  const visibleSwitcherCats = [
+    ...SEO_CATEGORIES.filter((c) =>
+      c.slug === "seafood" ? enabledSlugs.has("fish") : enabledSlugs.has(c.slug)
+    ),
+    ...customEnabledDefs,
+  ];
   const isCategoryEnabled =
     cat.slug === "seafood" ? enabledSlugs.has("fish") : enabledSlugs.has(cat.slug);
 
@@ -76,12 +113,14 @@ export default async function CategorySeoPage({
   const publicShopIds = new Set(publicShops.map((s) => s.id));
 
   const matchingShops = isCategoryEnabled
-    ? publicShops.filter((s) => getShopCategoriesList(s).includes(cat.itemCategory))
+    ? publicShops.filter((s) =>
+        (getShopCategoriesList(s) as string[]).includes(String(cat.itemCategory))
+      )
     : [];
   const matchingProducts = isCategoryEnabled
     ? state.products.filter((p) => {
         if (!publicShopIds.has(p.shopId)) return false;
-        const pCat = p.itemCategory || "fish";
+        const pCat = String(p.itemCategory || "fish");
         if (cat.slug === "seafood") {
           return (
             pCat === "fish" &&
@@ -89,7 +128,7 @@ export default async function CategorySeoPage({
               /prawn|crab|squid|lobster|nandu|eraal|kanava/i.test(`${p.name} ${p.tamilName}`))
           );
         }
-        return pCat === cat.itemCategory;
+        return pCat === String(cat.itemCategory);
       })
     : [];
 

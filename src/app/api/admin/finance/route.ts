@@ -428,7 +428,9 @@ export async function POST(request: Request) {
       const refAgg = await sql`
         SELECT COALESCE(SUM(amount_inr), 0)::float AS refunded
         FROM admin_refund_requests
-        WHERE shop_name = ${String(r.shop_name)} AND status = 'processed' AND is_demo = FALSE
+        WHERE (shop_id = ${String(r.shop_id)} OR (shop_id IS NULL AND shop_name = ${String(r.shop_name)}))
+          AND status = 'processed'
+          AND is_demo = FALSE
       `;
       const refunded = Math.round(Number(refAgg[0]?.refunded || 0));
       const gross = Math.round(Number(r.gross_gmv || 0));

@@ -92,6 +92,8 @@ import {
   getProductEnabledPacks,
 } from "@/lib/cart-utils";
 import { usePwaInstall } from "@/lib/use-pwa-install";
+import { MultiCategoryHeroSlider } from "./MultiCategoryHeroSlider";
+import { CategoryHubSection } from "./CategoryHubSection";
 import type { MarketplaceCategoryRow, ShopAdRow } from "@/lib/categories-db";
 import {
   attachGtagConsentListener,
@@ -173,6 +175,8 @@ const QUICK_AREA_OPTIONS = [
 export function MarketplaceApp({
   initialShopSlug,
   initialData,
+  initialCategories,
+  initialAds,
 }: {
   initialShopSlug?: string;
   initialData?: PublicMarketplaceSnapshot;
@@ -732,9 +736,20 @@ export function MarketplaceApp({
     }
     const cutStyle = selectedCut || "";
     const cleaningNote = cleaningNotes[product.id];
-    // Keep cart single-shop cleanly like Swiggy (warn and reset if switching shops)
+    // Keep cart single-shop cleanly like Swiggy (confirm before replacing another shop's basket)
     if (cart.length > 0 && cart[0].product.shopId !== product.shopId) {
-      toast.info(`Switched basket to ${shops.find((s) => s.id === product.shopId)?.name}`);
+      const prevShopName = shops.find((s) => s.id === cart[0].product.shopId)?.name || "another shop";
+      const nextShopName = shops.find((s) => s.id === product.shopId)?.name || "this shop";
+      const confirmed =
+        typeof window === "undefined"
+          ? true
+          : window.confirm(
+              lang === "ta"
+                ? `உங்கள் கூடையில் ${prevShopName} பொருட்கள் உள்ளன. அதை அழித்துவிட்டு ${nextShopName} பொருளைச் சேர்க்கவா?`
+                : `Your basket has items from ${prevShopName}. Clear it and start a new order from ${nextShopName}?`
+            );
+      if (!confirmed) return;
+      toast.info(`Switched basket to ${nextShopName}`);
       setCart([{ product, cutStyle, cleaningNote, weightGrams }]);
     } else {
       setCart((prev) => {
@@ -1229,11 +1244,25 @@ export function MarketplaceApp({
           )}
 
         {!selectedShopId && (
+          <div className="space-y-6">
+            <MultiCategoryHeroSlider lang={lang} ads={initialAds} />
+            <CategoryHubSection
+              lang={lang}
+              shops={shops}
+              products={products}
+              initialCategories={initialCategories}
+              initialAds={initialAds}
+              onSelectCategory={(cat) => setStoreCategory(cat)}
+            />
+          </div>
+        )}
+
+        {!selectedShopId && (
           <section id="promo-carousel" aria-label="Promotional Offers" className="space-y-3">
             <div className="flex items-center justify-between">
-              <h1 className="font-display text-lg sm:text-xl font-extrabold text-[#102B2E]">
+              <h2 className="font-display text-lg sm:text-xl font-extrabold text-[#102B2E]">
                 Fresh Morning Catch &amp; Early-Bird Offers
-              </h1>
+              </h2>
               <span className="text-xs font-semibold text-[#205651]">
                 {location.slot} • {location.label}
               </span>
@@ -1305,19 +1334,22 @@ export function MarketplaceApp({
           </div>
 
           <nav className="flex gap-2 overflow-x-auto pb-1 no-scrollbar" aria-label="Main Store Categories">
-            {(["all", "fish", "chicken", "mutton", "eggs_marinades"] as const)
-              .filter(
-                (cat) =>
-                  cat === "all" ||
-                  cat === "fish" ||
-                  shops.some(
-                    (s) =>
-                      s.status === "active" &&
-                      !s.isDemo &&
-                      getShopCategoriesList(s).includes(cat)
-                  )
-              )
-              .map((cat) => {
+            {(
+              [
+                "all",
+                ...Array.from(
+                  new Set([
+                    "fish",
+                    ...(initialCategories || [])
+                      .filter((c) => c.enabled_global)
+                      .map((c) => String(c.item_category)),
+                    ...shops
+                      .filter((s) => s.status === "active" && !s.isDemo)
+                      .flatMap((s) => getShopCategoriesList(s)),
+                  ])
+                ).filter((k) => k in ITEM_CATEGORY_META),
+              ] as Array<"all" | ItemCategory>
+            ).map((cat) => {
               const selected = storeCategory === cat;
               return (
                 <button
@@ -1973,7 +2005,11 @@ export function MarketplaceApp({
                     : ITEM_CATEGORY_META[product.itemCategory!].labelEn;
                 const cleaningPrefChoices = isFishItem
                   ? ["Include Head & Tail", "Skinless"]
-                  : ["Skinless"];
+                  : product.itemCategory === "eggs_marinades"
+                  ? ["Standard Pack", "Less Spice (Marinade)"]
+                  : product.itemCategory === "mutton" || product.itemCategory === "pork"
+                  ? ["Less Fat", "Medium Pieces", "Extra Bones for Soup"]
+                  : ["Skinless", "With Skin", "Less Fat"];
 
                 return (
                   <div

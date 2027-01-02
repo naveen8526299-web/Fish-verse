@@ -8,16 +8,17 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Heart,
   Megaphone,
   ShieldCheck,
   Sparkles,
-  Store,
   Truck,
 } from "lucide-react";
 import type { AppLang } from "@/lib/i18n";
 import {
   getShopCategoriesList,
   isApiMediaUrl,
+  ITEM_CATEGORY_META,
   type ItemCategory,
   type MarketplaceProduct,
   type MarketplaceShop,
@@ -104,10 +105,10 @@ export function CategoryHubSection({
       (s) =>
         s.status === "active" &&
         !s.isDemo &&
-        getShopCategoriesList(s).includes(cat.item_category)
+        (getShopCategoriesList(s) as string[]).includes(String(cat.item_category))
     ).length;
     const itemCnt = products.filter(
-      (p) => (p.itemCategory || "fish") === cat.item_category && p.inStock
+      (p) => String(p.itemCategory || "fish") === String(cat.item_category) && p.inStock
     ).length;
     return { shopCnt, itemCnt };
   };
@@ -119,7 +120,11 @@ export function CategoryHubSection({
       <Link
         key={cat.slug}
         href={`/category/${encodeURIComponent(cat.slug)}`}
-        onClick={() => onSelectCategory?.(cat.item_category)}
+        onClick={() => {
+          if (cat.item_category in ITEM_CATEGORY_META) {
+            onSelectCategory?.(cat.item_category as ItemCategory);
+          }
+        }}
         className="group overflow-hidden rounded-3xl bg-white ring-1 ring-[#EAE4DC] shadow-[0_6px_24px_rgba(28,25,23,0.06)] hover:shadow-[0_14px_34px_rgba(209,18,67,0.12)] hover:ring-[#D11243]/35 transition-all duration-200 hover:-translate-y-0.5 active:scale-[0.985] flex flex-col"
       >
         <div
@@ -187,11 +192,11 @@ export function CategoryHubSection({
               ? "உங்கள் உணவு • உங்கள் கடை • உங்கள் பிராண்ட்"
               : "Fresh Cut • Local Shops • Doorstep Delivery"}
           </span>
-          <h1 className="font-display text-2xl sm:text-4xl font-extrabold tracking-tight text-[#1C1917]">
+          <h2 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-[#1C1917]">
             {lang === "ta"
               ? "இன்று என்ன வாங்க விரும்புகிறீர்கள்?"
-              : "WHAT WOULD YOU LIKE TO BUY TODAY?"}
-          </h1>
+              : "Shop by Fresh Category"}
+          </h2>
           <p className="text-sm sm:text-base text-[#57534E] max-w-2xl">
             {lang === "ta"
               ? "ஒரு பிரிவைத் தேர்ந்தெடுத்து, உங்கள் அருகிலுள்ள நம்பகமான கடைகளைப் பாருங்கள்."
@@ -200,11 +205,11 @@ export function CategoryHubSection({
         </div>
 
         <Link
-          href="/partner"
-          className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full bg-[#E65100] px-5 text-xs font-extrabold text-white shadow-sm hover:bg-[#BF360C] transition shrink-0"
+          href="/wishlist"
+          className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full bg-[#E7EFE9] px-5 text-xs font-extrabold text-[#102B2E] ring-1 ring-[#DCE3DD] hover:bg-[#d8e5dc] transition shrink-0"
         >
-          <Store className="h-4 w-4" />
-          {lang === "ta" ? "கடை பதிவு செய்யவும்" : "List Your Shop"}
+          <Heart className="h-4 w-4 text-[#205651]" />
+          {lang === "ta" ? "விருப்பப்பட்டியல்" : "Saved Wishlist"}
         </Link>
       </div>
 
@@ -318,6 +323,14 @@ export function CategoryHubSection({
               <Link
                 key={ad.id}
                 href={href}
+                onClick={() => {
+                  fetch("/api/ads/track", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ adId: ad.id, metric: "click" }),
+                    keepalive: true,
+                  }).catch(() => {});
+                }}
                 className="overflow-hidden rounded-3xl bg-white p-4 ring-1 ring-amber-300/80 shadow-sm hover:shadow-md flex items-center gap-4 transition"
               >
                 {ad.banner_image && (

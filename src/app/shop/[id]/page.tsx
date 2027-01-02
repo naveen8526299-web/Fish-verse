@@ -14,7 +14,9 @@ import {
   buildBreadcrumbJsonLd,
   buildCanonicalShopUrl,
   buildShopJsonLd,
+  COIMBATORE_LOCALITIES,
   isShopPubliclyIndexable,
+  slugifyText,
 } from "@/lib/seo-config";
 import { safeJsonLd } from "@/lib/security";
 
@@ -85,9 +87,14 @@ export default async function ShopByIdOrSlugPage({
 
   const realReviews = state.reviews.filter((r) => r.shopId === shop.id);
   const shopLd = buildShopJsonLd(shop, realReviews);
+  const matchedLoc = COIMBATORE_LOCALITIES.find((l) =>
+    slugifyText(shop.area || "").includes(l.slug)
+  );
   const breadcrumbLd = buildBreadcrumbJsonLd([
     { name: "Home", url: `${LIVE_SITE_URL}/` },
-    { name: shop.area || "Coimbatore", url: `${LIVE_SITE_URL}/coimbatore/gandhipuram` },
+    ...(matchedLoc
+      ? [{ name: matchedLoc.name, url: `${LIVE_SITE_URL}/coimbatore/${matchedLoc.slug}` }]
+      : []),
     { name: shop.name, url: buildCanonicalShopUrl(shop) },
   ]);
 

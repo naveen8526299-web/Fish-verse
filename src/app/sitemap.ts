@@ -28,18 +28,29 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     city: "coimbatore",
   }).catch(() => []);
   const enabledSlugs = new Set(enabledCats.map((c) => c.slug));
-  const categoryRoutes: MetadataRoute.Sitemap = SEO_CATEGORIES.filter((c) =>
-    enabledSlugs.size === 0
-      ? c.slug !== "pigeon"
-      : c.slug === "seafood"
-      ? enabledSlugs.has("fish")
-      : enabledSlugs.has(c.slug)
-  ).map((c) => ({
-    url: `${LIVE_SITE_URL}/category/${c.slug}`,
-    lastModified: now,
-    changeFrequency: "daily",
-    priority: 0.9,
-  }));
+  const staticCatSlugs = new Set(SEO_CATEGORIES.map((c) => c.slug));
+  const categoryRoutes: MetadataRoute.Sitemap = [
+    ...SEO_CATEGORIES.filter((c) =>
+      enabledSlugs.size === 0
+        ? c.slug !== "pigeon"
+        : c.slug === "seafood"
+        ? enabledSlugs.has("fish")
+        : enabledSlugs.has(c.slug)
+    ).map((c) => ({
+      url: `${LIVE_SITE_URL}/category/${c.slug}`,
+      lastModified: now,
+      changeFrequency: "daily" as const,
+      priority: 0.9,
+    })),
+    ...enabledCats
+      .filter((c) => !staticCatSlugs.has(c.slug))
+      .map((c) => ({
+        url: `${LIVE_SITE_URL}/category/${encodeURIComponent(c.slug)}`,
+        lastModified: now,
+        changeFrequency: "daily" as const,
+        priority: 0.85,
+      })),
+  ];
 
   // Channel A: Coimbatore Locality SEO pages
   const localityRoutes: MetadataRoute.Sitemap = COIMBATORE_LOCALITIES.map((l) => ({

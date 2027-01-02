@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ShoppingBag, Zap } from "lucide-react";
+import { Heart, ShoppingBag, Zap } from "lucide-react";
+import { toast } from "sonner";
 import { trackAddToCart } from "@/lib/analytics-client";
 
 type EnabledPackOption = { grams: number; label: string; price: number };
@@ -32,6 +33,38 @@ export function ProductActionsClient({
     packs[0] || { label: "1 kg", grams: 1000, price: 0 }
   );
   const [selectedCut, setSelectedCut] = useState<string>(cutOptions[0] || "Standard Cut");
+  const [saved, setSaved] = useState(false);
+  const [savingFav, setSavingFav] = useState(false);
+
+  const toggleWishlist = async () => {
+    setSavingFav(true);
+    try {
+      const res = await fetch("/api/loyalty", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "toggle_favourite",
+          targetType: "product",
+          targetId: productId,
+          remove: saved,
+        }),
+      });
+      if (res.status === 401) {
+        toast.info("Sign in with your verified mobile number at /login to save to Wishlist.");
+        return;
+      }
+      const data = (await res.json().catch(() => ({}))) as { ok?: boolean; saved?: boolean; error?: string };
+      if (!res.ok) {
+        toast.error(data.error || "Could not update wishlist.");
+        return;
+      }
+      const next = typeof data.saved === "boolean" ? data.saved : !saved;
+      setSaved(next);
+      toast.success(next ? "Saved to Wishlist" : "Removed from Wishlist");
+    } finally {
+      setSavingFav(false);
+    }
+  };
 
   const buildOrderHref = (buyNow: boolean) => {
     const qs = new URLSearchParams({
@@ -110,27 +143,53 @@ export function ProductActionsClient({
       )}
 
       {inStock ? (
-        <div className="grid sm:grid-cols-2 gap-2.5 pt-1">
-          <Link
-            href={buildOrderHref(false)}
-            onClick={handleTrackAdd}
-            className="inline-flex min-h-[52px] items-center justify-center gap-2 rounded-2xl bg-[#0F2942] px-4 text-sm font-extrabold text-white shadow hover:bg-[#173a5c]"
+        <div className="space-y-2.5 pt-1">
+          <div className="grid sm:grid-cols-2 gap-2.5">
+            <Link
+              href={buildOrderHref(false)}
+              onClick={handleTrackAdd}
+              className="inline-flex min-h-[52px] items-center justify-center gap-2 rounded-2xl bg-[#0F2942] px-4 text-sm font-extrabold text-white shadow hover:bg-[#173a5c]"
+            >
+              <ShoppingBag className="h-4 w-4 text-[#FC8019]" />
+              Add to Cart (₹{selectedPack.price})
+            </Link>
+            <Link
+              href={buildOrderHref(true)}
+              onClick={handleTrackAdd}
+              className="inline-flex min-h-[52px] items-center justify-center gap-2 rounded-2xl bg-[#FC8019] px-4 text-sm font-extrabold text-white shadow hover:bg-[#e56d0b]"
+            >
+              <Zap className="h-4 w-4" />
+              Buy Now
+            </Link>
+          </div>
+          <button
+            type="button"
+            disabled={savingFav}
+            onClick={() => void toggleWishlist()}
+            className={`w-full inline-flex min-h-[44px] items-center justify-center gap-2 rounded-2xl px-4 text-xs font-extrabold ring-1 transition cursor-pointer ${
+              saved
+                ? "bg-rose-50 text-rose-800 ring-rose-300"
+                : "bg-white text-[#102B2E] ring-[#DCE3DD] hover:bg-[#F8F7F2]"
+            }`}
           >
-            <ShoppingBag className="h-4 w-4 text-[#FC8019]" />
-            Add to Cart (₹{selectedPack.price})
-          </Link>
-          <Link
-            href={buildOrderHref(true)}
-            onClick={handleTrackAdd}
-            className="inline-flex min-h-[52px] items-center justify-center gap-2 rounded-2xl bg-[#FC8019] px-4 text-sm font-extrabold text-white shadow hover:bg-[#e56d0b]"
-          >
-            <Zap className="h-4 w-4" />
-            Buy Now
-          </Link>
+            <Heart className={`h-4 w-4 ${saved ? "fill-rose-600 text-rose-600" : ""}`} />
+            {saved ? "Saved in Wishlist" : "Save to Wishlist"}
+          </button>
         </div>
       ) : (
-        <div className="rounded-2xl bg-rose-50 p-3.5 text-center text-sm font-extrabold text-rose-900 ring-1 ring-rose-200">
-          Currently Out of Stock at {shopName}
+        <div className="space-y-2">
+          <div className="rounded-2xl bg-rose-50 p-3.5 text-center text-sm font-extrabold text-rose-900 ring-1 ring-rose-200">
+            Currently Out of Stock at {shopName}
+          </div>
+          <button
+            type="button"
+            disabled={savingFav}
+            onClick={() => void toggleWishlist()}
+            className="w-full inline-flex min-h-[44px] items-center justify-center gap-2 rounded-2xl bg-white px-4 text-xs font-extrabold text-[#102B2E] ring-1 ring-[#DCE3DD] hover:bg-[#F8F7F2] cursor-pointer"
+          >
+            <Heart className={`h-4 w-4 ${saved ? "fill-rose-600 text-rose-600" : ""}`} />
+            {saved ? "Saved for Restock" : "Save to Wishlist"}
+          </button>
         </div>
       )}
     </div>
