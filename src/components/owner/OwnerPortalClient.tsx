@@ -116,6 +116,8 @@ import { OwnerAdsPanel } from "./OwnerAdsPanel";
 import { ShopCategorySelector } from "@/components/catalog/ShopCategorySelector";
 import { PartnerProductVariantEditor } from "./PartnerProductVariantEditor";
 import { PartnerStoreDesignPanel } from "./PartnerStoreDesignPanel";
+import { PartnerOverviewAndOnboarding } from "./PartnerOverviewAndOnboarding";
+import { PartnerCollectionsPanel } from "./PartnerCollectionsPanel";
 import { hasValidCoords, isApiMediaUrl } from "@/lib/marketplace-types";
 import {
   OwnerPaymentSettingsTab,
@@ -2211,6 +2213,21 @@ export function OwnerPortalClient() {
            ============================================================ */}
         {tab === "today" && (
           <div className="space-y-5">
+            {myShop && (
+              <PartnerOverviewAndOnboarding
+                shopName={myShop.name}
+                onAddProduct={() => {
+                  setEditingProduct(null);
+                  setAddModalOpen(true);
+                }}
+                onNavigate={(nextTab, sub) => {
+                  setTab(nextTab);
+                  if (nextTab === "orders" && sub) setOrdersSub(sub as OrdersSubTab);
+                  if (nextTab === "shop" && sub) setShopSub(sub as ShopSubTab);
+                }}
+              />
+            )}
+
             {/* SaaS 4-KPI Summary Strip */}
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
               <div className="rounded-3xl bg-white p-4 sm:p-5 ring-2 ring-slate-200 shadow-xs">
@@ -3348,6 +3365,12 @@ export function OwnerPortalClient() {
                 )}
                 {myShop && (
                   <PartnerStoreDesignPanel
+                    shop={myShop}
+                    products={myProducts}
+                  />
+                )}
+                {myShop && (
+                  <PartnerCollectionsPanel
                     shop={myShop}
                     products={myProducts}
                   />

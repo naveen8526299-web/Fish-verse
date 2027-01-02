@@ -342,6 +342,7 @@ export async function ensureCategoriesAndAdsSchema(): Promise<void> {
               AND table_name = 'shop_advertisements'
               AND column_name = 'funding_source'
           ) AS has_ad_funding_col,
+          (to_regclass('public.shop_collections') IS NOT NULL) AS has_shop_collections,
           (SELECT COUNT(*)::int FROM marketplace_categories) AS cat_cnt
       `;
       const r = probe[0] as
@@ -355,6 +356,7 @@ export async function ensureCategoriesAndAdsSchema(): Promise<void> {
             has_draft_col?: boolean;
             has_ad_events?: boolean;
             has_ad_funding_col?: boolean;
+            has_shop_collections?: boolean;
             cat_cnt?: number;
           }
         | undefined;
@@ -368,6 +370,7 @@ export async function ensureCategoriesAndAdsSchema(): Promise<void> {
         r?.has_draft_col &&
         r?.has_ad_events &&
         r?.has_ad_funding_col &&
+        r?.has_shop_collections &&
         Number(r.cat_cnt || 0) >= DEFAULT_MARKETPLACE_CATEGORIES.length
       ) {
         catsInitialized = true;
@@ -660,6 +663,26 @@ export async function ensureCategoriesAndAdsSchema(): Promise<void> {
     await sql`CREATE INDEX IF NOT EXISTS idx_shop_ad_events_ad_metric ON shop_ad_events (ad_id, metric, created_at DESC)`;
     await sql`CREATE INDEX IF NOT EXISTS idx_shop_ad_events_shop_time ON shop_ad_events (shop_id, created_at DESC)`;
     await sql`CREATE INDEX IF NOT EXISTS idx_shop_ad_events_time ON shop_ad_events (created_at DESC)`;
+
+    // Phase 6: Partner-managed shop-specific product collections
+    await sql`
+      CREATE TABLE IF NOT EXISTS shop_collections (
+        id TEXT PRIMARY KEY,
+        shop_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        slug TEXT NOT NULL,
+        description TEXT,
+        image_url TEXT,
+        product_ids_json JSONB NOT NULL DEFAULT '[]'::jsonb,
+        featured BOOLEAN NOT NULL DEFAULT TRUE,
+        sort_order INT NOT NULL DEFAULT 10,
+        enabled BOOLEAN NOT NULL DEFAULT TRUE,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        UNIQUE (shop_id, slug)
+      )
+    `;
+    await sql`CREATE INDEX IF NOT EXISTS idx_shop_collections_shop ON shop_collections (shop_id, enabled, sort_order ASC)`;
 
     catsInitialized = true;
   })().catch((err) => {
