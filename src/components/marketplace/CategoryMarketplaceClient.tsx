@@ -325,14 +325,14 @@ export function CategoryMarketplaceClient({
   const displayedProducts = filteredProducts.slice(0, visibleLimit);
 
   return (
-    <div style={{ backgroundColor: theme.pageBg }} className="min-h-screen flex flex-col">
+    <div style={{ backgroundColor: theme.pageBg }} className="min-h-screen w-full max-w-full overflow-x-hidden flex flex-col">
       <StorefrontHeader activePath={`/category/${category.slug}`} />
       {/* Distinct Category-Specific Hero Identity */}
       <header
-        className="border-b border-black/10"
+        className="border-b border-black/10 w-full overflow-x-hidden"
         style={{ background: theme.heroBg, color: theme.heroText }}
       >
-        <div className="mx-auto max-w-6xl px-4 pt-5 pb-7 sm:px-6 space-y-5">
+        <div className="mx-auto w-full max-w-6xl px-4 pt-5 pb-7 sm:px-6 space-y-5 min-w-0">
           <div className="flex items-center justify-between gap-2">
             <Link
               href="/"
@@ -386,7 +386,7 @@ export function CategoryMarketplaceClient({
           </div>
 
           {/* Swiggy-Style Circular Photo Category Switcher */}
-          <nav aria-label="Switch category" className="flex gap-3 overflow-x-auto no-scrollbar pt-1 pb-1">
+          <nav aria-label="Switch category" className="flex w-full max-w-full min-w-0 gap-3 overflow-x-auto no-scrollbar pt-1 pb-1">
             {allCategories.map((other) => {
               const active = other.slug === category.slug;
               return (
@@ -425,14 +425,14 @@ export function CategoryMarketplaceClient({
         </div>
       </header>
 
-      <div className="mx-auto max-w-6xl px-4 py-7 sm:px-6 space-y-8 flex-1 w-full">
+      <div className="mx-auto w-full max-w-6xl min-w-0 px-4 py-7 sm:px-6 space-y-8 flex-1">
         {/* Category-Specific Shopping Collection Tabs */}
         {theme.collectionChips.length > 1 && (
-          <div className="space-y-2">
+          <div className="space-y-2 w-full max-w-full min-w-0">
             <p className="text-xs font-extrabold uppercase tracking-wider text-[#57534E]">
               Shop {category.nameEn} Collections
             </p>
-            <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
+            <div className="flex w-full max-w-full min-w-0 gap-2 overflow-x-auto pb-1 no-scrollbar">
               {theme.collectionChips.map((chip) => {
                 const active = selectedCollection === chip.key;
                 return (

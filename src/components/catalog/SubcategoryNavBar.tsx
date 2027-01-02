@@ -18,13 +18,13 @@ export function SubcategoryNavBar({
   if (!subcategories || subcategories.length === 0) return null;
 
   return (
-    <div className="space-y-2">
+    <div className="space-y-2 w-full max-w-full min-w-0">
       <p className="text-xs font-extrabold uppercase tracking-wider text-[#57534E]">
         Subcategories
       </p>
       <nav
         aria-label="Subcategory navigation"
-        className="flex gap-2.5 overflow-x-auto pb-1 no-scrollbar"
+        className="flex w-full max-w-full min-w-0 gap-2.5 overflow-x-auto pb-1 no-scrollbar"
       >
         <button
           type="button"
