@@ -99,7 +99,7 @@ export function HeroSection() {
                 Live Shop Admin
               </Link>
               <Link
-                href="/s/marina-fresh-catch"
+                href="/shop/ar-fish-house"
                 className="inline-flex h-12 items-center rounded-full px-5 text-sm font-semibold text-[#22E4F5] hover:text-white transition-colors"
               >
                 Customer Shop →

@@ -137,7 +137,7 @@ export function Navbar() {
               Shop Dashboard
             </Link>
             <Link
-              href="/s/marina-fresh-catch"
+              href="/shop/ar-fish-house"
               onClick={() => setOpenForPath(null)}
               className="rounded-xl bg-white/8 px-4 py-3 text-center text-sm font-semibold text-[#29D9F2] ring-1 ring-[#29D9F2]/25"
             >

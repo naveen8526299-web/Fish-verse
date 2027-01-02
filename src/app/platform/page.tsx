@@ -26,7 +26,7 @@ const MODULES = [
     title: "QR Storefront",
     body: "A unique storefront for every shop with live prices, availability, cart, weight selection, pickup and delivery, order tracking and reorder.",
     icon: QrCode,
-    href: "/s/marina-fresh-catch",
+    href: "/shop/ar-fish-house",
   },
   {
     title: "POS Billing",

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { MarketplaceApp } from "@/components/marketplace/MarketplaceApp";
 import {
   DEFAULT_MARKETPLACE_PAGE_SIZE,
@@ -15,6 +15,9 @@ export async function generateMetadata({
   params: Promise<{ shop: string }>;
 }): Promise<Metadata> {
   const { shop: slug } = await params;
+  if (slug === "marina-fresh-catch") {
+    return { title: "Fish & Seafood — FissoFish" };
+  }
   const state = await readCachedFullPublicMarketplace();
   const shop = state.shops.find((s) => s.slug === slug || s.id === slug);
   if (!shop || !isShopPubliclyIndexable(shop)) {
@@ -36,6 +39,7 @@ export default async function ShopStorefrontPage({
   params: Promise<{ shop: string }>;
 }) {
   const { shop: slug } = await params;
+  if (slug === "marina-fresh-catch") redirect("/category/fish");
   const state = await readCachedFullPublicMarketplace();
   const shop = state.shops.find((s) => s.slug === slug || s.id === slug);
   if (!shop || !isShopPubliclyIndexable(shop)) notFound();

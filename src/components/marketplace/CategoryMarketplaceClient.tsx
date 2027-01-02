@@ -484,7 +484,7 @@ export function CategoryMarketplaceClient({
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder={`Search ${category.nameEn.toLowerCase()} cuts, Tamil names, or shops...`}
+                placeholder={`Search ${category.nameEn.toLowerCase()}, Tamil names, or shops...`}
                 className="w-full min-h-[46px] rounded-2xl bg-[#FAF7F2] pl-10 pr-4 text-sm text-[#1C1917] ring-1 ring-[#EAE4DC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#D11243]"
               />
             </div>
@@ -538,7 +538,7 @@ export function CategoryMarketplaceClient({
                     : "bg-[#FAF7F2] text-[#1C1917] ring-1 ring-[#EAE4DC]"
                 }`}
               >
-                {f === "all" ? "Delivery & Pickup" : f}
+                {f === "all" ? "Delivery & Pickup" : f === "delivery" ? "Delivery" : "Pickup"}
               </button>
             ))}
             {([0, 300, 500, 1000] as const).map((cap) => (
@@ -661,7 +661,7 @@ export function CategoryMarketplaceClient({
                 No live {category.nameEn.toLowerCase()} shops match your filters yet.
               </p>
               <p className="text-sm text-[#57534E] max-w-md mx-auto">
-                Own a {category.nameEn.toLowerCase()} shop in Coimbatore? Launch your own branded storefront and receive direct orders on FissoFish.
+                Own {/^[aeiou]/i.test(category.nameEn) ? "an" : "a"} {category.nameEn.toLowerCase()} shop in Coimbatore? Launch your own branded storefront and receive direct orders on FissoFish.
               </p>
               <Link
                 href="/partner"

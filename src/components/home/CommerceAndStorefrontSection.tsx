@@ -149,11 +149,11 @@ export function CommerceAndStorefrontSection() {
                 Every shop gets its own online storefront.
               </h2>
               <p className="text-base leading-relaxed text-[#AAB8C5]">
-                Share a direct link like <span className="font-mono text-[#29D9F2]">fisso.in/s/marina-fresh-catch</span> or print your shop QR code for the counter. Regular buyers browse today’s catch, pick weights, choose pickup or delivery, and reorder favourites effortlessly.
+                Share a direct link like <span className="font-mono text-[#29D9F2]">fissofish.in/shop/your-shop</span> or print your shop QR code for the counter. Regular buyers browse today’s catch, pick weights, choose pickup or delivery, and reorder favourites effortlessly.
               </p>
               <div className="pt-2">
                 <Link
-                  href="/s/marina-fresh-catch"
+                  href="/shop/ar-fish-house"
                   className="inline-flex h-12 items-center gap-2 rounded-full bg-gradient-to-r from-[#00C9B7] to-[#29D9F2] px-7 text-sm font-semibold text-[#061526] shadow-[0_0_28px_rgba(41,217,242,0.35)] transition-transform hover:scale-[1.02]"
                 >
                   Open storefront demo

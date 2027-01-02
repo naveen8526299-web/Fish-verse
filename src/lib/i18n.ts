@@ -152,7 +152,7 @@ export const UI_TEXT: Record<
   }
 > = {
   en: {
-    searchPlaceholder: "Search Vanjaram, Rohu, Prawns, or shops on Fisso",
+    searchPlaceholder: "Search fish, chicken, mutton, shops...",
     offers: "Offers %",
     myBills: "My Bills",
     rewards: "Rewards",
@@ -182,7 +182,7 @@ export const UI_TEXT: Record<
     closedNow: "Closed",
     viewCartBill: "View Cart & Bill →",
     homeNav: "Home",
-    damSeaNav: "Dam & Sea",
+    damSeaNav: "Browse",
     billsNav: "My Bills",
     shopsNav: "Shops",
     noShopsYet: "No Fisso partner shops delivering to this pin yet",

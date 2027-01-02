@@ -196,10 +196,10 @@ export function WorkflowPricingFaqSection() {
           <p className="mx-auto max-w-2xl text-base text-[#AAB8C5]">
             Explore the interactive Shop Studio, scan through the customer storefront, or email{" "}
             <a
-              href="mailto:support@fisso.in"
+              href="mailto:vabnex.innovation@gmail.com"
               className="text-[#29D9F2] hover:underline"
             >
-              support@fisso.in
+              vabnex.innovation@gmail.com
             </a>{" "}
             to speak with our team in Tamil Nadu.
           </p>

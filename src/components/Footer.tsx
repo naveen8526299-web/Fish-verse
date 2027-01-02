@@ -52,10 +52,10 @@ export function Footer() {
             <p className="text-xs text-[#AAB8C5]/75">
               Tamil Nadu, India •{" "}
               <a
-                href="mailto:support@fisso.in"
+                href="mailto:vabnex.innovation@gmail.com"
                 className="text-[#29D9F2] hover:underline"
               >
-                support@fisso.in
+                vabnex.innovation@gmail.com
               </a>
             </p>
             <div className="pt-1 space-y-2">
@@ -92,7 +92,7 @@ export function Footer() {
               </h3>
               <ul className="mt-4 space-y-2.5 text-sm">
                 <li><Link href="/dashboard" className="hover:text-white transition-colors">Shop Dashboard</Link></li>
-                <li><Link href="/s/marina-fresh-catch" className="hover:text-white transition-colors">QR Storefront</Link></li>
+                <li><Link href="/shop/ar-fish-house" className="hover:text-white transition-colors">QR Storefront</Link></li>
                 <li><Link href="/dashboard?tab=pos" className="hover:text-white transition-colors">POS Billing</Link></li>
                 <li><Link href="/admin" className="hover:text-white transition-colors">Admin Preview</Link></li>
               </ul>
@@ -108,10 +108,10 @@ export function Footer() {
                 <li><Link href="/contact" className="hover:text-white transition-colors">Contact</Link></li>
                 <li>
                   <a
-                    href="mailto:support@fisso.in"
+                    href="mailto:vabnex.innovation@gmail.com"
                     className="hover:text-white transition-colors"
                   >
-                    support@fisso.in
+                    vabnex.innovation@gmail.com
                   </a>
                 </li>
               </ul>

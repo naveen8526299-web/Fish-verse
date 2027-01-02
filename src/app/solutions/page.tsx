@@ -57,7 +57,7 @@ export default function SolutionsPage() {
             </p>
             <div className="flex flex-wrap items-center justify-center gap-4 pt-3">
               <Link
-                href="/s/marina-fresh-catch"
+                href="/shop/ar-fish-house"
                 className="inline-flex h-12 items-center gap-2 rounded-full bg-gradient-to-r from-[#00C9B7] to-[#29D9F2] px-7 text-sm font-semibold text-[#061526]"
               >
                 Open QR Storefront

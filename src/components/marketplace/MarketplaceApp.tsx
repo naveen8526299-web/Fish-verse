@@ -1004,7 +1004,7 @@ export function MarketplaceApp({
   );
 
   return (
-    <div className="min-h-screen overflow-x-hidden bg-[#F8F7F2] text-[#102B2E] pb-36 md:pb-16 flex flex-col">
+    <div className="min-h-screen overflow-x-hidden bg-[#F8F7F2] text-[#102B2E] pb-20 md:pb-0 flex flex-col">
       {/* A. STICKY SWIGGY-STYLE TOP HEADER */}
       <header className="sticky top-0 z-40 border-b border-[#DCE3DD] bg-[#F8F7F2]/95 backdrop-blur-md">
         <div className="mx-auto max-w-7xl px-3 sm:px-6 py-2.5 flex flex-wrap items-center gap-2 sm:gap-3 justify-between">
@@ -2718,7 +2718,7 @@ export function MarketplaceApp({
                 href="/partner/"
                 className="inline-flex min-h-[44px] items-center rounded-full bg-[#205651]/45 px-4 py-2 text-[#E7EFE9] ring-1 ring-[#E7EFE9]/35 hover:bg-[#205651]/70 font-bold"
               >
-                Own a fish shop? Join Fisso Partner →
+                Own a fresh food shop? Join FissoFish Partner →
               </Link>
             </div>
           </div>
