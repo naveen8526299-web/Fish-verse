@@ -268,6 +268,22 @@ export function OwnerAdsPanel({
               Open <ExternalLink className="h-3.5 w-3.5" />
             </a>
           </div>
+          <details className="pt-2 text-left text-xs text-white/85">
+            <summary className="cursor-pointer font-bold text-emerald-300 hover:underline">
+              How to add this link to your Google Business Profile
+            </summary>
+            <ol className="mt-2 list-decimal list-inside space-y-1 text-[11px] leading-relaxed text-white/80">
+              <li>Open Google Business Profile and sign in with your shop Google account.</li>
+              <li>Select your existing verified business listing (do not create duplicate listings).</li>
+              <li>Click <strong>Edit profile</strong> → locate the <strong>Website</strong> field.</li>
+              <li>Paste your FissoFish shop link above and save changes.</li>
+              <li>Confirm the link opens your live shop storefront cleanly on your phone.</li>
+              <li>Print your Shop QR Code above and place it on your counter, flyers &amp; packing bags.</li>
+            </ol>
+            <p className="mt-1.5 text-[10px] text-white/60">
+              Note: FissoFish does not manage or verify Google Business Profiles automatically; you control your listing directly.
+            </p>
+          </details>
         </div>
       </div>
 

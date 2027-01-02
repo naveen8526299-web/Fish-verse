@@ -22,6 +22,7 @@ import {
   type MarketplaceShop,
 } from "@/lib/marketplace-types";
 import { computeShopAvailability } from "@/lib/shop-availability";
+import { matchesBilingualSearch } from "@/lib/search-aliases";
 import type { SeoCategoryDef } from "@/lib/seo-config";
 import { StorefrontHeader } from "@/components/layout/StorefrontHeader";
 import type { MarketplaceSubcategoryRow, ShopAdRow } from "@/lib/categories-db";
@@ -256,13 +257,13 @@ export function CategoryMarketplaceClient({
         avail: computeShopAvailability(s, now),
         cats: getShopCategoriesList(s),
       }))
-      .filter(({ shop, avail }) => {
+      .filter(({ shop, avail, cats }) => {
         if (openNowOnly && !avail.isOpen) return false;
         if (fulfillment === "delivery" && shop.deliveryEnabled === false) return false;
         if (fulfillment === "pickup" && shop.allowPickup === false) return false;
         if (q) {
-          const hay = `${shop.name} ${shop.area || ""} ${shop.address || ""} ${shop.tagline || ""}`.toLowerCase();
-          return hay.includes(q);
+          const hay = `${shop.name} ${shop.area || ""} ${shop.address || ""} ${shop.tagline || ""} ${cats.join(" ")}`;
+          return matchesBilingualSearch(hay, q);
         }
         return true;
       })
@@ -309,8 +310,8 @@ export function CategoryMarketplaceClient({
           }
         }
         if (q) {
-          const hay = `${product.name} ${product.tamilName || ""} ${product.description || ""} ${shop?.name || ""}`.toLowerCase();
-          return hay.includes(q);
+          const hay = `${product.name} ${product.tamilName || ""} ${product.description || ""} ${product.itemCategory || ""} ${product.waterType || ""} ${shop?.name || ""}`;
+          return matchesBilingualSearch(hay, q);
         }
         return true;
       })
