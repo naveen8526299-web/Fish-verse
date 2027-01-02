@@ -226,3 +226,77 @@ export async function DELETE(request: Request) {
   });
   return NextResponse.json({ ok: true, slug });
 }
+
+export async function PUT(request: Request) {
+  const auth = await requireAdmin(request, "settings", "update");
+  if (!auth.ok) return auth.response;
+
+  await ensureCategoriesAndAdsSchema();
+  const sql = getAdminSql();
+  const body = (await request.json().catch(() => ({}))) as {
+    slug?: string;
+    name_en?: string;
+    name_ta?: string;
+    emoji?: string;
+    tagline_en?: string;
+    tagline_ta?: string;
+    description_en?: string | null;
+    image_url?: string;
+    hero_banner_url?: string | null;
+    theme_preset?: string | null;
+    accent_color?: string;
+    seo_title?: string | null;
+    seo_description?: string | null;
+    sort_order?: number;
+    enabled_global?: boolean;
+  };
+  const slug = String(body.slug || "").trim().toLowerCase();
+  if (!slug) {
+    return NextResponse.json({ error: "slug is required." }, { status: 400 });
+  }
+  const safeAccent =
+    body.accent_color && /^#[0-9A-Fa-f]{6}$/.test(body.accent_color)
+      ? body.accent_color
+      : null;
+  const safeImg =
+    body.image_url && (body.image_url.startsWith("/") || body.image_url.startsWith("https://"))
+      ? body.image_url.trim()
+      : null;
+  const safeBanner =
+    body.hero_banner_url && (body.hero_banner_url.startsWith("/") || body.hero_banner_url.startsWith("https://"))
+      ? body.hero_banner_url.trim()
+      : null;
+
+  await sql`
+    UPDATE marketplace_categories
+    SET name_en = COALESCE(${body.name_en ? body.name_en.trim().slice(0, 60) : null}, name_en),
+        name_ta = COALESCE(${body.name_ta ? body.name_ta.trim().slice(0, 80) : null}, name_ta),
+        emoji = COALESCE(${body.emoji ? body.emoji.trim().slice(0, 8) : null}, emoji),
+        tagline_en = COALESCE(${typeof body.tagline_en === "string" ? body.tagline_en.trim().slice(0, 160) : null}, tagline_en),
+        tagline_ta = COALESCE(${typeof body.tagline_ta === "string" ? body.tagline_ta.trim().slice(0, 180) : null}, tagline_ta),
+        description_en = COALESCE(${typeof body.description_en === "string" ? body.description_en.trim().slice(0, 500) : null}, description_en),
+        image_url = COALESCE(${safeImg}, image_url),
+        hero_banner_url = COALESCE(${safeBanner}, hero_banner_url),
+        theme_preset = COALESCE(${body.theme_preset ? body.theme_preset.trim().slice(0, 32) : null}, theme_preset),
+        accent_color = COALESCE(${safeAccent}, accent_color),
+        seo_title = COALESCE(${typeof body.seo_title === "string" ? body.seo_title.trim().slice(0, 120) : null}, seo_title),
+        seo_description = COALESCE(${typeof body.seo_description === "string" ? body.seo_description.trim().slice(0, 200) : null}, seo_description),
+        sort_order = COALESCE(${typeof body.sort_order === "number" ? Math.max(1, Math.min(999, Math.round(body.sort_order))) : null}, sort_order),
+        enabled_global = COALESCE(${typeof body.enabled_global === "boolean" ? body.enabled_global : null}, enabled_global),
+        updated_at = NOW(),
+        updated_by = ${auth.user.email}
+    WHERE slug = ${slug} AND deleted_at IS NULL
+  `;
+  await writeAuditLog({
+    actorUserId: auth.user.id,
+    actorEmail: auth.user.email,
+    actorRole: auth.user.role,
+    action: "category_update",
+    resource: "settings",
+    entityId: slug,
+    newValue: body as Record<string, unknown>,
+    ipAddress: auth.ip,
+    userAgent: auth.userAgent,
+  });
+  return NextResponse.json({ ok: true, slug });
+}

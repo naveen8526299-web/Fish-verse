@@ -13,6 +13,8 @@ export interface MarketplaceCategoryRow {
   description_en?: string | null;
   description_ta?: string | null;
   image_url: string;
+  hero_banner_url?: string | null;
+  theme_preset?: string | null;
   accent_color: string;
   subcategories: string[];
   default_cuts: string[];
@@ -27,6 +29,25 @@ export interface MarketplaceCategoryRow {
   is_custom?: boolean;
   requires_compliance_approval: boolean;
   compliance_note: string | null;
+}
+
+export interface MarketplaceSubcategoryRow {
+  id: string;
+  category_slug: string;
+  slug: string;
+  name_en: string;
+  name_ta: string;
+  image_url: string | null;
+  description: string | null;
+  sort_order: number;
+  enabled: boolean;
+}
+
+export interface ShopEnabledCategoryRow {
+  shop_id: string;
+  category_slug: string;
+  enabled: boolean;
+  updated_at: string;
 }
 
 export interface ShopStorefrontThemeRow {
@@ -267,6 +288,8 @@ export async function ensureCategoriesAndAdsSchema(): Promise<void> {
           (to_regclass('public.shop_category_approvals') IS NOT NULL) AS has_appr,
           (to_regclass('public.shop_storefront_themes') IS NOT NULL) AS has_themes,
           (to_regclass('public.shop_ad_metrics') IS NOT NULL) AS has_metrics,
+          (to_regclass('public.marketplace_subcategories') IS NOT NULL) AS has_subcats,
+          (to_regclass('public.shop_enabled_categories') IS NOT NULL) AS has_shop_cats,
           (SELECT COUNT(*)::int FROM marketplace_categories) AS cat_cnt
       `;
       const r = probe[0] as
@@ -275,6 +298,8 @@ export async function ensureCategoriesAndAdsSchema(): Promise<void> {
             has_appr?: boolean;
             has_themes?: boolean;
             has_metrics?: boolean;
+            has_subcats?: boolean;
+            has_shop_cats?: boolean;
             cat_cnt?: number;
           }
         | undefined;
@@ -283,6 +308,8 @@ export async function ensureCategoriesAndAdsSchema(): Promise<void> {
         r?.has_appr &&
         r?.has_themes &&
         r?.has_metrics &&
+        r?.has_subcats &&
+        r?.has_shop_cats &&
         Number(r.cat_cnt || 0) >= DEFAULT_MARKETPLACE_CATEGORIES.length
       ) {
         catsInitialized = true;
@@ -417,9 +444,90 @@ export async function ensureCategoriesAndAdsSchema(): Promise<void> {
     await sql`ALTER TABLE marketplace_categories ADD COLUMN IF NOT EXISTS prep_options_json JSONB NOT NULL DEFAULT '[]'::jsonb`;
     await sql`ALTER TABLE marketplace_categories ADD COLUMN IF NOT EXISTS seo_title TEXT`;
     await sql`ALTER TABLE marketplace_categories ADD COLUMN IF NOT EXISTS seo_description TEXT`;
+    await sql`ALTER TABLE marketplace_categories ADD COLUMN IF NOT EXISTS hero_banner_url TEXT`;
+    await sql`ALTER TABLE marketplace_categories ADD COLUMN IF NOT EXISTS theme_preset TEXT DEFAULT 'marine'`;
     await sql`ALTER TABLE marketplace_categories ADD COLUMN IF NOT EXISTS show_on_home BOOLEAN NOT NULL DEFAULT TRUE`;
     await sql`ALTER TABLE marketplace_categories ADD COLUMN IF NOT EXISTS is_custom BOOLEAN NOT NULL DEFAULT FALSE`;
     await sql`ALTER TABLE marketplace_categories ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ`;
+
+    // Phase 1 relational subcategories (unlimited per category, FK cascade)
+    await sql`
+      CREATE TABLE IF NOT EXISTS marketplace_subcategories (
+        id TEXT PRIMARY KEY,
+        category_slug TEXT NOT NULL REFERENCES marketplace_categories(slug) ON DELETE CASCADE,
+        slug TEXT NOT NULL,
+        name_en TEXT NOT NULL,
+        name_ta TEXT NOT NULL DEFAULT '',
+        image_url TEXT,
+        description TEXT,
+        sort_order INT NOT NULL DEFAULT 50,
+        enabled BOOLEAN NOT NULL DEFAULT TRUE,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        UNIQUE (category_slug, slug)
+      )
+    `;
+    await sql`CREATE INDEX IF NOT EXISTS idx_subcats_cat_sort ON marketplace_subcategories (category_slug, enabled, sort_order ASC)`;
+
+    // Seed built-in subcategories idempotently from DEFAULT_MARKETPLACE_CATEGORIES
+    const subSeed: Array<{
+      id: string;
+      category_slug: string;
+      slug: string;
+      name_en: string;
+      name_ta: string;
+      image_url: string;
+      description: string;
+      sort_order: number;
+    }> = [];
+    for (const c of DEFAULT_MARKETPLACE_CATEGORIES) {
+      c.subcategories.forEach((subName, idx) => {
+        const sSlug = subName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+        if (!sSlug) return;
+        subSeed.push({
+          id: `sub_${c.slug}_${sSlug}`,
+          category_slug: c.slug,
+          slug: sSlug,
+          name_en: subName,
+          name_ta: subName,
+          image_url: c.image_url,
+          description: `${subName} under ${c.name_en}`,
+          sort_order: idx + 1,
+        });
+      });
+    }
+    if (subSeed.length > 0) {
+      await sql`
+        INSERT INTO marketplace_subcategories (
+          id, category_slug, slug, name_en, name_ta, image_url, description, sort_order, enabled
+        )
+        SELECT id, category_slug, slug, name_en, name_ta, image_url, description, sort_order, TRUE
+        FROM jsonb_to_recordset(${JSON.stringify(subSeed)}::jsonb)
+          AS x(
+            id TEXT,
+            category_slug TEXT,
+            slug TEXT,
+            name_en TEXT,
+            name_ta TEXT,
+            image_url TEXT,
+            description TEXT,
+            sort_order INT
+          )
+        ON CONFLICT (category_slug, slug) DO NOTHING
+      `;
+    }
+
+    // Phase 1 relational shop-to-category assignment (multi-category shops)
+    await sql`
+      CREATE TABLE IF NOT EXISTS shop_enabled_categories (
+        shop_id TEXT NOT NULL,
+        category_slug TEXT NOT NULL REFERENCES marketplace_categories(slug) ON DELETE CASCADE,
+        enabled BOOLEAN NOT NULL DEFAULT TRUE,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        PRIMARY KEY (shop_id, category_slug)
+      )
+    `;
+    await sql`CREATE INDEX IF NOT EXISTS idx_shop_enabled_cats_slug ON shop_enabled_categories (category_slug, enabled)`;
 
     // Phase 5 foundation: per-shop branded storefront theme storage
     await sql`
@@ -470,6 +578,8 @@ function mapCategoryRow(r: Record<string, unknown>): MarketplaceCategoryRow {
     description_en: r.description_en ? String(r.description_en) : null,
     description_ta: r.description_ta ? String(r.description_ta) : null,
     image_url: String(r.image_url),
+    hero_banner_url: r.hero_banner_url ? String(r.hero_banner_url) : null,
+    theme_preset: r.theme_preset ? String(r.theme_preset) : "marine",
     accent_color: String(r.accent_color || "#205651"),
     subcategories: Array.isArray(r.subcategories_json) ? (r.subcategories_json as string[]) : [],
     default_cuts: Array.isArray(r.default_cuts_json) ? (r.default_cuts_json as string[]) : [],
@@ -755,4 +865,141 @@ export async function createShopCategoryApprovalRequest(params: {
       compliance_note = COALESCE(EXCLUDED.compliance_note, shop_category_approvals.compliance_note)
   `;
   return id;
+}
+
+export async function listSubcategories(opts?: {
+  categorySlug?: string;
+  includeDisabled?: boolean;
+}): Promise<MarketplaceSubcategoryRow[]> {
+  try {
+    await ensureCategoriesAndAdsSchema();
+    const sql = getAdminSql();
+    const rows = opts?.categorySlug
+      ? await sql`
+          SELECT * FROM marketplace_subcategories
+          WHERE category_slug = ${opts.categorySlug}
+          ORDER BY sort_order ASC, name_en ASC
+        `
+      : await sql`
+          SELECT * FROM marketplace_subcategories
+          ORDER BY category_slug ASC, sort_order ASC, name_en ASC
+        `;
+    return (rows as Array<Record<string, unknown>>)
+      .map((r) => ({
+        id: String(r.id),
+        category_slug: String(r.category_slug),
+        slug: String(r.slug),
+        name_en: String(r.name_en),
+        name_ta: String(r.name_ta || r.name_en),
+        image_url: r.image_url ? String(r.image_url) : null,
+        description: r.description ? String(r.description) : null,
+        sort_order: Number(r.sort_order || 50),
+        enabled: r.enabled !== false,
+      }))
+      .filter((s) => opts?.includeDisabled || s.enabled);
+  } catch {
+    return [];
+  }
+}
+
+export async function upsertSubcategory(input: {
+  category_slug: string;
+  slug: string;
+  name_en: string;
+  name_ta?: string;
+  image_url?: string | null;
+  description?: string | null;
+  sort_order?: number;
+  enabled?: boolean;
+}): Promise<MarketplaceSubcategoryRow> {
+  await ensureCategoriesAndAdsSchema();
+  const sql = getAdminSql();
+  const catSlug = input.category_slug.trim().toLowerCase().replace(/[^a-z0-9-]+/g, "-");
+  const subSlug = input.slug.trim().toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "");
+  if (!catSlug || !subSlug || subSlug.length < 2 || subSlug.length > 50) {
+    throw new Error("Valid category_slug and subcategory slug (2-50 chars) are required.");
+  }
+  const safeImg =
+    input.image_url && (input.image_url.startsWith("/") || input.image_url.startsWith("https://"))
+      ? input.image_url.trim()
+      : null;
+  const id = `sub_${catSlug}_${subSlug}`;
+  const rows = await sql`
+    INSERT INTO marketplace_subcategories (
+      id, category_slug, slug, name_en, name_ta, image_url, description, sort_order, enabled, updated_at
+    ) VALUES (
+      ${id}, ${catSlug}, ${subSlug}, ${input.name_en.trim().slice(0, 60)},
+      ${(input.name_ta || input.name_en).trim().slice(0, 80)},
+      ${safeImg}, ${(input.description || "").trim().slice(0, 240) || null},
+      ${Math.max(1, Math.min(999, Math.round(Number(input.sort_order ?? 50))))},
+      ${input.enabled !== false}, NOW()
+    )
+    ON CONFLICT (category_slug, slug) DO UPDATE SET
+      name_en = EXCLUDED.name_en,
+      name_ta = EXCLUDED.name_ta,
+      image_url = COALESCE(EXCLUDED.image_url, marketplace_subcategories.image_url),
+      description = EXCLUDED.description,
+      sort_order = EXCLUDED.sort_order,
+      enabled = EXCLUDED.enabled,
+      updated_at = NOW()
+    RETURNING *
+  `;
+  const r = rows[0] as Record<string, unknown>;
+  return {
+    id: String(r.id),
+    category_slug: String(r.category_slug),
+    slug: String(r.slug),
+    name_en: String(r.name_en),
+    name_ta: String(r.name_ta || r.name_en),
+    image_url: r.image_url ? String(r.image_url) : null,
+    description: r.description ? String(r.description) : null,
+    sort_order: Number(r.sort_order || 50),
+    enabled: Boolean(r.enabled),
+  };
+}
+
+export async function deleteSubcategory(id: string): Promise<boolean> {
+  await ensureCategoriesAndAdsSchema();
+  const sql = getAdminSql();
+  const rows = await sql`
+    DELETE FROM marketplace_subcategories WHERE id = ${id} RETURNING id
+  `;
+  return rows.length > 0;
+}
+
+export async function listShopEnabledCategorySlugs(shopId: string): Promise<string[]> {
+  await ensureCategoriesAndAdsSchema();
+  const sql = getAdminSql();
+  const rows = await sql`
+    SELECT category_slug FROM shop_enabled_categories
+    WHERE shop_id = ${shopId} AND enabled = TRUE
+  `;
+  return (rows as Array<{ category_slug: string }>).map((r) => String(r.category_slug));
+}
+
+export async function setShopEnabledCategories(
+  shopId: string,
+  slugs: string[]
+): Promise<string[]> {
+  await ensureCategoriesAndAdsSchema();
+  const sql = getAdminSql();
+  const clean = Array.from(
+    new Set(
+      slugs
+        .map((s) => String(s).trim().toLowerCase())
+        .filter((s) => /^[a-z0-9-]{2,40}$/.test(s))
+    )
+  );
+  await sql`
+    UPDATE shop_enabled_categories SET enabled = FALSE, updated_at = NOW()
+    WHERE shop_id = ${shopId}
+  `;
+  for (const slug of clean) {
+    await sql`
+      INSERT INTO shop_enabled_categories (shop_id, category_slug, enabled, updated_at)
+      VALUES (${shopId}, ${slug}, TRUE, NOW())
+      ON CONFLICT (shop_id, category_slug) DO UPDATE SET enabled = TRUE, updated_at = NOW()
+    `;
+  }
+  return clean;
 }

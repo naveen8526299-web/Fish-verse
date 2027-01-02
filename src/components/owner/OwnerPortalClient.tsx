@@ -113,6 +113,7 @@ import {
 } from "./OwnerAnalyticsAndStockPanels";
 import { OwnerSeoPanel } from "./OwnerSeoPanel";
 import { OwnerAdsPanel } from "./OwnerAdsPanel";
+import { ShopCategorySelector } from "@/components/catalog/ShopCategorySelector";
 import { hasValidCoords, isApiMediaUrl } from "@/lib/marketplace-types";
 import {
   OwnerPaymentSettingsTab,
@@ -3333,12 +3334,20 @@ export function OwnerPortalClient() {
             {shopSub === "messaging" && <OwnerMessagingHub shop={myShop} />}
 
             {shopSub === "seo" && (
-              <OwnerSeoPanel
-                shop={myShop}
-                products={myProducts}
-                lang={lang}
-                onShopUpdated={(next) => setShops(next)}
-              />
+              <div className="space-y-6">
+                {myShop && (
+                  <ShopCategorySelector
+                    shopId={myShop.id}
+                    onSaved={() => void loadMarketplace()}
+                  />
+                )}
+                <OwnerSeoPanel
+                  shop={myShop}
+                  products={myProducts}
+                  lang={lang}
+                  onShopUpdated={(next) => setShops(next)}
+                />
+              </div>
             )}
 
             {shopSub === "ads" && <OwnerAdsPanel shop={myShop} />}

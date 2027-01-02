@@ -7,6 +7,7 @@ import { AdminShell } from "@/components/admin/AdminShell";
 import { CheckCircle2, Plus, RefreshCw, ShieldAlert, Trash2 } from "lucide-react";
 import { isApiMediaUrl } from "@/lib/marketplace-types";
 import type { MarketplaceCategoryRow, ShopCategoryApprovalRow } from "@/lib/categories-db";
+import { AdminSubcategoryManager } from "@/components/admin/AdminSubcategoryManager";
 
 export default function AdminCategoriesPage() {
   const [categories, setCategories] = useState<MarketplaceCategoryRow[]>([]);
@@ -383,9 +384,30 @@ export default function AdminCategoriesPage() {
                     )}
                     <div className="space-y-1">
                       <label className="text-[10px] uppercase font-bold text-slate-400">
-                        Allowed Cities (comma-separated)
+                        Display Order &amp; Allowed Cities
                       </label>
                       <div className="flex gap-2">
+                        <input
+                          type="number"
+                          aria-label={`Order for ${cat.name_en}`}
+                          defaultValue={cat.sort_order}
+                          onBlur={(e) => {
+                            const nextOrder = Number(e.target.value);
+                            if (Number.isFinite(nextOrder) && nextOrder !== cat.sort_order) {
+                              void fetch("/api/categories", {
+                                method: "PUT",
+                                headers: { "Content-Type": "application/json" },
+                                body: JSON.stringify({ slug: cat.slug, sort_order: nextOrder }),
+                              }).then((res) => {
+                                if (res.ok) {
+                                  toast.success(`Updated order for ${cat.name_en}.`);
+                                  void load();
+                                }
+                              });
+                            }
+                          }}
+                          className="w-16 min-h-[38px] rounded-lg bg-[#061526] px-2 text-center font-mono text-xs text-white ring-1 ring-white/15"
+                        />
                         <input
                           value={cityDrafts[cat.slug] ?? ""}
                           onChange={(e) =>
@@ -407,6 +429,9 @@ export default function AdminCategoriesPage() {
               ))
             )}
           </div>
+
+          {/* Unlimited Relational Subcategories Manager */}
+          {categories.length > 0 && <AdminSubcategoryManager categories={categories} />}
 
           {/* Pending Regulated Category Approvals */}
           <div className="rounded-2xl bg-[#0A1929] p-5 ring-1 ring-white/10 space-y-3">

@@ -783,7 +783,47 @@ export async function ensureCommerceV3Schema(): Promise<void> {
     )
   `;
   await sql`ALTER TABLE product_commerce_settings ADD COLUMN IF NOT EXISTS custom_packs_json JSONB NOT NULL DEFAULT '[]'::jsonb`;
+  await sql`ALTER TABLE product_commerce_settings ADD COLUMN IF NOT EXISTS product_slug TEXT`;
+  await sql`ALTER TABLE product_commerce_settings ADD COLUMN IF NOT EXISTS category_slug TEXT`;
+  await sql`ALTER TABLE product_commerce_settings ADD COLUMN IF NOT EXISTS subcategory_slug TEXT`;
+  await sql`ALTER TABLE product_commerce_settings ADD COLUMN IF NOT EXISTS is_featured BOOLEAN NOT NULL DEFAULT FALSE`;
+  await sql`ALTER TABLE product_commerce_settings ADD COLUMN IF NOT EXISTS product_status TEXT NOT NULL DEFAULT 'active'`;
+  await sql`ALTER TABLE product_commerce_settings ADD COLUMN IF NOT EXISTS customisation_options_json JSONB NOT NULL DEFAULT '[]'::jsonb`;
   await sql`CREATE INDEX IF NOT EXISTS idx_prod_comm_shop ON product_commerce_settings (shop_id)`;
+  await sql`CREATE INDEX IF NOT EXISTS idx_prod_comm_cat_sub ON product_commerce_settings (category_slug, subcategory_slug)`;
+
+  // Phase 1 relational product variants (weight/piece packs with DB-stored pricing)
+  await sql`
+    CREATE TABLE IF NOT EXISTS product_variants (
+      id TEXT PRIMARY KEY,
+      product_id TEXT NOT NULL,
+      shop_id TEXT NOT NULL,
+      label TEXT NOT NULL,
+      weight_grams INT CHECK (weight_grams IS NULL OR weight_grams > 0),
+      price_inr DOUBLE PRECISION NOT NULL CHECK (price_inr >= 0),
+      unit_mode TEXT NOT NULL DEFAULT 'weight' CHECK (unit_mode IN ('weight','piece','pack')),
+      in_stock BOOLEAN NOT NULL DEFAULT TRUE,
+      sort_order INT NOT NULL DEFAULT 1,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+  await sql`CREATE INDEX IF NOT EXISTS idx_prod_variants_prod ON product_variants (product_id, sort_order ASC)`;
+  await sql`CREATE INDEX IF NOT EXISTS idx_prod_variants_shop ON product_variants (shop_id)`;
+
+  // Phase 1 relational additional product images
+  await sql`
+    CREATE TABLE IF NOT EXISTS product_media (
+      id TEXT PRIMARY KEY,
+      product_id TEXT NOT NULL,
+      shop_id TEXT NOT NULL,
+      image_url TEXT NOT NULL,
+      alt_text TEXT,
+      is_primary BOOLEAN NOT NULL DEFAULT FALSE,
+      sort_order INT NOT NULL DEFAULT 1,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+  await sql`CREATE INDEX IF NOT EXISTS idx_prod_media_prod ON product_media (product_id, sort_order ASC)`;
 
   await sql`
     CREATE TABLE IF NOT EXISTS order_status_history (

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { readCachedFullPublicMarketplace } from "@/lib/marketplace";
-import { listMarketplaceCategories, listShopAds } from "@/lib/categories-db";
+import { listMarketplaceCategories, listShopAds, listSubcategories } from "@/lib/categories-db";
 import { getShopCategoriesList, LIVE_SITE_URL } from "@/lib/marketplace-types";
 import {
   buildBreadcrumbJsonLd,
@@ -83,10 +83,13 @@ export default async function CategorySeoPage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const [state, allDbCats, ads] = await Promise.all([
+  const [state, allDbCats, ads, subcategories] = await Promise.all([
     readCachedFullPublicMarketplace(),
     listMarketplaceCategories({ includeDisabled: true, city: "coimbatore" }).catch(() => []),
     listShopAds({ activeOnly: true, placement: "category_banner", category: slug }).catch(() => []),
+    listSubcategories({ categorySlug: slug === "seafood" ? "fish" : slug, includeDisabled: false }).catch(
+      () => []
+    ),
   ]);
 
   const dbMatch = allDbCats.find((c) => c.slug === slug);
@@ -148,6 +151,7 @@ export default async function CategorySeoPage({
       <CategoryMarketplaceClient
         category={cat}
         allCategories={visibleSwitcherCats.length > 0 ? visibleSwitcherCats : SEO_CATEGORIES}
+        subcategories={subcategories}
         shops={matchingShops}
         products={matchingProducts}
         ads={ads}

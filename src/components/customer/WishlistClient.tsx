@@ -32,8 +32,10 @@ export function WishlistClient({
 
   const load = useCallback(async () => {
     setLoading(true);
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 8000);
     try {
-      const res = await fetch("/api/loyalty", { cache: "no-store" });
+      const res = await fetch("/api/loyalty", { cache: "no-store", signal: controller.signal });
       if (!res.ok) {
         setAuthenticated(false);
         return;
@@ -44,7 +46,10 @@ export function WishlistClient({
       };
       setAuthenticated(Boolean(d.authenticated));
       setFavourites(Array.isArray(d.favourites) ? d.favourites : []);
+    } catch {
+      setAuthenticated(false);
     } finally {
+      window.clearTimeout(timer);
       setLoading(false);
     }
   }, []);

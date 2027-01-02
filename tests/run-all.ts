@@ -5,11 +5,13 @@
 import { runAuthSecurityTests } from "./auth-security.test";
 import { runCustomerPartnerOpsTests } from "./customer-partner-ops.test";
 import { runPaymentsInventoryRecoveryTests } from "./payments-inventory-recovery.test";
+import { runPhase1CategoriesTests } from "./phase1-categories.test";
 
 const all = [
   ...runAuthSecurityTests(),
   ...runCustomerPartnerOpsTests(),
   ...runPaymentsInventoryRecoveryTests(),
+  ...runPhase1CategoriesTests(),
 ];
 
 for (const r of all) {

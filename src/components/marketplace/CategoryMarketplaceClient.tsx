@@ -24,7 +24,8 @@ import {
 } from "@/lib/marketplace-types";
 import { computeShopAvailability } from "@/lib/shop-availability";
 import type { SeoCategoryDef } from "@/lib/seo-config";
-import type { ShopAdRow } from "@/lib/categories-db";
+import type { MarketplaceSubcategoryRow, ShopAdRow } from "@/lib/categories-db";
+import { SubcategoryNavBar } from "@/components/catalog/SubcategoryNavBar";
 
 // Warm, appetizing, daylight palettes per category (Swiggy × Licious aesthetic)
 const CATEGORY_THEMES: Record<
@@ -46,17 +47,20 @@ const CATEGORY_THEMES: Record<
 export function CategoryMarketplaceClient({
   category,
   allCategories,
+  subcategories = [],
   shops,
   products,
   ads,
 }: {
   category: SeoCategoryDef;
   allCategories: SeoCategoryDef[];
+  subcategories?: MarketplaceSubcategoryRow[];
   shops: MarketplaceShop[];
   products: MarketplaceProduct[];
   ads: ShopAdRow[];
 }) {
   const [search, setSearch] = useState("");
+  const [selectedSubcat, setSelectedSubcat] = useState("all");
   const [inStockOnly, setInStockOnly] = useState(false);
   const [openNowOnly, setOpenNowOnly] = useState(false);
   const [fulfillment, setFulfillment] = useState<"all" | "delivery" | "pickup">("all");
@@ -106,6 +110,19 @@ export function CategoryMarketplaceClient({
         if (fulfillment === "delivery" && shop?.deliveryEnabled === false) return false;
         if (fulfillment === "pickup" && shop?.allowPickup === false) return false;
         if (maxPrice > 0 && display.price > maxPrice) return false;
+        if (selectedSubcat !== "all") {
+          const activeSub = subcategories.find((s) => s.slug === selectedSubcat);
+          if (activeSub) {
+            const subTokens = `${activeSub.name_en} ${activeSub.slug}`
+              .toLowerCase()
+              .split(/[^a-z0-9]+/)
+              .filter((t) => t.length >= 3 && !["and", "the", "with", "meat", "fresh", "pack"].includes(t));
+            const haySub = `${product.name} ${product.tamilName || ""} ${product.description || ""} ${(product.cutOptions || []).join(" ")} ${(product.categoryTags || []).join(" ")} ${product.waterType || ""}`.toLowerCase();
+            if (subTokens.length > 0 && !subTokens.some((tok) => haySub.includes(tok))) {
+              return false;
+            }
+          }
+        }
         if (q) {
           const hay = `${product.name} ${product.tamilName || ""} ${product.description || ""} ${shop?.name || ""}`.toLowerCase();
           return hay.includes(q);
@@ -118,7 +135,7 @@ export function CategoryMarketplaceClient({
         if (sortBy === "rating") return (b.shop?.rating || 0) - (a.shop?.rating || 0);
         return Number(b.product.inStock) - Number(a.product.inStock);
       });
-  }, [products, shops, search, inStockOnly, openNowOnly, fulfillment, maxPrice, sortBy, now]);
+  }, [products, shops, search, selectedSubcat, subcategories, inStockOnly, openNowOnly, fulfillment, maxPrice, sortBy, now]);
 
   return (
     <>
@@ -228,6 +245,16 @@ export function CategoryMarketplaceClient({
       </header>
 
       <div className="mx-auto max-w-6xl px-4 py-7 sm:px-6 space-y-8">
+        {/* Live Relational Subcategory Navigation */}
+        {subcategories.length > 0 && (
+          <SubcategoryNavBar
+            subcategories={subcategories}
+            selectedSlug={selectedSubcat}
+            onSelect={setSelectedSubcat}
+            accentColor={theme.accent}
+          />
+        )}
+
         {/* Clearly Labeled Sponsored Category Banner */}
         {ads.length > 0 && (
           <div className="grid gap-3.5 sm:grid-cols-2">
