@@ -127,8 +127,17 @@ export function parseShoppingIntent(rawQuery: string): AssistantIntent {
   return "help";
 }
 
+function normalizeTamilAliases(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/வஞ்சரம்/g, "வஞ்சிரம்")
+    .replace(/அயலை/g, "அயிலை")
+    .replace(/எறால்/g, "இறால்")
+    .replace(/கனவாய்/g, "கணவாய்");
+}
+
 export function matchFishSpecies(query: string, species: FishInfoItem[]): FishInfoItem[] {
-  const q = query.toLowerCase();
+  const q = normalizeTamilAliases(query);
   if (/low\s*bone|less\s*bone|no\s*bone|kids|children|குறைந்த\s*முள்|முள்\s*குறைவு|குழந்தை/.test(q)) {
     return species.filter((s) => s.bone_level === "Low").slice(0, 5);
   }
@@ -140,7 +149,7 @@ export function matchFishSpecies(query: string, species: FishInfoItem[]): FishIn
   }
   return species
     .filter((s) => {
-      const terms = [s.name_en, s.name_ta, ...s.aliases].map((t) => t.toLowerCase());
+      const terms = [s.name_en, s.name_ta, ...s.aliases].map((t) => normalizeTamilAliases(t));
       return terms.some((t) => t.length >= 3 && q.includes(t));
     })
     .slice(0, 3);

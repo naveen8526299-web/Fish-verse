@@ -41,8 +41,8 @@ const SAMPLE_PRODUCT = {
 const SAMPLE_FISH: FishInfoItem = {
   id: "fish_vanjaram",
   name_en: "Vanjaram (Seer Fish)",
-  name_ta: "வஞ்சரம்",
-  aliases: ["vanjaram", "seer", "வஞ்சரம்"],
+  name_ta: "வஞ்சிரம்",
+  aliases: ["vanjaram", "seer", "வஞ்சிரம்"],
   category: "sea_fish",
   nutrition_summary_en: "Rich in protein and omega-3.",
   nutrition_summary_ta: "புரதம் மற்றும் ஒமேகா-3 நிறைந்தது.",
@@ -115,7 +115,7 @@ export function runVoiceAssistantTests(): TestResult[] {
   const okGuide =
     benefitReply.lang === "ta" &&
     benefitReply.fishDetails.length === 1 &&
-    benefitReply.replyText.includes("வஞ்சரம்") &&
+    benefitReply.replyText.includes("வஞ்சிரம்") &&
     complaintReply.intent === "complaint" &&
     complaintReply.actions.some((a) => a.href === "/grievance");
   results.push({
