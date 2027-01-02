@@ -14,6 +14,7 @@ import {
   BarChart3,
   ArrowRight,
 } from "lucide-react";
+import { BackButton } from "@/components/BackButton";
 
 const MODULES = [
   {
@@ -69,6 +70,7 @@ export default function PlatformPage() {
           <OceanVideoBackdrop opacityClass="opacity-50" />
           <OceanCanvas />
           <div className="relative z-10 mx-auto max-w-4xl px-6 space-y-5">
+            <div className="flex justify-center"><BackButton fallbackHref="/" label="Back" theme="dark" /></div>
             <Eyebrow>Platform</Eyebrow>
             <h1 className="font-display text-4xl font-extrabold tracking-tight sm:text-6xl leading-[1.08]">
               One platform for the whole seafood shop.

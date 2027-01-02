@@ -57,12 +57,12 @@ export function FishverseLogo({
         </span>
         {showByline && (
           <span className="mt-0.5 text-xs font-medium uppercase tracking-[0.16em] text-slate-200">
-            Fresh Dam &amp; Sea Fish
+            Fresh Local Marketplace
           </span>
         )}
         {size === "lg" && !showByline && (
           <span className="mt-1 text-xs font-medium uppercase tracking-[0.22em] text-slate-200">
-            Fresh Dam &amp; Sea Fish
+            Fresh Local Marketplace
           </span>
         )}
       </span>

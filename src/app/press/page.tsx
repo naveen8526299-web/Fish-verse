@@ -33,7 +33,7 @@ export default function PressPage() {
         <div className="rounded-3xl bg-white p-6 ring-1 ring-[#DCE3DD] space-y-4">
           <h2 className="font-display text-lg font-extrabold">Official Mark &amp; Typography</h2>
           <div className="flex items-center gap-4">
-            <Image src="/icons/customer-logo.png" alt="FissoFish primary mark" width={72} height={72} className="rounded-2xl ring-1 ring-[#DCE3DD]" />
+            <Image src="/icons/customer-logo.webp" alt="FissoFish primary mark" width={72} height={72} className="rounded-2xl ring-1 ring-[#DCE3DD]" />
             <div className="text-xs text-[#2E4649] space-y-1">
               <p><strong>Headlines:</strong> Fraunces</p>
               <p><strong>UI &amp; Body:</strong> Manrope</p>

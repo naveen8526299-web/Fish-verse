@@ -5,6 +5,7 @@ import { Eyebrow } from "@/components/MotionPrimitives";
 import { OceanCanvas } from "@/components/OceanCanvas";
 import { OceanVideoBackdrop } from "@/components/OceanVideoBackdrop";
 import { ArrowRight } from "lucide-react";
+import { BackButton } from "@/components/BackButton";
 
 const SEGMENTS = [
   {
@@ -48,6 +49,7 @@ export default function SolutionsPage() {
           <OceanVideoBackdrop opacityClass="opacity-50" />
           <OceanCanvas />
           <div className="relative z-10 mx-auto max-w-4xl px-6 space-y-5">
+            <div className="flex justify-center"><BackButton fallbackHref="/" label="Back" theme="dark" /></div>
             <Eyebrow>Solutions</Eyebrow>
             <h1 className="font-display text-4xl font-extrabold tracking-tight sm:text-6xl leading-[1.08]">
               Built for every layer of the seafood ecosystem.

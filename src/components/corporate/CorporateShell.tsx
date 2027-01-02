@@ -1,6 +1,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { ArrowRight } from "lucide-react";
+import { BackButton } from "@/components/BackButton";
 
 const CORP_NAV = [
   { href: "/our-story", label: "Our Story" },
@@ -22,24 +23,28 @@ export function CorporateShell({
   return (
     <div className="min-h-screen flex flex-col bg-[#F8F7F2] text-[#102B2E]">
       <header className="sticky top-0 z-40 border-b border-[#DCE3DD] bg-[#F8F7F2]/95 backdrop-blur-md">
-        <div className="mx-auto max-w-6xl px-4 py-3 sm:px-6 flex items-center justify-between gap-3">
-          <Link href="/our-platform" className="flex items-center gap-2.5 shrink-0 min-h-[42px]">
-            <Image
-              src="/icons/customer-logo.png"
-              alt="FissoFish"
-              width={36}
-              height={36}
-              className="h-9 w-9 rounded-xl object-cover ring-1 ring-[#DCE3DD]"
-            />
-            <div className="leading-tight">
-              <span className="font-display text-base font-extrabold text-[#102B2E] block">
-                FissoFish
-              </span>
-              <span className="text-[10px] font-bold uppercase tracking-wider text-[#205651] block">
-                Corporate
-              </span>
-            </div>
-          </Link>
+        <div className="mx-auto max-w-6xl px-3 py-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-3">
+          <div className="flex items-center gap-2 shrink-0">
+            <BackButton fallbackHref="/" label="Back" compact />
+            <Link href="/our-platform" className="flex items-center gap-2 shrink-0 min-h-[42px]">
+              <Image
+                src="/icons/customer-logo.webp"
+                alt="FissoFish"
+                width={36}
+                height={36}
+                priority
+                className="h-9 w-9 rounded-xl object-cover ring-1 ring-[#DCE3DD]"
+              />
+              <div className="leading-tight">
+                <span className="font-display text-base font-extrabold text-[#102B2E] block">
+                  FissoFish
+                </span>
+                <span className="text-[10px] font-bold uppercase tracking-wider text-[#205651] block">
+                  Corporate
+                </span>
+              </div>
+            </Link>
+          </div>
 
           <nav aria-label="Corporate navigation" className="hidden lg:flex items-center gap-1">
             {CORP_NAV.map((item) => {

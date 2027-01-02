@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Image from "next/image";
 import Link from "next/link";
+import { BackButton } from "@/components/BackButton";
 import { toast } from "sonner";
 import {
   MapPin,
@@ -1009,7 +1010,8 @@ export function MarketplaceApp({
       <header className="sticky top-0 z-40 border-b border-[#DCE3DD] bg-[#F8F7F2]/95 backdrop-blur-md">
         <div className="mx-auto max-w-7xl px-3 sm:px-6 py-2.5 flex flex-wrap items-center gap-2 sm:gap-3 justify-between">
           {/* Left: Brand + Location Selector */}
-          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+            {initialShopSlug && <BackButton fallbackHref="/" label="Back" compact />}
             <Link href="/" className="group flex items-center gap-2.5 shrink-0 min-h-[44px]">
               <div className="relative h-11 w-11 sm:h-12 sm:w-12 overflow-hidden rounded-2xl bg-[#102B2E] ring-1 ring-[#E7EFE9]/35 shadow-[0_6px_18px_rgba(3,22,40,0.25)]">
                 <Image
@@ -1026,7 +1028,7 @@ export function MarketplaceApp({
                   Fisso
                 </span>
                 <span className="mt-0.5 text-xs font-bold tracking-wider text-[#205651] uppercase">
-                  Fresh Dam &amp; Sea Fish
+                  Fresh Local Marketplace
                 </span>
               </div>
             </Link>
@@ -1034,10 +1036,14 @@ export function MarketplaceApp({
             <button
               type="button"
               onClick={() => setLocationModalOpen(true)}
+              aria-label={location.label}
               className="flex min-h-[44px] items-center gap-1.5 rounded-full bg-[#F8F7F2] px-3 py-2 text-left ring-1 ring-[#DCE3DD] hover:bg-[#E7EFE9]/70 max-w-[165px] sm:max-w-xs cursor-pointer"
             >
               <MapPin className="h-4 w-4 text-[#205651] shrink-0" />
-              <span className="truncate text-xs font-bold text-[#102B2E]">{location.label}</span>
+              <span className="truncate text-xs font-bold text-[#102B2E]">
+                <span className="sm:hidden">{location.label === "Choose your location" ? "Set area" : location.label}</span>
+                <span className="hidden sm:inline">{location.label}</span>
+              </span>
               <ChevronDown className="h-3.5 w-3.5 text-[#2E4649] shrink-0" />
             </button>
           </div>
@@ -2688,10 +2694,10 @@ export function MarketplaceApp({
               </div>
               <div className="space-y-0.5">
                 <p className="font-display text-base font-extrabold text-white">
-                  Fisso
+                  FissoFish
                 </p>
                 <p className="text-xs text-slate-300">
-                  Fresh Dam &amp; Sea fish delivered from trusted local shops in Coimbatore
+                  Fresh fish, chicken, mutton &amp; eggs from trusted local shops in Coimbatore
                 </p>
               </div>
             </div>

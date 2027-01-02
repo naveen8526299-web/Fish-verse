@@ -5,6 +5,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { Heart, Package, Search, ShoppingBag, User } from "lucide-react";
 import { CART_UPDATED_EVENT, readPersistedCart } from "@/lib/cart-storage";
+import { BackButton } from "@/components/BackButton";
 
 const NAV_CATS = [
   { href: "/category/fish", label: "Fish & Seafood" },
@@ -13,7 +14,14 @@ const NAV_CATS = [
   { href: "/category/eggs", label: "Eggs" },
 ];
 
-export function StorefrontHeader({ activePath }: { activePath?: string }) {
+export function StorefrontHeader({
+  activePath,
+  showBack,
+}: {
+  activePath?: string;
+  showBack?: boolean;
+}) {
+  const shouldShowBack = showBack ?? (activePath !== "/");
   const [cartCount, setCartCount] = useState(0);
 
   useEffect(() => {
@@ -29,24 +37,28 @@ export function StorefrontHeader({ activePath }: { activePath?: string }) {
 
   return (
     <header className="sticky top-0 z-40 border-b border-[#DCE3DD] bg-[#F8F7F2]/95 backdrop-blur-md">
-      <div className="mx-auto max-w-6xl px-4 py-2.5 sm:px-6 flex items-center justify-between gap-3">
-        <Link href="/" className="flex items-center gap-2 shrink-0 min-h-[44px]">
-          <Image
-            src="/icons/customer-logo.png"
-            alt="FissoFish"
-            width={36}
-            height={36}
-            className="h-9 w-9 rounded-xl object-cover ring-1 ring-[#DCE3DD]"
-          />
-          <div className="leading-tight">
-            <span className="font-display text-base font-extrabold text-[#102B2E] block">
-              FissoFish
-            </span>
-            <span className="text-[10px] font-bold text-[#205651] hidden sm:block">
-              Fresh Local Marketplace
-            </span>
-          </div>
-        </Link>
+      <div className="mx-auto max-w-6xl px-3 py-2.5 sm:px-6 flex items-center justify-between gap-2 sm:gap-3">
+        <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0 min-w-0">
+          {shouldShowBack && <BackButton fallbackHref="/" label="Back" compact />}
+          <Link href="/" className="flex items-center gap-2 shrink-0 min-h-[44px]">
+            <Image
+              src="/icons/customer-logo.webp"
+              alt="FissoFish"
+              width={36}
+              height={36}
+              priority
+              className="h-9 w-9 rounded-xl object-cover ring-1 ring-[#DCE3DD]"
+            />
+            <div className="leading-tight">
+              <span className="font-display text-base font-extrabold text-[#102B2E] block">
+                FissoFish
+              </span>
+              <span className="text-[10px] font-bold text-[#205651] hidden sm:block">
+                Fresh Local Marketplace
+              </span>
+            </div>
+          </Link>
+        </div>
 
         <nav aria-label="Primary categories" className="hidden lg:flex items-center gap-1">
           {NAV_CATS.map((c) => {
