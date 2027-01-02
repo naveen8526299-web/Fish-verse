@@ -118,6 +118,7 @@ import { PartnerProductVariantEditor } from "./PartnerProductVariantEditor";
 import { PartnerStoreDesignPanel } from "./PartnerStoreDesignPanel";
 import { PartnerOverviewAndOnboarding } from "./PartnerOverviewAndOnboarding";
 import { PartnerCollectionsPanel } from "./PartnerCollectionsPanel";
+import { PartnerBusinessAssistant } from "./PartnerBusinessAssistant";
 import { hasValidCoords, isApiMediaUrl } from "@/lib/marketplace-types";
 import {
   OwnerPaymentSettingsTab,
@@ -2226,6 +2227,9 @@ export function OwnerPortalClient() {
                   if (nextTab === "shop" && sub) setShopSub(sub as ShopSubTab);
                 }}
               />
+            )}
+            {myShop && (
+              <PartnerBusinessAssistant shop={myShop} products={myProducts} />
             )}
 
             {/* SaaS 4-KPI Summary Strip */}

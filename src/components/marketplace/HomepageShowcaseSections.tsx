@@ -13,6 +13,7 @@ import {
 } from "@/lib/marketplace-types";
 import type { ShopAdRow } from "@/lib/categories-db";
 import { PromotionalBannerGrid } from "@/components/ads/PromotionalBannerGrid";
+import { rankSmartRecommendations } from "@/lib/intelligence-engine";
 
 interface CategoryBandConfig {
   slug: string;
@@ -101,10 +102,14 @@ export function HomepageShowcaseSections({
     .slice(0, 4);
 
   const popularIds = new Set(popularProducts.map((p) => p.id));
-  const freshlyListed = liveProducts
-    .filter((p) => p.inStock && !popularIds.has(p.id))
-    .sort((a, b) => Number(Boolean(b.caughtToday)) - Number(Boolean(a.caughtToday)))
-    .slice(0, 4);
+  const activeIdSet = new Set(activeShopMap.keys());
+  const recRanked = rankSmartRecommendations(liveProducts, activeIdSet, {
+    excludeIds: popularIds,
+    limit: 4,
+  });
+  const freshlyListed = recRanked
+    .map((r) => liveProducts.find((lp) => lp.id === r.id))
+    .filter((x): x is MarketplaceProduct => Boolean(x));
 
   const homepageStripAds = ads.filter(
     (a) => a.placement === "offer_strip" || a.placement === "featured_shop" || a.placement === "sponsored_product"
@@ -317,12 +322,12 @@ export function HomepageShowcaseSections({
         <section className="space-y-4">
           <div>
             <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#102B2E]">
-              {lang === "ta" ? "மேலும் கையிருப்பில் உள்ளவை" : "More In-Stock Picks"}
+              {lang === "ta" ? "உங்களுக்கான பரிந்துரைகள்" : "Recommended for You"}
             </h2>
             <p className="text-xs text-[#2E4649]">
               {lang === "ta"
-                ? "உள்ளூர் கடைகளில் இருந்து நேரடியாகத் தேர்வு செய்யுங்கள்."
-                : "Additional live in-stock items from verified Coimbatore shops."}
+                ? "நேரடி கையிருப்பு மற்றும் பல பிரிவுகளில் இருந்து தேர்வு."
+                : "Category-diverse live in-stock picks from active Coimbatore shops."}
             </p>
           </div>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
