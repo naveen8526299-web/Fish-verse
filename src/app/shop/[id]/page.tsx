@@ -141,17 +141,22 @@ export default async function ShopByIdOrSlugPage({
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: safeJsonLd(breadcrumbLd) }}
       />
-      <ShopBrandBannerAndShare
-        shop={shop}
-        theme={theme}
-        products={shopProducts}
-        reviewCount={realReviews.length}
-        avgRating={avgRating}
-        ads={shopAds}
-        collections={shopCollections}
-        hideHeader
+      <MarketplaceApp
+        initialShopSlug={shop.slug}
+        initialData={initialData}
+        topBannerSlot={
+          <ShopBrandBannerAndShare
+            shop={shop}
+            theme={theme}
+            products={shopProducts}
+            reviewCount={realReviews.length}
+            avgRating={avgRating}
+            ads={shopAds}
+            collections={shopCollections}
+            hideHeader
+          />
+        }
       />
-      <MarketplaceApp initialShopSlug={shop.slug} initialData={initialData} />
     </>
   );
 }

@@ -179,11 +179,13 @@ export function MarketplaceApp({
   initialData,
   initialCategories,
   initialAds,
+  topBannerSlot,
 }: {
   initialShopSlug?: string;
   initialData?: PublicMarketplaceSnapshot;
   initialCategories?: MarketplaceCategoryRow[];
   initialAds?: ShopAdRow[];
+  topBannerSlot?: React.ReactNode;
 }) {
   const [shops, setShops] = useState<MarketplaceShop[]>(() => initialData?.shops ?? []);
   const [products, setProducts] = useState<MarketplaceProduct[]>(() => initialData?.products ?? []);
@@ -1041,7 +1043,7 @@ export function MarketplaceApp({
           </div>
 
           {/* Center: Wide Rounded Search Bar */}
-          <div className="order-3 w-full lg:order-2 lg:flex-1 lg:max-w-md lg:min-w-[260px]">
+          <div className="order-3 w-full lg:order-2 lg:flex-1 lg:max-w-xs xl:max-w-sm lg:min-w-[200px]">
             <div className="relative">
               <Search className="absolute left-3.5 top-3.5 h-4 w-4 text-[#2E4649]" />
               <input
@@ -1054,7 +1056,7 @@ export function MarketplaceApp({
           </div>
 
           {/* Right: Language Switch, Get App, Rewards, Offers % & My Bills */}
-          <div className="order-2 lg:order-3 flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <div className="order-2 lg:order-3 flex items-center gap-1.5 sm:gap-2 shrink-0 whitespace-nowrap">
             {!isInstalled && (
               <button
                 type="button"
@@ -1063,8 +1065,8 @@ export function MarketplaceApp({
                 className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 rounded-full bg-[#E7EFE9] px-2.5 sm:px-3 py-2 text-xs font-bold text-[#205651] ring-1 ring-[#DCE3DD] hover:bg-[#d8e5dc] cursor-pointer"
               >
                 <Download className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline xl:hidden">App</span>
-                <span className="hidden xl:inline">Get App</span>
+                <span className="hidden sm:inline 2xl:hidden">App</span>
+                <span className="hidden 2xl:inline">Get App</span>
               </button>
             )}
             <button
@@ -1080,10 +1082,10 @@ export function MarketplaceApp({
               href="/rewards"
               aria-label={lang === "en" ? "Rewards — FissoFish Wallet" : "ரிவார்ட்ஸ் — FissoFish வாலட்"}
               title="FissoFish Rewards Wallet"
-              className="hidden sm:inline-flex min-h-[44px] items-center gap-1 rounded-full bg-[#E7EFE9] px-2.5 xl:px-3 py-2 text-xs font-bold text-[#102B2E] ring-1 ring-[#DCE3DD] hover:bg-[#d8e5dc]"
+              className="hidden sm:inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 rounded-full bg-[#E7EFE9] px-2.5 2xl:px-3 py-2 text-xs font-bold text-[#102B2E] ring-1 ring-[#DCE3DD] hover:bg-[#d8e5dc]"
             >
               <Gift className="h-3.5 w-3.5 text-[#205651]" />
-              <span className="hidden xl:inline">{t.rewards}</span>
+              <span className="hidden 2xl:inline">{t.rewards}</span>
             </Link>
             <button
               type="button"
@@ -1104,10 +1106,10 @@ export function MarketplaceApp({
               }}
               aria-label={t.offers}
               title={t.offers}
-              className="hidden sm:inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-[#F2EAE0] px-2.5 xl:px-3 py-2 text-xs font-bold text-[#4E3D28] ring-1 ring-[#DFD3C3] hover:bg-[#E9DECF] cursor-pointer"
+              className="hidden sm:inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-full bg-[#F2EAE0] px-2.5 2xl:px-3 py-2 text-xs font-bold text-[#4E3D28] ring-1 ring-[#DFD3C3] hover:bg-[#E9DECF] cursor-pointer"
             >
               <Tag className="h-3.5 w-3.5" />
-              <span className="hidden xl:inline">{t.offers}</span>
+              <span className="hidden 2xl:inline">{t.offers}</span>
             </button>
             <button
               type="button"
@@ -1137,6 +1139,8 @@ export function MarketplaceApp({
           </div>
         </div>
       </header>
+
+      {topBannerSlot}
 
       <main className="flex-1 mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 space-y-8">
         {/* LOCATION PERMISSION BANNER (ASK ONCE, NON-BLOCKING) + INLINE AREA PICKER / BLOCKED HELP */}

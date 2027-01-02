@@ -69,7 +69,7 @@ export function StorefrontHeader({ activePath }: { activePath?: string }) {
 
         <div className="flex items-center gap-1.5 sm:gap-2">
           <Link
-            href="/#search-section"
+            href="/search"
             aria-label="Search products"
             className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-2xl bg-white text-[#102B2E] ring-1 ring-[#DCE3DD] hover:bg-[#E7EFE9]"
           >

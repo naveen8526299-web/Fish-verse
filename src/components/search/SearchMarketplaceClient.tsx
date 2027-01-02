@@ -45,8 +45,7 @@ export function SearchMarketplaceClient({
         if (inStockOnly && !p.inStock) return false;
         if (category !== "all" && String(p.itemCategory || "fish") !== category) return false;
         if (!q) return true;
-        const shop = shopMap.get(p.shopId);
-        const hay = `${p.name} ${p.tamilName || ""} ${p.description || ""} ${p.itemCategory || ""} ${p.waterType || ""} ${(p.cutOptions || []).join(" ")} ${shop?.name || ""} ${shop?.area || ""}`;
+        const hay = `${p.name} ${p.tamilName || ""} ${p.description || ""} ${p.itemCategory || ""} ${p.waterType || ""} ${(p.cutOptions || []).join(" ")}`;
         return matchesBilingualSearch(hay, q);
       })
       .sort((a, b) => {
@@ -123,7 +122,7 @@ export function SearchMarketplaceClient({
             aria-label="Sort search results"
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as "relevance" | "price_asc" | "price_desc")}
-            className="min-h-[38px] rounded-full bg-white px-3 font-bold text-[#102B2E] ring-1 ring-[#DCE3DD]"
+            className="h-[38px] rounded-full bg-white px-3 py-1.5 leading-tight font-bold text-[#102B2E] ring-1 ring-[#DCE3DD]"
           >
             <option value="relevance">Relevance</option>
             <option value="price_asc">Price: Low to High</option>
